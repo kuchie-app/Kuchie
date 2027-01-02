@@ -4,6 +4,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart' hide LocalHistoryEntry;
 
 import '../../history/domain/history_item.dart';
+import '../../manga_book/domain/chapter/chapter_model.dart';
 import 'local_catalog.dart';
 import 'local_collection_providers.dart';
 import 'local_collection_services.dart';
@@ -39,9 +40,56 @@ class LocalHistoryIndex {
 final localHistoryIndexProvider = FutureProvider<LocalHistoryIndex>((
   ref,
 ) async {
+  // Read again when the Local screens come back, as the Library is.
+  ref.watch(localLibraryActiveProvider);
   final services = await ref.watch(localCollectionServicesProvider.future);
-  return readLocalHistoryIndex(services, ref.read(localChapterRegistryProvider));
+  return readLocalHistoryIndex(
+    services,
+    ref.read(localChapterRegistryProvider),
+  );
 });
+
+/// What was read of the imported files, which Server mode shows among the
+/// server's History.
+final fileHistoryProvider = FutureProvider<List<HistoryItemDto>>((ref) async {
+  final LocalHistoryIndex index;
+  try {
+    if (!await ref.watch(hasImportedFilesProvider.future)) return const [];
+    index = await ref.watch(localHistoryIndexProvider.future);
+  } catch (_) {
+    // The server's History shows all the same.
+    return const [];
+  }
+  return [
+    for (final item in index.items)
+      if (index.series[item.mangaId]?.isFile ?? false) item,
+  ];
+});
+
+/// History's covers, looked up as its rows draw: one that sync keeps after
+/// the list was read (they arrive in the background once a server is
+/// disconnected) shows by itself, as in the Library.
+final localHistoryCoversProvider = Provider<LocalHistoryCovers?>((ref) {
+  ref.watch(localCoverEpochProvider);
+  final index = ref.watch(localHistoryIndexProvider).value;
+  if (index == null) return null;
+  final catalog = ref.watch(localCollectionServicesProvider).value?.catalog;
+  return LocalHistoryCovers(index, catalog?.keptCover);
+});
+
+class LocalHistoryCovers {
+  LocalHistoryCovers(this._index, this._keptCover);
+
+  final LocalHistoryIndex _index;
+  final File? Function(String seriesId)? _keptCover;
+  final _known = <int, ImageProvider?>{};
+
+  ImageProvider? of(int mangaId) => _known.putIfAbsent(mangaId, () {
+    final book = _index.series[mangaId];
+    return (book == null ? null : localSeriesCover(book, _keptCover)) ??
+        _index.covers[mangaId];
+  });
+}
 
 /// History as the catalog holds it right now, also while an open reader
 /// holds back [localHistoryIndexProvider]'s reload.
@@ -87,7 +135,7 @@ LocalHistoryIndex buildLocalHistoryIndex(
     entries[chapterId] = entry;
     final cover =
         localSeriesCover(entry.book, keptCover) ??
-        switch (entry.chapter.pages.firstOrNull) {
+        switch (entry.chapter.cover) {
           final page? => FileImage(page),
           null => null,
         };
@@ -112,15 +160,22 @@ LocalHistoryIndex buildLocalHistoryIndex(
         },
         'mangaId': mangaId,
         'name': entry.chapter.title,
-        'pageCount': entry.chapter.pages.isEmpty
+        'pageCount': entry.chapter.length == 0
             ? entry.pageCount ?? 0
-            : entry.chapter.pages.length,
+            : entry.chapter.length,
         'realUrl': null,
         'scanlator': null,
         'sourceOrder': 0,
         'uploadDate': '0',
         'url': entry.chapter.id,
-        'meta': const <Object>[],
+        'meta': [
+          if (entry.chapter.isBook)
+            {
+              '__typename': 'ChapterMetaType',
+              'key': bookChapterMetaKey,
+              'value': 'true',
+            },
+        ],
         'manga': {
           '__typename': 'MangaType',
           'id': mangaId,

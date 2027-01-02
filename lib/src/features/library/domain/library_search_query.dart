@@ -211,7 +211,7 @@ class LibrarySearchQuery {
 }
 
 class SearchTerm {
-  const SearchTerm._({
+  SearchTerm._({
     required this.negated,
     this.text,
     _Field? field,
@@ -234,6 +234,7 @@ class SearchTerm {
   final _Field? _field;
   final String? value;
   final List<SearchTerm>? _alternatives;
+  late final _fuzzy = FuzzyWord(text!);
 
   bool matches(LibraryFilterFields f, {bool fuzzy = false}) {
     final res = _rawMatch(f, fuzzy: fuzzy);
@@ -258,7 +259,7 @@ class SearchTerm {
           if (f.description != null) f.description!,
           ...f.genres,
           ...f.userTags,
-        ].any((value) => fuzzyLibraryWordMatches(t, value));
+        ].any(_fuzzy.isIn);
       }
       return f.title.toLowerCase().contains(t) ||
           f.altTitles.any((a) => a.toLowerCase().contains(t)) ||
@@ -331,26 +332,93 @@ class SearchTerm {
   }
 }
 
-bool fuzzyLibraryWordMatches(String query, String text) {
-  final needle = removeDiacritics(query.toLowerCase());
-  final haystack = removeDiacritics(text.toLowerCase());
-  if (haystack.contains(needle)) return true;
-  if (needle.isEmpty) return true;
-  var previous = List<int>.filled(haystack.length + 1, 0);
-  for (var i = 1; i <= needle.length; i++) {
-    final row = List<int>.filled(haystack.length + 1, i);
-    for (var j = 1; j <= haystack.length; j++) {
-      final substitution =
-          previous[j - 1] + (needle[i - 1] == haystack[j - 1] ? 0 : 1);
-      final insertion = row[j - 1] + 1;
-      final deletion = previous[j] + 1;
-      row[j] = [
-        substitution,
-        insertion,
-        deletion,
-      ].reduce((a, b) => a < b ? a : b);
-    }
-    previous = row;
+bool fuzzyLibraryWordMatches(String query, String text) =>
+    FuzzyWord(query).isIn(text);
+
+String _folded(String text) {
+  final lower = text.toLowerCase();
+  for (var i = 0; i < lower.length; i++) {
+    if (lower.codeUnitAt(i) >= 0x80) return removeDiacritics(lower);
   }
-  return previous.any((distance) => distance / needle.length <= 0.35);
+  return lower;
+}
+
+/// A word to find in a text that may spell it a little differently: up to 35%
+/// of its letters may be wrong, missing or too many. Each keystroke looks
+/// through every title, genre and description of the library.
+class FuzzyWord {
+  FuzzyWord(String word) : _word = _folded(word) {
+    for (var i = 0; i < _word.length; i++) {
+      final unit = _word.codeUnitAt(i);
+      if (_word.length <= _bits) _places[unit] = (_places[unit] ?? 0) | 1 << i;
+      if (unit < 0x80 && _word.length <= _bits) _ascii[unit] = _places[unit]!;
+    }
+  }
+
+  /// What fits a whole number everywhere, one bit per letter.
+  static const _bits = 30;
+
+  final String _word;
+
+  /// Where each letter stands in the word, one bit per place.
+  final _places = <int, int>{};
+  final _ascii = List<int>.filled(0x80, 0);
+
+  bool isIn(String text) {
+    final folded = _folded(text);
+    if (folded.contains(_word)) return true;
+    var allowed = 0;
+    while ((allowed + 1) / _word.length <= 0.35) {
+      allowed++;
+    }
+    if (allowed == 0) return false;
+    return _word.length <= _bits
+        ? _isNearBits(folded, allowed)
+        : _isNearRows(folded, allowed);
+  }
+
+  /// Myers' bit-vector search: a whole column of the edit distance table in a
+  /// few operations.
+  bool _isNearBits(String text, int allowed) {
+    final mask = (1 << _word.length) - 1;
+    final last = 1 << (_word.length - 1);
+    var up = mask;
+    var down = 0;
+    var distance = _word.length;
+    for (var i = 0; i < text.length; i++) {
+      final unit = text.codeUnitAt(i);
+      final same = unit < 0x80 ? _ascii[unit] : _places[unit] ?? 0;
+      final vertical = same | down;
+      final horizontal = (((same & up) + up) ^ up) | same;
+      var more = down | (~(horizontal | up) & mask);
+      var less = up & horizontal;
+      if (more & last != 0) {
+        distance++;
+      } else if (less & last != 0) {
+        if (--distance <= allowed) return true;
+      }
+      more = (more << 1) & mask;
+      less = (less << 1) & mask;
+      up = less | (~(vertical | more) & mask);
+      down = more & vertical;
+    }
+    return false;
+  }
+
+  bool _isNearRows(String text, int allowed) {
+    var previous = List<int>.filled(text.length + 1, 0);
+    var row = List<int>.filled(text.length + 1, 0);
+    for (var i = 1; i <= _word.length; i++) {
+      final unit = _word.codeUnitAt(i - 1);
+      row[0] = i;
+      for (var j = 1; j <= text.length; j++) {
+        var best = previous[j - 1] + (unit == text.codeUnitAt(j - 1) ? 0 : 1);
+        if (row[j - 1] + 1 < best) best = row[j - 1] + 1;
+        if (previous[j] + 1 < best) best = previous[j] + 1;
+        row[j] = best;
+      }
+      (previous, row) = (row, previous);
+    }
+    return previous.any((distance) => distance <= allowed);
+  }
 }

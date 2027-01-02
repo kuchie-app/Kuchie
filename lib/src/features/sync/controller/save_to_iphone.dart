@@ -54,23 +54,21 @@ class SaveToIphone {
     if (linked == null) return null;
     final services = await _ref.read(localCollectionServicesProvider.future);
     attachServerPages(_ref, services.downloads);
-    var queued = 0;
-    for (final chapter in chapters) {
-      final id = kuchieLocatorId(chapter.url);
-      if (linked.saved.contains(id)) continue;
-      await services.downloads.enqueue(
-        LocalDownloadRequest(
-          seriesId: linked.seriesId,
-          title: linked.title,
-          chapterId: id,
-          chapterTitle: chapter.name.trim().isEmpty ? id : chapter.name,
-          pages: const [],
-          source: linked.source,
-        ),
-      );
-      queued++;
-    }
-    return queued;
+    final requests = [
+      for (final chapter in chapters)
+        if (kuchieLocatorId(chapter.url) case final id
+            when !linked.saved.contains(id))
+          LocalDownloadRequest(
+            seriesId: linked.seriesId,
+            title: linked.title,
+            chapterId: id,
+            chapterTitle: chapter.name.trim().isEmpty ? id : chapter.name,
+            pages: const [],
+            source: linked.source,
+          ),
+    ];
+    await services.downloads.enqueueAll(requests);
+    return requests.length;
   }
 
   /// Deletes this iPhone's copy of [chapters]; the server keeps its own.

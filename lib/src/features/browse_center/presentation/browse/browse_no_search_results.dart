@@ -7,37 +7,21 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/kuchie_character_motion.dart';
 
+/// Sources, Extensions and Migrate share one search, so each says the same at
+/// the same height when it finds nothing.
 class BrowseNoSearchResults extends StatelessWidget {
-  const BrowseNoSearchResults({super.key});
+  const BrowseNoSearchResults({super.key, this.button});
+
+  final Widget? button;
 
   @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const KuchieCharacterMotion(phase: KuchieCharacterPhase.noResults),
-            const SizedBox(height: 16),
-            Text(
-              context.l10n.noSearchResults,
-              style: context.theme.textTheme.headlineSmall,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              context.l10n.tryDifferentSearchTerm,
-              style: context.theme.textTheme.bodyMedium?.copyWith(
-                color: context.theme.colorScheme.onSurfaceVariant,
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Emoticons(
+    illustration: KuchieCharacterPhase.noResults,
+    title: context.l10n.noSearchResults,
+    subTitle: context.l10n.tryDifferentSearchTerm,
+    button: button,
+  );
 }

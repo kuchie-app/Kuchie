@@ -65,15 +65,17 @@ class Emoticons extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           maxLines: 3,
         ),
-      ?button,
     ];
-    final below = words.isEmpty
-        ? null
-        : Column(mainAxisSize: MainAxisSize.min, spacing: 8, children: words);
+    final message = [
+      art,
+      if (words.isNotEmpty)
+        Column(mainAxisSize: MainAxisSize.min, spacing: 8, children: words),
+    ];
     final route = ModalRoute.of(context);
     return WebSelectionArea(
       child: _NoIntrinsicSize(
         child: LayoutBuilder(
+          // Runs again with every step of the keyboard: it changes the room.
           builder: (context, constraints) => constraints.hasBoundedHeight
               ? SingleChildScrollView(
                   child: Padding(
@@ -82,12 +84,15 @@ class Emoticons extends StatelessWidget {
                       minHeight: math.max(0, constraints.maxHeight - 16),
                       // Dialogs and sheets centre in their own box.
                       route: route is PageRoute ? route : null,
-                      headerBottom: math.max(
+                      headerBottom: [
                         AppleGlassFloatingHeader.insetOf(context),
                         MediaQuery.paddingOf(context).top,
-                      ),
+                        Scaffold.maybeOf(context)?.appBarMaxHeight ?? 0,
+                      ].reduce(math.max),
                       barHeight: appleGlassBottomInset(context),
-                      children: [art, ?below],
+                      keyboard: _keyboard(context),
+                      messageParts: message.length,
+                      children: [...message, ?button],
                     ),
                   ),
                 )
@@ -97,7 +102,7 @@ class Emoticons extends StatelessWidget {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       spacing: 8,
-                      children: [art, ?below],
+                      children: [...message, ?button],
                     ),
                   ),
                 ),
@@ -105,7 +110,20 @@ class Emoticons extends StatelessWidget {
       ),
     );
   }
+
+  /// How far down the screen the keyboard starts, and the screen's height;
+  /// null while it is away. Read from the view: a Scaffold keeps it from the
+  /// widgets inside.
+  static _Keyboard? _keyboard(BuildContext context) {
+    final view = View.of(context);
+    final keyboard = view.viewInsets.bottom / view.devicePixelRatio;
+    if (keyboard <= 0) return null;
+    final screen = view.physicalSize.height / view.devicePixelRatio;
+    return (top: screen - keyboard, screen: screen);
+  }
 }
+
+typedef _Keyboard = ({double top, double screen});
 
 /// Puts the face at the middle of the page above its bottom bar, the words
 /// and buttons below it, so every empty page shows it at the same height:
@@ -116,12 +134,17 @@ class Emoticons extends StatelessWidget {
 /// worked out at the first paint after each layout and kept while the page
 /// scrolls. A box the middle of the page is not in centres the face and
 /// words in itself, as before.
+///
+/// Above the keyboard the face and words are in the middle of what it leaves
+/// of the page below the header, a button under them.
 class _FaceAnchor extends MultiChildRenderObjectWidget {
   const _FaceAnchor({
     required this.minHeight,
     required this.route,
     required this.headerBottom,
     required this.barHeight,
+    required this.keyboard,
+    required this.messageParts,
     required super.children,
   });
 
@@ -134,12 +157,19 @@ class _FaceAnchor extends MultiChildRenderObjectWidget {
   /// How much of the bottom of the page the tab bar or home indicator takes.
   final double barHeight;
 
+  final _Keyboard? keyboard;
+
+  /// How many of the children are the face and words; the rest is a button.
+  final int messageParts;
+
   @override
   RenderObject createRenderObject(BuildContext context) => _RenderFaceAnchor(
     minHeight: minHeight,
     route: route,
     headerBottom: headerBottom,
     barHeight: barHeight,
+    keyboard: keyboard,
+    messageParts: messageParts,
   );
 
   @override
@@ -150,7 +180,9 @@ class _FaceAnchor extends MultiChildRenderObjectWidget {
     ..minHeight = minHeight
     ..route = route
     ..headerBottom = headerBottom
-    ..barHeight = barHeight;
+    ..barHeight = barHeight
+    ..keyboard = keyboard
+    ..messageParts = messageParts;
 }
 
 class _FaceAnchorParentData extends ContainerBoxParentData<RenderBox> {}
@@ -164,10 +196,14 @@ class _RenderFaceAnchor extends RenderBox
     required ModalRoute<Object?>? route,
     required double headerBottom,
     required double barHeight,
+    required _Keyboard? keyboard,
+    required int messageParts,
   }) : _minHeight = minHeight,
        _route = route,
        _headerBottom = headerBottom,
-       _barHeight = barHeight;
+       _barHeight = barHeight,
+       _keyboard = keyboard,
+       _messageParts = messageParts;
 
   static const _gap = 8.0;
 
@@ -202,6 +238,20 @@ class _RenderFaceAnchor extends RenderBox
     _replace();
   }
 
+  _Keyboard? _keyboard;
+  set keyboard(_Keyboard? value) {
+    if (value == _keyboard) return;
+    _keyboard = value;
+    _replace();
+  }
+
+  int _messageParts;
+  set messageParts(int value) {
+    if (value == _messageParts) return;
+    _messageParts = value;
+    _replace();
+  }
+
   void _replace() {
     _placeOnPaint = true;
     markNeedsPaint();
@@ -214,9 +264,14 @@ class _RenderFaceAnchor extends RenderBox
     }
   }
 
-  double _stacked(double Function(RenderBox child) height) {
+  double _stacked(double Function(RenderBox child) height, {int? parts}) {
     var total = 0.0;
-    for (var child = firstChild; child != null; child = childAfter(child)) {
+    var left = parts ?? childCount;
+    for (
+      var child = firstChild;
+      child != null && left > 0;
+      child = childAfter(child), left--
+    ) {
       if (child != firstChild) total += _gap;
       total += height(child);
     }
@@ -297,13 +352,39 @@ class _RenderFaceAnchor extends RenderBox
     // How far down [box] this box starts; the result is in this box again.
     double startIn(RenderBox box) =>
         MatrixUtils.transformPoint(getTransformTo(box), Offset.zero).dy;
-    final highest = math.max(0.0, _headerBottom - startIn(page));
+    final header = _headerBottom - startIn(page);
+    final highest = math.max(0.0, header);
     final lowest = size.height - block;
-    if (lowest < highest) return centred;
     final at = startIn(area);
-    final barTop = area.size.height - _barHeight;
+    final keyboard = _keyboard;
+    // The page is shorter by the keyboard; without it, it would reach here.
+    final hidden = keyboard == null
+        ? 0.0
+        : math.max(
+            0.0,
+            keyboard.screen -
+                area.localToGlobal(Offset(0, area.size.height)).dy,
+          );
+    final barTop = area.size.height + hidden - _barHeight;
     var top = barTop / 2 - face.size.height / 2 - at;
     top = math.min(top, barTop - block - at);
+    if (keyboard != null) {
+      // The 8 under this box counts as room too.
+      final bottom = math.min(
+        size.height + 8,
+        keyboard.top - localToGlobal(Offset.zero).dy,
+      );
+      final message = _stacked(
+        (child) => child.size.height,
+        parts: _messageParts,
+      );
+      // Never below where it is without the keyboard, so it only rises with
+      // it.
+      top = math.min(top, (header + bottom - message) / 2);
+      final last = math.min(size.height, bottom) - block;
+      return top.clamp(highest, math.max(highest, last));
+    }
+    if (lowest < highest) return centred;
     if (top < highest || top > lowest) {
       return centred.clamp(highest, lowest);
     }

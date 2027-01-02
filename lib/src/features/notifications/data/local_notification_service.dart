@@ -8,6 +8,8 @@ import 'dart:convert';
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import '../../../l10n/generated/app_localizations.dart';
+import '../../../l10n/shown_names.dart';
 import 'notification_state_store.dart';
 
 const kNotifActionMarkRead = 'markRead';
@@ -181,42 +183,42 @@ class LocalNotificationService {
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
         >();
+    final texts = phoneTexts();
     await android_?.createNotificationChannel(
-      const AndroidNotificationChannel(
+      AndroidNotificationChannel(
         newChaptersChannelId,
-        'New chapters',
-        description: 'Notifies when followed series get new chapters',
+        channelNameOf(newChaptersChannelId),
+        description: texts.notificationsNewChaptersSubtitle,
         importance: Importance.high,
       ),
     );
     await android_?.createNotificationChannel(
-      const AndroidNotificationChannel(
+      AndroidNotificationChannel(
         downloadsChannelId,
-        'Downloads',
-        description: 'Notifies when downloads finish',
+        channelNameOf(downloadsChannelId),
         importance: Importance.low,
       ),
     );
-    for (final c in const [
-      (libraryErrorChannelId, 'Library update errors'),
-      (downloadErrorChannelId, 'Download errors'),
-      (backupChannelId, 'Backup & restore'),
-      (appUpdateChannelId, 'App updates'),
-      (extensionUpdateChannelId, 'Extension updates'),
+    for (final id in const [
+      libraryErrorChannelId,
+      downloadErrorChannelId,
+      backupChannelId,
+      appUpdateChannelId,
+      extensionUpdateChannelId,
     ]) {
       await android_?.createNotificationChannel(
         AndroidNotificationChannel(
-          c.$1,
-          c.$2,
+          id,
+          channelNameOf(id),
           importance: Importance.defaultImportance,
         ),
       );
     }
     await android_?.createNotificationChannel(
-      const AndroidNotificationChannel(
+      AndroidNotificationChannel(
         incognitoChannelId,
-        'Incognito mode',
-        description: 'Persistent reminder while incognito mode is on',
+        channelNameOf(incognitoChannelId),
+        description: texts.notificationIncognitoBody,
         importance: Importance.low,
       ),
     );
@@ -228,6 +230,24 @@ class LocalNotificationService {
           AndroidFlutterLocalNotificationsPlugin
         >();
     return await android?.requestNotificationsPermission() ?? true;
+  }
+
+  /// What Android's own settings list a channel as, in the phone's language.
+  /// Android takes it anew from every notification shown.
+  static String channelNameOf(String id, [AppLocalizations? language]) {
+    final texts = language ?? phoneTexts();
+    return switch (id) {
+      newChaptersChannelId => texts.notificationNewChaptersTitle,
+      // "Downloads" itself is the running download, see DownloadsBridge.kt.
+      downloadsChannelId => texts.notificationDownloadsCompleteTitle,
+      libraryErrorChannelId => texts.libraryUpdateErrors,
+      downloadErrorChannelId => texts.notificationDownloadErrorTitle,
+      backupChannelId => texts.backup,
+      appUpdateChannelId => texts.notificationAppUpdateTitle,
+      extensionUpdateChannelId => texts.notificationExtensionUpdateTitle,
+      incognitoChannelId => texts.incognitoMode,
+      _ => 'Kuchie',
+    };
   }
 
   // Cap the one-tap Download action to avoid mass enqueue.
@@ -248,7 +268,7 @@ class LocalNotificationService {
   }) async {
     final summaryDetails = AndroidNotificationDetails(
       newChaptersChannelId,
-      'New chapters',
+      channelNameOf(newChaptersChannelId),
       groupKey: _newChaptersGroup,
       setAsGroupSummary: true,
       // Only the summary alerts, so a batch produces one buzz.
@@ -287,7 +307,7 @@ class LocalNotificationService {
           : BigTextStyleInformation(s.body, contentTitle: s.title);
       final details = AndroidNotificationDetails(
         newChaptersChannelId,
-        'New chapters',
+        channelNameOf(newChaptersChannelId),
         groupKey: _newChaptersGroup,
         groupAlertBehavior: GroupAlertBehavior.summary,
         onlyAlertOnce: true,
@@ -333,9 +353,9 @@ class LocalNotificationService {
     required String title,
     required String body,
   }) async {
-    const details = AndroidNotificationDetails(
+    final details = AndroidNotificationDetails(
       downloadsChannelId,
-      'Downloads',
+      channelNameOf(downloadsChannelId),
       importance: Importance.low,
       priority: Priority.low,
       autoCancel: true,
@@ -344,14 +364,13 @@ class LocalNotificationService {
       id: _downloadsCompleteId,
       title: title,
       body: body,
-      notificationDetails: const NotificationDetails(android: details),
+      notificationDetails: NotificationDetails(android: details),
     );
   }
 
   Future<void> _showSimple({
     required int id,
     required String channelId,
-    required String channelName,
     required String title,
     required String body,
     String? payload,
@@ -365,7 +384,7 @@ class LocalNotificationService {
     notificationDetails: NotificationDetails(
       android: AndroidNotificationDetails(
         channelId,
-        channelName,
+        channelNameOf(channelId),
         importance: importance,
         priority: importance == Importance.high
             ? Priority.high
@@ -390,7 +409,6 @@ class LocalNotificationService {
   }) => _showSimple(
     id: _libraryErrorId,
     channelId: libraryErrorChannelId,
-    channelName: 'Library update errors',
     title: title,
     body: body,
     payload: NotificationPayload.updateErrors(
@@ -404,7 +422,6 @@ class LocalNotificationService {
   Future<void> showDownloadError(String title, String body) => _showSimple(
     id: _downloadErrorId,
     channelId: downloadErrorChannelId,
-    channelName: 'Download errors',
     title: title,
     body: body,
   );
@@ -416,7 +433,6 @@ class LocalNotificationService {
   }) => _showSimple(
     id: _downloadStallId,
     channelId: downloadErrorChannelId,
-    channelName: 'Download errors',
     title: title,
     body: body,
     silent: silent,
@@ -428,7 +444,6 @@ class LocalNotificationService {
       _showSimple(
         id: _appUpdateId,
         channelId: appUpdateChannelId,
-        channelName: 'App updates',
         title: title,
         body: body,
         payload: url == null ? null : 'url:$url',
@@ -438,7 +453,6 @@ class LocalNotificationService {
   Future<void> showExtensionUpdates(String title, String body) => _showSimple(
     id: _extensionUpdateId,
     channelId: extensionUpdateChannelId,
-    channelName: 'Extension updates',
     title: title,
     body: body,
   );
@@ -446,7 +460,6 @@ class LocalNotificationService {
   Future<void> showIncognito(String title, String body) => _showSimple(
     id: _incognitoId,
     channelId: incognitoChannelId,
-    channelName: 'Incognito mode',
     title: title,
     body: body,
     importance: Importance.low,

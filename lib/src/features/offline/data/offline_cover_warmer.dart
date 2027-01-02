@@ -5,6 +5,7 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../constants/enum.dart';
@@ -25,8 +26,14 @@ part 'offline_cover_warmer.g.dart';
 @Riverpod(keepAlive: true)
 class OfflineCoverWarmer extends _$OfflineCoverWarmer {
   static const _concurrency = 4;
+  static const _share = 40;
 
   final _inFlight = <String>{};
+
+  /// Covers known to be on the device, so that a library of thousands that
+  /// reloads doesn't look each of them up again.
+  final _kept = <String>{};
+  int? _keptSince;
 
   @override
   void build() {}
@@ -43,12 +50,17 @@ class OfflineCoverWarmer extends _$OfflineCoverWarmer {
     final addPort = ref.read(serverPortToggleProvider).ifNull();
     final manager = ref.read(coverCacheManagerProvider);
 
+    final clears = coverCacheClears;
+    if (_keptSince != clears) {
+      _kept.clear();
+      _keptSince = clears;
+    }
+
     final authType = ref.read(authTypeKeyProvider);
     final credentials = ref.read(authCredentialsStoreProvider).value;
-    final pending = <({String url, String cacheKey, bool external})>[];
-    for (final manga in mangas) {
+    ({String url, String cacheKey, bool external})? missing(MangaDto manga) {
       final thumb = manga.displayCoverUrl;
-      if (thumb.isBlank) continue;
+      if (thumb.isBlank) return null;
       final url = serverFileUrl(
         path: thumb,
         baseUrl: baseUrl,
@@ -56,7 +68,7 @@ class OfflineCoverWarmer extends _$OfflineCoverWarmer {
         addPort: addPort,
         appendApiToUrl: false,
       );
-      if (url.isEmpty) continue;
+      if (url.isEmpty) return null;
       // External covers cache under their own URL, like their widgets do.
       final external = isExternalImageUrl(
         imageUrl: thumb,
@@ -76,8 +88,8 @@ class OfflineCoverWarmer extends _$OfflineCoverWarmer {
         ),
       );
       final cacheKey = external ? url : serverCacheKey;
-      if (_inFlight.contains(cacheKey)) continue;
-      pending.add((url: url, cacheKey: cacheKey, external: external));
+      if (_kept.contains(cacheKey) || _inFlight.contains(cacheKey)) return null;
+      return (url: url, cacheKey: cacheKey, external: external);
     }
 
     Future<void> warmOne(
@@ -87,6 +99,7 @@ class OfflineCoverWarmer extends _$OfflineCoverWarmer {
       if (!current() || !_inFlight.add(cacheKey)) return;
       try {
         final cached = await manager.getFileFromCache(cacheKey);
+        if (cached != null && clears == coverCacheClears) _kept.add(cacheKey);
         if (!current() || cached != null) return;
         // External covers carry no server credentials; the null auth type
         // below keeps every header branch empty and the token unset.
@@ -126,16 +139,29 @@ class OfflineCoverWarmer extends _$OfflineCoverWarmer {
           key: cacheKey,
           authHeaders: headers,
         );
+        if (clears == coverCacheClears) _kept.add(cacheKey);
       } catch (_) {
       } finally {
         _inFlight.remove(cacheKey);
       }
     }
 
-    for (var i = 0; i < pending.length; i += _concurrency) {
+    // A share at a time, so that thousands of covers never hold up the page.
+    for (var i = 0; i < mangas.length; i += _share) {
+      await Future<void>.delayed(
+        // Gives way to a page that slides in or a list that moves.
+        Duration(
+          milliseconds: SchedulerBinding.instance.transientCallbackCount > 0
+              ? 250
+              : 0,
+        ),
+      );
       if (!current()) return;
-      final batch = pending.skip(i).take(_concurrency);
-      await Future.wait(batch.map(warmOne));
+      final share = mangas.skip(i).take(_share).map(missing).nonNulls.toList();
+      for (var j = 0; j < share.length; j += _concurrency) {
+        if (!current()) return;
+        await Future.wait(share.skip(j).take(_concurrency).map(warmOne));
+      }
     }
   }
 }

@@ -23,6 +23,10 @@ import '../../sync/controller/server_mode.dart';
 import '../../sync/controller/server_only_series.dart';
 import '../../sync/data/suwayomi/suwayomi_identity.dart';
 import 'chapter_page_resolver.dart';
+import 'files/drawn_pages.dart';
+import 'files/files_beside_server.dart';
+import 'files/local_document.dart';
+import 'files/native_import_support.dart';
 import 'local_catalog.dart';
 import 'local_collection_providers.dart';
 import 'local_collection_services.dart';
@@ -254,6 +258,10 @@ class LocalMangaBookRepository extends MangaBookRepository {
     return reference.sourceName;
   }
 
+  /// Whether [mangaId] was imported from the reader's own files.
+  Future<bool> isFile(int mangaId) async =>
+      (await _series(mangaId))?.isFile ?? false;
+
   /// How many chapters of [mangaId] are marked read, so a page whose
   /// extension is missing can say that progress is kept.
   Future<int> keptReads(int mangaId) async {
@@ -451,6 +459,7 @@ class LocalMangaBookRepository extends MangaBookRepository {
         ? listed.reversed.toList()
         : listed;
     final rows = <ChapterDto>[];
+    final registry = _registry;
     void add({
       required String chapterId,
       required String title,
@@ -468,14 +477,14 @@ class LocalMangaBookRepository extends MangaBookRepository {
           !read.lastReadAt.isAfter(keptReadAt)) {
         read = null;
       }
-      final pageCount = kept?.pages.length ?? read?.pageCount ?? 0;
+      final pageCount = kept?.length ?? read?.pageCount ?? 0;
       // Without a page count a finished chapter looks part-way through a
       // re-read; getChapter still resumes at its page.
       final page = pageCount == 0 && (mark?.read ?? false)
           ? 0
           : read?.progress ?? kept?.progress ?? 0;
       final lastReadAt = read?.lastReadAt ?? keptReadAt;
-      final id = _registry.register((
+      final id = registry.register((
         seriesId: series.id,
         chapterId: chapterId,
         title: title,
@@ -507,12 +516,11 @@ class LocalMangaBookRepository extends MangaBookRepository {
           'url': chapterId,
           // Its place in the list stands in for the number it lacks.
           'meta': [
-            if (number == null)
-              {
-                '__typename': 'ChapterMetaType',
-                'key': unnumberedChapterMetaKey,
-                'value': 'true',
-              },
+            for (final key in [
+              if (number == null) unnumberedChapterMetaKey,
+              if (kept?.isBook ?? false) bookChapterMetaKey,
+            ])
+              {'__typename': 'ChapterMetaType', 'key': key, 'value': 'true'},
           ],
         }),
       );
@@ -609,8 +617,9 @@ class LocalMangaBookRepository extends MangaBookRepository {
     return null;
   }
 
-  /// Online chapters open in the shared reader as files fetched on demand;
-  /// the last few stay ready for going back and forth.
+  /// Online chapters open in the shared reader as files fetched on demand, and
+  /// stay until the app closes, so reading one again fetches nothing. Only the
+  /// last ones read: see [_trimPreviews].
   final _previews = <int, ({LocalPreviewPages pages, Directory directory})>{};
   final _http = http.Client();
 
@@ -655,6 +664,41 @@ class LocalMangaBookRepository extends MangaBookRepository {
     );
   }
 
+  /// The PDFs open last, whose pages are drawn when the reader gets there:
+  /// two, as going to the next chapter opens it beside the last.
+  final _drawing = <String, DrawnPages>{};
+
+  void _prepareDrawing(LocalChapter chapter, LocalDocument document) {
+    if (_drawing.containsKey(chapter.id)) return;
+    while (_drawing.length > 1) {
+      final oldest = _drawing.remove(_drawing.keys.first)!..close();
+      for (final page in oldest.pages) {
+        localPagePreparers.remove(page.uri.toString());
+      }
+    }
+    final drawn = _drawing[chapter.id] = DrawnPages(
+      document: document,
+      pages: chapter.pages,
+      support: const NativeImportSupport(),
+      password: () => NativeImportSupport.passwordOf(chapter.id),
+    );
+    for (final page in chapter.pages) {
+      localPagePreparers[page.uri.toString()] = drawn.prepare;
+    }
+  }
+
+  /// Six chapters stay whatever their length; more as long as they have few
+  /// pages, about as many as fit in 200 MB.
+  Future<void> _trimPreviews() async {
+    int pages() => _previews.values.fold(
+      0,
+      (count, preview) => count + preview.pages.chapter.pages.length,
+    );
+    while (_previews.length > 6 && pages() > 400) {
+      await _forget(_previews.keys.first);
+    }
+  }
+
   Future<void> _forget(int chapterId) async {
     final preview = _previews.remove(chapterId);
     if (preview == null) return;
@@ -684,12 +728,20 @@ class LocalMangaBookRepository extends MangaBookRepository {
     List<String> pages;
     final kept = series.chapters.where((c) => c.id == ref.chapterId);
     if (kept.isNotEmpty) {
-      pages = [for (final page in kept.first.pages) page.uri.toString()];
+      final chapter = kept.first;
+      pages = [for (final page in chapter.pages) page.uri.toString()];
+      if (chapter.document case final document?) {
+        _prepareDrawing(chapter, document);
+      }
     } else {
       final known = _previews[chapterId];
       final LocalPreviewPages preview;
       if (known != null) {
         preview = known.pages;
+        // Read again: now the last one to go.
+        _previews
+          ..remove(chapterId)
+          ..[chapterId] = known;
       } else {
         final online = await _onlinePages(services, series, ref);
         final directory = await Directory.systemTemp.createTemp(
@@ -705,9 +757,7 @@ class LocalMangaBookRepository extends MangaBookRepository {
           isCancelled: () => !_previews.containsKey(chapterId),
         );
         _previews[chapterId] = (pages: preview, directory: directory);
-        while (_previews.length > 6) {
-          await _forget(_previews.keys.first);
-        }
+        await _trimPreviews();
       }
       pages = [for (final page in preview.chapter.pages) page.uri.toString()];
       for (final page in pages) {
@@ -790,6 +840,27 @@ class LocalMangaBookRepository extends MangaBookRepository {
       }
     }
     _changed(reading: patch.lastPageRead != null);
+  }
+
+  /// Keeps where a book was left; [finished], it is read to its end.
+  Future<void> saveBookPlace(
+    String seriesId,
+    String chapterId, {
+    required String place,
+    required int percent,
+    required bool finished,
+  }) async {
+    final catalog = (await _services).catalog;
+    if (finished) {
+      await catalog.setChapterMarks(seriesId, [chapterId], read: true);
+    }
+    await catalog.setProgress(
+      seriesId,
+      chapterId,
+      finished ? bookProgressEnd : percent,
+      place: place,
+    );
+    _changed(reading: true);
   }
 
   /// Whether the source lists [chapterId], so it can be downloaded again.
@@ -1062,10 +1133,10 @@ final missingExtensionProvider = FutureProvider.autoDispose
     .family<String?, int>((ref, mangaId) async {
       // Asked again once an extension is installed.
       ref.watch(localLibraryIndexProvider);
-      final repository = ref.watch(mangaBookRepositoryProvider);
-      return repository is LocalMangaBookRepository
-          ? repository.missingExtension(mangaId)
-          : null;
+      return ref
+          .watch(mangaBookRepositoryProvider)
+          .onDevice(mangaId)
+          ?.missingExtension(mangaId);
     });
 
 /// See [LocalMangaBookRepository.keptReads]; 0 in Server mode.
@@ -1073,10 +1144,8 @@ final keptReadsProvider = FutureProvider.autoDispose.family<int, int>((
   ref,
   mangaId,
 ) async {
-  final repository = ref.watch(mangaBookRepositoryProvider);
-  return repository is LocalMangaBookRepository
-      ? repository.keptReads(mangaId)
-      : 0;
+  final repository = ref.watch(mangaBookRepositoryProvider).onDevice(mangaId);
+  return repository == null ? 0 : repository.keptReads(mangaId);
 });
 
 /// A series only the sync server reads, while that server doesn't answer:
@@ -1092,6 +1161,11 @@ final chaptersNeedServerProvider = FutureProvider.autoDispose.family<bool, int>(
     }
     return repository.readByServerOnly(mangaId);
   },
+);
+
+/// What is kept on this device, also while a server answers for the rest.
+final localFilesRepositoryProvider = Provider<LocalMangaBookRepository>(
+  (ref) => LocalMangaBookRepository(ref, ref.watch(graphQlClientProvider)),
 );
 
 /// Readers open now. While one is, saved reading progress does not reload

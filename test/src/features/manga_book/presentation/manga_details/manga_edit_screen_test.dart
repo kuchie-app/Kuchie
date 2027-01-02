@@ -8,7 +8,9 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:hooks_riverpod/misc.dart';
 import 'package:kuchie/src/features/library/presentation/library/controller/library_manga_list.dart';
+import 'package:kuchie/src/features/manga_book/data/manga_book/manga_book_repository.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/manga_edits.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/manga_model.dart';
@@ -16,9 +18,12 @@ import 'package:kuchie/src/features/manga_book/presentation/manga_details/contro
 import 'package:kuchie/src/features/manga_book/presentation/manga_details/manga_edit_screen.dart';
 import 'package:kuchie/src/features/manga_book/presentation/manga_details/widgets/manga_description.dart';
 import 'package:kuchie/src/features/settings/widgets/settings_group_card/settings_group_card.dart';
+import 'package:kuchie/src/features/sync/controller/series_sides.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
+import 'package:kuchie/src/routes/navigation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../reader/reader_test_fixtures.dart';
@@ -36,7 +41,19 @@ class _Manga extends MangaWithId {
   Future<MangaDto?> build({required int mangaId}) async => _manga();
 }
 
-Future<void> _pump(WidgetTester tester, {TargetPlatform? platform}) async {
+class _Repository extends Mock implements MangaBookRepository {}
+
+/// The server's series is ten times that on the side shown now.
+class _Sides extends Fake implements SeriesSides {
+  @override
+  Future<int> current(int mangaId) async => mangaId * 10;
+}
+
+Future<void> _pump(
+  WidgetTester tester, {
+  TargetPlatform? platform,
+  List<Override> extra = const [],
+}) async {
   tester.view.physicalSize = const Size(430, 2400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -48,6 +65,7 @@ Future<void> _pump(WidgetTester tester, {TargetPlatform? platform}) async {
         sharedPreferencesProvider.overrideWithValue(preferences),
         mangaWithIdProvider(mangaId: 1).overrideWith(_Manga.new),
         libraryMangaListProvider.overrideWith((ref) async => [_manga()]),
+        ...extra,
       ],
       child: MaterialApp(
         theme: platform == null ? null : ThemeData(platform: platform),
@@ -156,5 +174,44 @@ void main() {
     await tester.tap(find.text('Discard'));
     await tester.pumpAndSettle();
     expect(find.text('Edit info'), findsNothing);
+  });
+
+  testWidgets('what was typed before a switch goes to the side shown now', (
+    tester,
+  ) async {
+    final repository = _Repository();
+    final saved = <(int, Map<String, String?>)>[];
+    when(
+      () => repository.saveMangaMeta(
+        mangaId: any(named: 'mangaId'),
+        values: any(named: 'values'),
+      ),
+    ).thenAnswer((call) async {
+      saved.add((
+        call.namedArguments[#mangaId] as int,
+        call.namedArguments[#values] as Map<String, String?>,
+      ));
+    });
+    final id = _manga().id;
+    await _pump(
+      tester,
+      extra: [
+        mangaBookRepositoryProvider.overrideWithValue(repository),
+        seriesSidesProvider.overrideWithValue(_Sides()),
+        mangaWithIdProvider(mangaId: id * 10).overrideWith(_Manga.new),
+      ],
+    );
+    // The switch leaves this page open.
+    expect(
+      ModalRoute.of(tester.element(find.text('Edit info'))),
+      isA<TypingPageRoute<void>>(),
+    );
+    await tester.enterText(find.widgetWithText(TextField, 'Title'), 'Mine');
+    await tester.pump();
+    await tester.tap(find.byTooltip('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit info'), findsNothing);
+    expect(saved.single.$1, id * 10);
+    expect(saved.single.$2.values, contains('Mine'));
   });
 }

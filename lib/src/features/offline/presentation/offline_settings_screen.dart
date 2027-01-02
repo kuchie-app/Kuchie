@@ -19,6 +19,7 @@ import '../../../widgets/input_popup/settings_prop_tile.dart';
 import '../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../widgets/popup_widgets/radio_list_popup.dart';
+import '../../../widgets/settings_list_view.dart';
 import '../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../auth/data/auth_credentials_store.dart';
 import '../../notifications/controller/notification_settings_providers.dart';
@@ -422,7 +423,7 @@ class OfflineSettingsScreen extends ConsumerWidget {
         body: Center(
           child: ConstrainedBox(
             constraints: settingsPageConstraints(context),
-            child: ListView(
+            child: SettingsListView(
               padding: settingsPagePadding(context),
               children: buildOnDeviceStorageTiles(context, ref),
             ),

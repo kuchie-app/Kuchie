@@ -27,8 +27,9 @@ const _allowlist = <String, String>{
   'lib/src/constants/app_theme.dart': 'theme picker swatches',
   'lib/src/constants/db_keys.dart': 'default custom seed',
   'lib/src/constants/enum.dart': 'reader page background choices',
-  'lib/src/features/manga_book/presentation/reader/widgets/chrome/reader_settings_dialog.dart':
-      'reader canvas and overlays over pages',
+  'lib/src/features/manga_book/presentation/reader/widgets/chrome/reader_panel_rows.dart':
+      'swatches of the reader page background choices',
+  'lib/src/widgets/panel/panel_theme.dart': 'the theme of panels itself',
   'lib/src/features/manga_book/presentation/reader/widgets/chrome/reader_flash_overlay.dart':
       'reader canvas and overlays over pages',
   'lib/src/features/manga_book/presentation/reader/widgets/chrome/reader_color_overlays.dart':

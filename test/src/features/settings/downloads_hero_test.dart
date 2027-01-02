@@ -52,6 +52,54 @@ void main() {
     expect(find.text('Concurrent: 2'), findsOneWidget);
   });
 
+  testWidgets('the queue keeps its room with the largest text or a keyboard', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final (size, scale) in const [
+      (Size(375, 583), 1.0),
+      (Size(375, 583), 3.2),
+      (Size(667, 319), 1.0),
+      (Size(667, 119), 1.0),
+    ]) {
+      tester.view.physicalSize = size;
+      await tester.pumpWidget(
+        _app(
+          MediaQuery(
+            data: MediaQueryData(
+              size: size,
+              textScaler: TextScaler.linear(scale),
+            ),
+            child: DownloadsPageBody(
+              top: [
+                DownloadsQueueActions(
+                  running: false,
+                  onToggle: null,
+                  concurrency: 2,
+                  onConcurrency: () {},
+                ),
+                RecentlyDownloadedRow(onTap: () {}),
+              ],
+              queue: const SizedBox.expand(key: ValueKey('queue')),
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull, reason: '$size at $scale');
+      expect(
+        tester.getSize(find.byKey(const ValueKey('queue'))).height,
+        greaterThanOrEqualTo(size.height * .25),
+      );
+      final scrolls = tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position
+          .maxScrollExtent;
+      // With the usual text and room, nothing above the queue moves.
+      if (scale == 1 && size.height > 300) expect(scrolls, 0);
+    }
+  });
+
   testWidgets('other platforms keep the two filled buttons', (tester) async {
     await tester.pumpWidget(
       _app(

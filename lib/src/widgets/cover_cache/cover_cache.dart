@@ -24,6 +24,9 @@ part 'cover_cache.g.dart';
 /// Comes before the version in a cover's cache key.
 const coverVersionMark = '#cover-';
 
+/// Goes up when the covers on the device are cleared.
+int coverCacheClears = 0;
+
 final _imageCacheSessions = Expando<String>();
 
 String accountImageCacheKey(

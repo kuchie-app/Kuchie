@@ -11,6 +11,7 @@ import 'apple_glass_capability.dart';
 import 'apple_glass_floating_header.dart';
 import 'apple_glass_toolbar.dart';
 import 'scroll_edge_blur.dart';
+import 'side_bar.dart';
 
 /// A browse screen with a large title that scrolls up into the navigation
 /// bar and a row of filters that stays pinned under it, as in iOS apps.
@@ -102,7 +103,14 @@ class _CollapsingTitleScaffoldState extends State<CollapsingTitleScaffold> {
     final colors = theme.colorScheme;
     final barBottom = MediaQuery.paddingOf(context).top + kToolbarHeight;
     final pinnedHeight = widget.pinned.preferredSize.height;
-    final inset = barBottom + _headerHeight + pinnedHeight + 8;
+    final searching = widget.barSearch != null;
+    final aside = SideControls.aside(context);
+    // With the bar's buttons beside the page, the large title takes its place.
+    final titleTop = aside && !searching
+        ? barBottom - kToolbarHeight + 8
+        : barBottom;
+    final titleBottom = math.max(barBottom, titleTop + _headerHeight);
+    final inset = titleBottom + pinnedHeight + 8;
     final glass = supportsAppleGlass(context);
     final surface = theme.scaffoldBackgroundColor;
 
@@ -152,85 +160,95 @@ class _CollapsingTitleScaffoldState extends State<CollapsingTitleScaffold> {
       ),
     );
 
-    final appBar = PreferredSize(
-      preferredSize: const Size.fromHeight(kToolbarHeight),
-      child: ValueListenableBuilder<double>(
-        valueListenable: _offset,
-        builder: (context, offset, _) {
-          // The bar darkens as content slides under it; the small title
-          // appears once most of the large one has gone.
-          final covered = (offset / math.max(1, _headerHeight)).clamp(0.0, 1.0);
-          final titleOpacity =
-              ((offset - _headerHeight * .55) / (_headerHeight * .45)).clamp(
-                0.0,
-                1.0,
-              );
-          AppBar bar(Widget? leading) => AppBar(
-            leading: widget.barSearch == null ? leading : null,
-            automaticallyImplyLeading: widget.barSearch == null,
-            centerTitle: widget.barSearch == null,
-            titleSpacing: widget.barSearch == null
-                ? null
-                : kAppleGlassSearchBarSpacing,
-            elevation: 0,
-            scrolledUnderElevation: 0,
-            surfaceTintColor: Colors.transparent,
-            backgroundColor: glass
-                ? Colors.transparent
-                : Color.lerp(surface.withValues(alpha: 0), surface, covered),
-            flexibleSpace: glass
-                ? IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          // Light scrim only, for the status bar and title;
-                          // the covers stay visible behind the bar.
-                          colors: [
-                            OnImage.shadow.withValues(alpha: .35 * covered),
-                            OnImage.shadow.withValues(alpha: 0),
-                          ],
-                        ),
-                      ),
+    // How far the large title has gone, and with it how dark the bar is.
+    double covered(double offset) =>
+        (offset / math.max(1, _headerHeight)).clamp(0.0, 1.0);
+
+    // Only the shade and the small title follow every step of the scrolling.
+    // The bar and its native glass buttons stay as they are: built again in
+    // every frame, they were most of the work of scrolling a source.
+    AppBar bar(Widget? leading, List<Widget> actions) => AppBar(
+      leading: searching ? null : leading,
+      automaticallyImplyLeading: !searching && !aside,
+      centerTitle: !searching,
+      titleSpacing: searching ? kAppleGlassSearchBarSpacing : null,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      surfaceTintColor: Colors.transparent,
+      backgroundColor: Colors.transparent,
+      // The bar darkens as content slides under it.
+      flexibleSpace: IgnorePointer(
+        child: ValueListenableBuilder<double>(
+          valueListenable: _offset,
+          builder: (context, offset, _) => DecoratedBox(
+            decoration: glass
+                ? BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      // Light scrim only, for the status bar and title;
+                      // the covers stay visible behind the bar.
+                      colors: [
+                        OnImage.shadow.withValues(alpha: .35 * covered(offset)),
+                        OnImage.shadow.withValues(alpha: 0),
+                      ],
                     ),
                   )
-                : null,
-            title:
-                widget.barSearch ??
-                Opacity(
-                  opacity: titleOpacity,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        widget.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      if (widget.subtitle case final subtitle?)
-                        Text(
-                          subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                    ],
+                : BoxDecoration(
+                    color: surface.withValues(alpha: covered(offset)),
+                  ),
+            child: const SizedBox.expand(),
+          ),
+        ),
+      ),
+      title:
+          widget.barSearch ??
+          // The small title appears once most of the large one has gone.
+          ValueListenableBuilder<double>(
+            valueListenable: _offset,
+            builder: (context, offset, title) => Opacity(
+              opacity: ((offset - _headerHeight * .55) / (_headerHeight * .45))
+                  .clamp(0.0, 1.0),
+              child: title,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  widget.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-            actions: widget.barSearch == null ? widget.actions : null,
-          );
-          // The search replaces the back button too, so no glass button is
-          // laid over it.
-          return widget.barSearch != null
-              ? bar(null)
-              : detailNavigationBar(context, bar);
-        },
+                if (widget.subtitle case final subtitle?)
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+      actions: actions.isEmpty ? null : actions,
+    );
+
+    final appBar = PreferredSize(
+      preferredSize: const Size.fromHeight(kToolbarHeight),
+      child: SideControls(
+        leading: aside && !searching
+            ? detailNavigationBackButton(context)
+            : null,
+        actions: searching ? const [] : widget.actions,
+        // The search replaces the back button too, so no glass button is
+        // laid over it.
+        builder: (context, _, actions) => searching || aside
+            ? bar(null, actions)
+            : detailNavigationBar(context, (leading) => bar(leading, actions)),
       ),
     );
 
@@ -256,16 +274,10 @@ class _CollapsingTitleScaffoldState extends State<CollapsingTitleScaffold> {
                 ValueListenableBuilder<double>(
                   valueListenable: _offset,
                   builder: (context, offset, _) {
-                    final covered = (offset / math.max(1, _headerHeight)).clamp(
-                      0.0,
-                      1.0,
-                    );
-                    if (covered < .02) return const SizedBox.shrink();
+                    final shade = covered(offset);
+                    if (shade < .02) return const SizedBox.shrink();
                     final bottom =
-                        math.max(
-                          barBottom,
-                          barBottom + _headerHeight - offset,
-                        ) +
+                        math.max(barBottom, titleBottom - offset) +
                         widget.pinned.preferredSize.height;
                     // The blur thins out downward and is gone by
                     // the middle of the filters.
@@ -276,7 +288,7 @@ class _CollapsingTitleScaffoldState extends State<CollapsingTitleScaffold> {
                       right: 0,
                       height: end,
                       child: IgnorePointer(
-                        child: ScrollEdgeBlur(covered: covered, height: end),
+                        child: ScrollEdgeBlur(covered: shade, height: end),
                       ),
                     );
                   },
@@ -286,7 +298,7 @@ class _CollapsingTitleScaffoldState extends State<CollapsingTitleScaffold> {
                 builder: (context, offset, child) {
                   final hidden = offset >= _headerHeight;
                   return Positioned(
-                    top: barBottom - offset,
+                    top: titleTop - offset,
                     left: 0,
                     right: 0,
                     child: Visibility(
@@ -307,7 +319,7 @@ class _CollapsingTitleScaffoldState extends State<CollapsingTitleScaffold> {
               ValueListenableBuilder<double>(
                 valueListenable: _offset,
                 builder: (context, offset, child) => Positioned(
-                  top: math.max(barBottom, barBottom + _headerHeight - offset),
+                  top: math.max(barBottom, titleBottom - offset),
                   left: 0,
                   right: 0,
                   child: child!,

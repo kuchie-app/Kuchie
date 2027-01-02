@@ -12,10 +12,11 @@ import '../../../constants/db_keys.dart';
 import '../../../constants/urls.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../global_providers/package_info.dart';
+import '../../../l10n/shown_names.dart';
+import '../../../routes/navigation.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/device_name.dart';
 import '../../../utils/extensions/custom_extensions.dart';
-import '../../../utils/freezed_converters/language_json_converter.dart';
 import '../../../utils/launch_url_in_web.dart';
 import '../../../utils/misc/toast/toast.dart';
 import '../../../utils/motion/motion_tier.dart';
@@ -28,7 +29,10 @@ import '../../../widgets/faq_card.dart';
 import '../../../widgets/ios/apple_glass_capability.dart';
 import '../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../../widgets/ios/scroll_under_scaffold.dart';
+import '../../../widgets/kuchie_character_motion.dart';
 import '../../../widgets/kuchie_logo.dart';
+import '../../../widgets/panel/panel_rows.dart';
+import '../../../widgets/panel/panel_sheet.dart';
 import '../../../widgets/server_image.dart';
 import '../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../about/data/about_repository.dart';
@@ -82,7 +86,7 @@ void _notify(BuildContext context, String message) => ProviderScope.containerOf(
 
 // Pages open over the tab bar: it belongs to More's own screen only.
 void _push(BuildContext context, Widget page) => unawaited(
-  detailNavigator(context).push(MaterialPageRoute<void>(builder: (_) => page)),
+  detailNavigator(context).push(AppPageRoute<void>(builder: (_) => page)),
 );
 
 void openLocalLibrarySettings(
@@ -102,7 +106,7 @@ localSavedTitlesNewestFirst(LocalCatalog catalog) async {
     if (book.chapters.isEmpty) continue;
     DateTime? newest;
     for (final chapter in book.chapters) {
-      final folder = chapter.pages.firstOrNull?.parent;
+      final folder = chapter.folder;
       if (folder == null) continue;
       try {
         final modified = (await folder.stat()).modified;
@@ -235,25 +239,26 @@ class _LocalSkipUpdatingRow extends StatelessWidget {
       value: skipped.isEmpty ? context.l10n.none : skipped.join(', '),
       onTap: () => showAppBottomSheet<void>(
         context: context,
-        builder: (sheet) => ListenableBuilder(
+        toBottomEdge: true,
+        builder: (_) => ListenableBuilder(
           listenable: preferences.updates,
-          builder: (sheet, _) => Column(
-            mainAxisSize: MainAxisSize.min,
+          builder: (sheet, _) => PanelSheet(
+            title: sheet.l10n.skipUpdatingEntries,
             children: [
-              AppSheetHeader(title: sheet.l10n.skipUpdatingEntries),
-              CheckboxListTile(
-                title: Text(sheet.l10n.withUnreadChapter),
-                value: preferences.skipUpdatingUnread.value,
-                onChanged: (on) =>
-                    preferences.setSkipUpdatingUnread(on ?? false),
+              PanelCard(
+                children: [
+                  PanelSwitchRow(
+                    title: sheet.l10n.withUnreadChapter,
+                    value: preferences.skipUpdatingUnread.value,
+                    onChanged: preferences.setSkipUpdatingUnread,
+                  ),
+                  PanelSwitchRow(
+                    title: sheet.l10n.thatHaventBeenStarted,
+                    value: preferences.skipUpdatingNotStarted.value,
+                    onChanged: preferences.setSkipUpdatingNotStarted,
+                  ),
+                ],
               ),
-              CheckboxListTile(
-                title: Text(sheet.l10n.thatHaventBeenStarted),
-                value: preferences.skipUpdatingNotStarted.value,
-                onChanged: (on) =>
-                    preferences.setSkipUpdatingNotStarted(on ?? false),
-              ),
-              SizedBox(height: MediaQuery.paddingOf(sheet).bottom + 8),
             ],
           ),
         ),
@@ -286,41 +291,15 @@ class _LocalExcludedCategoriesRow extends ConsumerWidget {
       value: excluded.isEmpty ? context.l10n.none : excluded.join(', '),
       onTap: () => showAppBottomSheet<void>(
         context: context,
-        builder: (sheet) => ListenableBuilder(
+        toBottomEdge: true,
+        builder: (_) => ListenableBuilder(
           listenable: preferences.updates,
-          builder: (sheet, _) {
-            final current = preferences.updateExcludedCategories.value;
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AppSheetHeader(title: sheet.l10n.excludedCategories),
-                if (names.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(sheet.l10n.noCategoriesFound),
-                  ),
-                Flexible(
-                  child: ListView(
-                    shrinkWrap: true,
-                    children: [
-                      for (final name in names)
-                        CheckboxListTile(
-                          title: Text(name),
-                          value: current.contains(name),
-                          onChanged: (on) =>
-                              preferences.setUpdateExcludedCategories(
-                                on ?? false
-                                    ? {...current, name}
-                                    : ({...current}..remove(name)),
-                              ),
-                        ),
-                    ],
-                  ),
-                ),
-                SizedBox(height: MediaQuery.paddingOf(sheet).bottom + 8),
-              ],
-            );
-          },
+          builder: (sheet, _) => _CategoriesSheet(
+            title: sheet.l10n.excludedCategories,
+            names: {for (final name in names) name: name},
+            chosen: preferences.updateExcludedCategories.value,
+            onChanged: preferences.setUpdateExcludedCategories,
+          ),
         ),
       ),
     );
@@ -437,23 +416,13 @@ class _LocalAutoDownloadCard extends ConsumerWidget {
       : context.l10n.nChapters(value);
 
   Future<void> _chooseLimit(BuildContext context) async {
-    final chosen = await showAppBottomSheet<int>(
+    final chosen = await showPanelChoice<int>(
       context: context,
-      builder: (sheet) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppSheetHeader(title: sheet.l10n.chapterDownloadLimit),
-          for (final value in _limits)
-            ListTile(
-              title: Text(_limitText(sheet, value)),
-              trailing: preferences.autoDownloadLimit.value == value
-                  ? const Icon(FluentIcons.checkmark_24_regular)
-                  : null,
-              onTap: () => Navigator.pop(sheet, value),
-            ),
-          SizedBox(height: MediaQuery.paddingOf(sheet).bottom),
-        ],
-      ),
+      title: context.l10n.chapterDownloadLimit,
+      options: [
+        for (final value in _limits) (value, _limitText(context, value)),
+      ],
+      current: preferences.autoDownloadLimit.value,
     );
     if (chosen != null) await preferences.setAutoDownloadLimit(chosen);
   }
@@ -461,37 +430,15 @@ class _LocalAutoDownloadCard extends ConsumerWidget {
   void _chooseCategories(BuildContext context, Map<String, String> names) =>
       showAppBottomSheet<void>(
         context: context,
-        builder: (sheet) => ListenableBuilder(
+        toBottomEdge: true,
+        builder: (_) => ListenableBuilder(
           listenable: preferences.autoDownload,
-          builder: (sheet, _) {
-            final current = preferences.autoDownloadCategories.value;
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AppSheetHeader(title: sheet.l10n.autoDownloadCategories),
-                Flexible(
-                  child: ListView(
-                    shrinkWrap: true,
-                    children: [
-                      for (final MapEntry(key: name, value: label)
-                          in names.entries)
-                        CheckboxListTile(
-                          title: Text(label),
-                          value: current.contains(name),
-                          onChanged: (on) =>
-                              preferences.setAutoDownloadCategories(
-                                on ?? false
-                                    ? {...current, name}
-                                    : ({...current}..remove(name)),
-                              ),
-                        ),
-                    ],
-                  ),
-                ),
-                SizedBox(height: MediaQuery.paddingOf(sheet).bottom + 8),
-              ],
-            );
-          },
+          builder: (sheet, _) => _CategoriesSheet(
+            title: sheet.l10n.autoDownloadCategories,
+            names: names,
+            chosen: preferences.autoDownloadCategories.value,
+            onChanged: preferences.setAutoDownloadCategories,
+          ),
         ),
       );
 
@@ -634,38 +581,20 @@ class _LocalAdvancedSettings extends ConsumerWidget {
 
   Future<void> _chooseUserAgent(BuildContext context) async {
     final settings = LocalNetworkSettings.instance;
-    final chosen = await showAppBottomSheet<LocalUserAgent>(
+    final chosen = await showPanelChoice<LocalUserAgent>(
       context: context,
-      builder: (sheet) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppSheetHeader(title: sheet.l10n.userAgent),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Text(
-              sheet.l10n.userAgentNote,
-              style: Theme.of(sheet).textTheme.bodySmall,
-            ),
-          ),
-          for (final mode in LocalUserAgent.values)
-            ListTile(
-              title: Text(_userAgentLabel(sheet, mode)),
-              subtitle:
-                  mode == LocalUserAgent.custom &&
-                      settings.customUserAgent.value.isNotEmpty
-                  ? Text(
-                      settings.customUserAgent.value,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    )
-                  : null,
-              trailing: settings.userAgent.value == mode
-                  ? const Icon(FluentIcons.checkmark_24_regular)
-                  : null,
-              onTap: () => Navigator.pop(sheet, mode),
-            ),
-        ],
-      ),
+      title: context.l10n.userAgent,
+      note: context.l10n.userAgentNote,
+      options: [
+        for (final mode in LocalUserAgent.values)
+          (mode, _userAgentLabel(context, mode)),
+      ],
+      current: settings.userAgent.value,
+      subtitleOf: (mode) =>
+          mode == LocalUserAgent.custom &&
+              settings.customUserAgent.value.isNotEmpty
+          ? settings.customUserAgent.value
+          : null,
     );
     if (chosen == null || !context.mounted) return;
     if (chosen != LocalUserAgent.custom) {
@@ -689,39 +618,22 @@ class _LocalAdvancedSettings extends ConsumerWidget {
 
   Future<void> _chooseDns(BuildContext context) async {
     final settings = LocalNetworkSettings.instance;
-    final chosen = await showAppBottomSheet<LocalDnsOverHttps>(
+    final chosen = await showPanelChoice<LocalDnsOverHttps>(
       context: context,
-      builder: (sheet) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppSheetHeader(
-            title: localText(sheet, 'DNS over HTTPS', 'DNS over HTTPS (DoH)'),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Text(
-              localText(
-                sheet,
-                'Extensions look up sites through this service instead of '
-                    'your network, so sites your provider blocks still open. '
-                    'Takes full effect after restarting Kuchie.',
-                'Extension mencari alamat situs lewat layanan ini, bukan '
-                    'lewat jaringanmu, jadi situs yang diblokir provider tetap '
-                    'terbuka. Berlaku penuh setelah Kuchie dibuka ulang.',
-              ),
-              style: Theme.of(sheet).textTheme.bodySmall,
-            ),
-          ),
-          for (final mode in LocalDnsOverHttps.values)
-            ListTile(
-              title: Text(mode.label),
-              trailing: settings.dnsOverHttps.value == mode
-                  ? const Icon(FluentIcons.checkmark_24_regular)
-                  : null,
-              onTap: () => Navigator.pop(sheet, mode),
-            ),
-        ],
+      title: localText(context, 'DNS over HTTPS', 'DNS over HTTPS (DoH)'),
+      note: localText(
+        context,
+        'Extensions look up sites through this service instead of '
+            'your network, so sites your provider blocks still open. '
+            'Takes full effect after restarting Kuchie.',
+        'Extension mencari alamat situs lewat layanan ini, bukan '
+            'lewat jaringanmu, jadi situs yang diblokir provider tetap '
+            'terbuka. Berlaku penuh setelah Kuchie dibuka ulang.',
       ),
+      options: [
+        for (final mode in LocalDnsOverHttps.values) (mode, mode.label),
+      ],
+      current: settings.dnsOverHttps.value,
     );
     if (chosen != null) await settings.setDnsOverHttps(chosen);
   }
@@ -993,7 +905,7 @@ class _ReadingInsights extends StatelessWidget {
     if (settingsUseIOSGroups(context)) {
       return _ReadingInsightsIOS(keptCover: keptCover);
     }
-    return Scaffold(
+    return ScrollUnderScaffold(
       appBar: detailNavigationAppBar(
         context,
         title: Text(localText(context, 'Reading Insights', 'Statistik Baca')),
@@ -1017,7 +929,7 @@ class _ReadingInsights extends StatelessWidget {
               return ListView.builder(
                 padding: EdgeInsets.fromLTRB(
                   16,
-                  8,
+                  MediaQuery.paddingOf(context).top + 8,
                   16,
                   24 + MediaQuery.paddingOf(context).bottom,
                 ),
@@ -1798,43 +1710,37 @@ class _LocalBackupsPageState extends State<_LocalBackupsPage> {
   }
 
   Future<void> _backupActions(LocalBackupFile backup) async {
-    final choice = await showAppBottomSheet<String>(
+    final choice = await showPanelSheet<String>(
       context: context,
-      builder: (sheet) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppSheetHeader(
-            title: MaterialLocalizations.of(
-              sheet,
-            ).formatMediumDate(backup.createdAt),
-          ),
-          ListTile(
-            leading: settingsLeading(
-              context,
-              Icon(FluentIcons.arrow_counterclockwise_24_regular),
+      title: MaterialLocalizations.of(
+        context,
+      ).formatMediumDate(backup.createdAt),
+      cards: (sheet) => [
+        PanelCard(
+          children: [
+            PanelRow(
+              icon: FluentIcons.arrow_counterclockwise_24_regular,
+              title: localText(sheet, 'Restore', 'Pulihkan'),
+              onTap: () => Navigator.pop(sheet, 'restore'),
             ),
-            title: Text(localText(sheet, 'Restore', 'Pulihkan')),
-            onTap: () => Navigator.pop(sheet, 'restore'),
-          ),
-          ListTile(
-            leading: settingsLeading(
-              context,
-              Icon(FluentIcons.save_24_regular),
+            PanelRow(
+              icon: FluentIcons.save_24_regular,
+              title: localText(sheet, 'Save to Files', 'Simpan ke File'),
+              onTap: () => Navigator.pop(sheet, 'save'),
             ),
-            title: Text(localText(sheet, 'Save to Files', 'Simpan ke File')),
-            onTap: () => Navigator.pop(sheet, 'save'),
-          ),
-          ListTile(
-            leading: settingsLeading(
-              context,
-              Icon(FluentIcons.delete_24_regular),
+          ],
+        ),
+        PanelCard(
+          children: [
+            PanelRow(
+              icon: FluentIcons.delete_24_regular,
+              title: localText(sheet, 'Delete', 'Hapus'),
+              destructive: true,
+              onTap: () => Navigator.pop(sheet, 'delete'),
             ),
-            title: Text(localText(sheet, 'Delete', 'Hapus')),
-            onTap: () => Navigator.pop(sheet, 'delete'),
-          ),
-          SizedBox(height: MediaQuery.paddingOf(sheet).bottom),
-        ],
-      ),
+          ],
+        ),
+      ],
     );
     if (!mounted) return;
     switch (choice) {
@@ -1865,26 +1771,14 @@ class _LocalBackupsPageState extends State<_LocalBackupsPage> {
   }
 
   Future<void> _chooseFrequency() async {
-    String label(LocalBackupFrequency value) => _frequencyLabel(context, value);
-    final chosen = await showAppBottomSheet<LocalBackupFrequency>(
+    final chosen = await showPanelChoice<LocalBackupFrequency>(
       context: context,
-      builder: (sheet) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppSheetHeader(
-            title: localText(sheet, 'Backup frequency', 'Frekuensi cadangan'),
-          ),
-          for (final value in LocalBackupFrequency.values)
-            ListTile(
-              title: Text(label(value)),
-              trailing: _backups.frequency.value == value
-                  ? const Icon(FluentIcons.checkmark_24_regular)
-                  : null,
-              onTap: () => Navigator.pop(sheet, value),
-            ),
-          SizedBox(height: MediaQuery.paddingOf(sheet).bottom),
-        ],
-      ),
+      title: localText(context, 'Backup frequency', 'Frekuensi cadangan'),
+      options: [
+        for (final value in LocalBackupFrequency.values)
+          (value, _frequencyLabel(context, value)),
+      ],
+      current: _backups.frequency.value,
     );
     if (chosen == null) return;
     await _backups.setFrequency(chosen);
@@ -1892,25 +1786,11 @@ class _LocalBackupsPageState extends State<_LocalBackupsPage> {
   }
 
   Future<void> _chooseMax() async {
-    final chosen = await showAppBottomSheet<int>(
+    final chosen = await showPanelChoice<int>(
       context: context,
-      builder: (sheet) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppSheetHeader(
-            title: localText(sheet, 'Maximum backups', 'Cadangan maksimum'),
-          ),
-          for (final value in LocalBackups.maxChoices)
-            ListTile(
-              title: Text('$value'),
-              trailing: _backups.maxBackups.value == value
-                  ? const Icon(FluentIcons.checkmark_24_regular)
-                  : null,
-              onTap: () => Navigator.pop(sheet, value),
-            ),
-          SizedBox(height: MediaQuery.paddingOf(sheet).bottom),
-        ],
-      ),
+      title: localText(context, 'Maximum backups', 'Cadangan maksimum'),
+      options: [for (final value in LocalBackups.maxChoices) (value, '$value')],
+      current: _backups.maxBackups.value,
     );
     if (chosen != null) await _backups.setMaxBackups(chosen);
   }
@@ -2042,7 +1922,36 @@ class _LocalBackupsPageState extends State<_LocalBackupsPage> {
         FutureBuilder<List<LocalBackupFile>>(
           future: _files,
           builder: (context, snapshot) {
-            final files = snapshot.data ?? const <LocalBackupFile>[];
+            // Not "No backups" while they are still being looked for, nor
+            // when the folder could not be read.
+            if (snapshot.hasError) {
+              return SettingsGroupCard(
+                children: [
+                  ListTile(
+                    title: Text(localErrorMessage(context, snapshot.error!)),
+                    trailing: TextButton(
+                      onPressed: _reload,
+                      child: Text(context.l10n.retry),
+                    ),
+                  ),
+                ],
+              );
+            }
+            final files = snapshot.data;
+            if (files == null) {
+              return const SettingsGroupCard(
+                children: [
+                  ListTile(
+                    title: Center(
+                      child: SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            }
             if (files.isEmpty) {
               // In the card the list would fill, so it lines up with it.
               return SettingsGroupCard(
@@ -2114,10 +2023,18 @@ String _frequencyLabel(BuildContext context, LocalBackupFrequency value) =>
     };
 
 /// Sources that offer settings, as Tachimanga's Source Settings lists them.
-class _LocalSourceSettingsList extends StatelessWidget {
+class _LocalSourceSettingsList extends StatefulWidget {
   const _LocalSourceSettingsList({required this.sources});
 
   final LocalSources sources;
+
+  @override
+  State<_LocalSourceSettingsList> createState() =>
+      _LocalSourceSettingsListState();
+}
+
+class _LocalSourceSettingsListState extends State<_LocalSourceSettingsList> {
+  late Future<List<LocalExtension>> _all = widget.sources.sources();
 
   @override
   Widget build(BuildContext context) => ScrollUnderScaffold(
@@ -2126,11 +2043,18 @@ class _LocalSourceSettingsList extends StatelessWidget {
       title: Text(localText(context, 'Source settings', 'Pengaturan sumber')),
     ),
     body: FutureBuilder<List<LocalExtension>>(
-      future: sources.sources(),
+      future: _all,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return Center(
-            child: Text(localErrorMessage(context, snapshot.error!)),
+          return Emoticons(
+            illustration: KuchieCharacterPhase.fetchFailed,
+            title: localErrorMessage(context, snapshot.error!),
+            button: TextButton(
+              onPressed: () => setState(() {
+                _all = widget.sources.sources();
+              }),
+              child: Text(context.l10n.retry),
+            ),
           );
         }
         final all = snapshot.data;
@@ -2177,11 +2101,10 @@ class _LocalSourceSettingsList extends StatelessWidget {
                               ),
                         title: source.name,
                         // The language's name, as Browse shows it.
-                        subtitle:
-                            LanguageJsonConverter.fromJson(
-                              source.language,
-                            )?.displayName ??
-                            source.language,
+                        subtitle: browseGroupName(
+                          context.l10n,
+                          source.language.toLowerCase(),
+                        ),
                         trailing: _chevron,
                         // The same source settings screen as Server mode.
                         onTap: () => SourcePreferenceRoute(
@@ -2268,7 +2191,7 @@ class LocalDeleteDataRow extends StatelessWidget {
 
   Future<void> _open(BuildContext context) async {
     final deleted = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => _DeleteDataPage(services: services)),
+      AppPageRoute(builder: (_) => _DeleteDataPage(services: services)),
     );
     if (deleted ?? false) onDeleted();
   }
@@ -2577,4 +2500,57 @@ class _DeleteDataPageState extends State<_DeleteDataPage> {
       ),
     ),
   ];
+}
+
+/// Any number of categories, ticked while they are in. Built as they scroll
+/// by: some libraries have hundreds.
+class _CategoriesSheet extends StatelessWidget {
+  const _CategoriesSheet({
+    required this.title,
+    required this.names,
+    required this.chosen,
+    required this.onChanged,
+  });
+
+  final String title;
+
+  /// What is saved for each category, and what it is called.
+  final Map<String, String> names;
+  final Set<String> chosen;
+  final ValueChanged<Set<String>> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = names.entries.toList();
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppSheetHeader(title: title),
+        if (rows.isEmpty) PanelNote(context.l10n.noCategoriesFound),
+        Flexible(
+          child: PanelScroll(
+            shrinkWrap: true,
+            topPadding: 4,
+            slivers: [
+              SliverPanelCard(
+                itemCount: rows.length,
+                itemBuilder: (_, index) {
+                  final MapEntry(key: name, value: label) = rows[index];
+                  final on = chosen.contains(name);
+                  return PanelCheckRow(
+                    title: label,
+                    chosen: on,
+                    onTap: () => onChanged(
+                      on ? ({...chosen}..remove(name)) : {...chosen, name},
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }

@@ -78,6 +78,10 @@ class DiagramMotion extends ChangeNotifier {
   /// Statuses with flows run at full frame rate; the rest are ambient only.
   bool get busy => _scene.flows.isNotEmpty || _scene.spec.scan;
 
+  /// Whether something is going on, and not only chapters drifting in from the
+  /// source while there is no sync.
+  bool get working => busy && _scene.status != SyncStatusKind.local;
+
   /// Whether anything still changes without ambient motion.
   bool get settling =>
       sceneT < .8 || topologyFade < 1 || bumps.values.any((b) => b > 0);

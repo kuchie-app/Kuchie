@@ -60,7 +60,7 @@ Future<List<StoredTitle>> localStoredTitles(
       book.id: await services.catalog.chapterMarks(book.id),
   };
   String? folder(LocalChapter chapter) =>
-      chapter.pages.firstOrNull?.parent.path;
+      chapter.folder?.path;
   final stats = await folderStats([
     for (final book in books)
       for (final chapter in book.chapters) ?folder(chapter),

@@ -12,6 +12,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../constants/enum.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
+import '../../../../../utils/platform/platform_runtime.dart';
+import '../../../../../utils/theme/brand.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/fast_scroller.dart';
 import '../../../../../widgets/pull_refresh_indicator.dart';
@@ -51,7 +53,9 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
   });
   final int mangaId;
   final bool showResumeFab;
-  final ({String label, String chapter, VoidCallback open})? continueReading;
+
+  /// The button above the chapters; without [open] it is dimmed.
+  final ({String label, String chapter, VoidCallback? open})? continueReading;
   final VoidCallback? onOpenChapterFilters;
   final MangaDto manga;
   final AsyncValueSetter<bool> onRefresh;
@@ -113,8 +117,8 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
                   shape: const StadiumBorder(),
                   elevation: 0,
                   shadowColor: Colors.transparent,
-                  backgroundColor: context.colorScheme.primary,
-                  foregroundColor: context.colorScheme.onPrimary,
+                  backgroundColor: context.theme.accent,
+                  foregroundColor: context.theme.onAccent,
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   // Tachimanga's size, in step with the rows around it.
                   textStyle: const TextStyle(
@@ -265,13 +269,17 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
         ),
     ];
     final recommends = SliverToBoxAdapter(
-      child: manga.title.isBlank
+      child: manga.title.isBlank || manga.isDocument
           ? null
           : RecommendsRow(mangaId: mangaId, mangaTitle: manga.title),
     );
     final end = SliverToBoxAdapter(
       child: SizedBox(
-        height: !context.usesDesktopShell || showResumeFab ? 96 : 16,
+        height:
+            (!context.usesDesktopShell || showResumeFab ? 96 : 16) +
+            // Android's page passes behind the navigation buttons, which the
+            // floating button sits above.
+            (isAndroidRuntime ? MediaQuery.paddingOf(context).bottom : 0),
       ),
     );
     if (context.isLandscapePhone) {
@@ -283,6 +291,10 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
         chapters: [...chapters, end],
       );
     }
+    // Upright too a phone can keep a side of the screen for itself, as a closed
+    // iPhone Duo does. Only the cover runs under it.
+    Widget clear(Widget sliver) =>
+        SliverSafeArea(top: false, bottom: false, sliver: sliver);
     // The arrow shows under the bar, which the page scrolls behind.
     return PullToRefresh(
       onRefresh: () => onRefresh(true),
@@ -295,9 +307,9 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               ...about,
-              if (onOpenChapterFilters == null) recommends,
-              ...chapters,
-              if (onOpenChapterFilters != null) recommends,
+              if (onOpenChapterFilters == null) clear(recommends),
+              for (final sliver in chapters) clear(sliver),
+              if (onOpenChapterFilters != null) clear(recommends),
               end,
             ],
           ),
@@ -328,7 +340,7 @@ class _SideBySide extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final surface = context.theme.scaffoldBackgroundColor;
     final barHeight = MediaQuery.paddingOf(context).top;
-    // Without a bar over it (selecting, offline) the cover would be a stripe.
+    // Without a bar over it (offline) the cover would be a stripe.
     final showCover =
         barHeight > 0 &&
         manga.displayCoverUrl.isNotBlank &&

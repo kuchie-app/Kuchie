@@ -85,14 +85,24 @@ class RecommendsBrowseScreen extends ConsumerWidget {
                           child: ClipRRect(
                             borderRadius: KBorderRadius.r8.radius,
                             child: r.coverUrl != null
-                                ? Image.network(
-                                    r.coverUrl!,
-                                    width: double.infinity,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, _, _) => ColoredBox(
-                                      color: context
-                                          .colorScheme
-                                          .surfaceContainerHighest,
+                                // Covers arrive several times larger than
+                                // they are shown.
+                                ? LayoutBuilder(
+                                    builder: (context, box) => Image.network(
+                                      r.coverUrl!,
+                                      width: double.infinity,
+                                      fit: BoxFit.cover,
+                                      cacheWidth:
+                                          (box.maxWidth *
+                                                  MediaQuery.devicePixelRatioOf(
+                                                    context,
+                                                  ))
+                                              .round(),
+                                      errorBuilder: (_, _, _) => ColoredBox(
+                                        color: context
+                                            .colorScheme
+                                            .surfaceContainerHighest,
+                                      ),
                                     ),
                                   )
                                 : ColoredBox(

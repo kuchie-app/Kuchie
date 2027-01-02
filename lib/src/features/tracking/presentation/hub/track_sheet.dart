@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../utils/misc/readable_error.dart';
 import '../../../../widgets/app_bottom_sheet.dart';
 import '../../../manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
 import '../../../manga_book/presentation/manga_details/controller/manga_details_controller.dart';
@@ -107,10 +108,9 @@ class TrackSheetContent extends ConsumerWidget {
       children: [
         AppSheetHeader(
           title: context.l10n.tracking,
-          trailing: TrackRoundButton(
+          trailing: AppSheetHeaderButton(
             icon: FluentIcons.settings_24_regular,
             tooltip: context.l10n.manageTrackers,
-            size: 44,
             onPressed: () {
               Navigator.of(context).pop();
               const TrackingSettingsRoute().push(context);
@@ -128,7 +128,10 @@ class TrackSheetContent extends ConsumerWidget {
 
     if (trackersAsync.hasError || recordsAsync.hasError) {
       return _ErrorState(
-        message: (trackersAsync.error ?? recordsAsync.error).toString(),
+        message: readableError(
+          context,
+          trackersAsync.error ?? recordsAsync.error,
+        ),
         onRetry: () {
           ref.invalidate(trackersProvider);
           ref.invalidate(mangaTrackRecordsProvider(mangaId: mangaId));

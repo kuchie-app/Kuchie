@@ -150,31 +150,40 @@ class TrackerSearch extends HookConsumerWidget {
                       child: CircularProgressIndicator(),
                     ),
                   )
-                : resultsAsync!.showUiWhenData(context, (results) {
-                    if (results.isEmpty) {
-                      return Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Text(context.l10n.noSearchResults),
-                        ),
-                      );
-                    }
-                    return ListView.builder(
-                      itemCount: results.length,
-                      itemBuilder: (context, index) {
-                        final result = results[index];
-                        final isSelected =
-                            selected.value?.remoteId == result.remoteId;
-                        return _TrackSearchResultTile(
-                          result: result,
-                          isSelected: isSelected,
-                          onTap: () {
-                            selected.value = isSelected ? null : result;
-                          },
+                : resultsAsync!.showUiWhenData(
+                    context,
+                    (results) {
+                      if (results.isEmpty) {
+                        return Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Text(context.l10n.noSearchResults),
+                          ),
                         );
-                      },
-                    );
-                  }),
+                      }
+                      return ListView.builder(
+                        itemCount: results.length,
+                        itemBuilder: (context, index) {
+                          final result = results[index];
+                          final isSelected =
+                              selected.value?.remoteId == result.remoteId;
+                          return _TrackSearchResultTile(
+                            result: result,
+                            isSelected: isSelected,
+                            onTap: () {
+                              selected.value = isSelected ? null : result;
+                            },
+                          );
+                        },
+                      );
+                    },
+                    refresh: () => ref.invalidate(
+                      searchTrackerProvider(
+                        trackerId: tracker.id,
+                        query: query,
+                      ),
+                    ),
+                  ),
           ),
         ],
       ),
@@ -212,6 +221,8 @@ class _TrackSearchResultTile extends StatelessWidget {
                 width: 56,
                 height: 80,
                 fit: BoxFit.cover,
+                cacheWidth: (56 * MediaQuery.devicePixelRatioOf(context))
+                    .round(),
                 errorBuilder: (_, _, _) => Container(
                   width: 56,
                   height: 80,

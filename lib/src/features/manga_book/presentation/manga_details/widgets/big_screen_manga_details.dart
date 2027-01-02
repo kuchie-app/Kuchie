@@ -117,9 +117,7 @@ class BigScreenMangaDetails extends HookConsumerWidget {
                 ))
             ? 1
             : 0);
-    final currentId = ref
-        .watch(resumeChapterProvider(mangaId))
-        ?.id;
+    final currentId = ref.watch(resumeChapterProvider(mangaId))?.id;
 
     // Clear the range anchor with selection so a later shift-click cannot reuse a stale row.
     final wasSelecting = usePrevious(selecting);
@@ -131,11 +129,6 @@ class BigScreenMangaDetails extends HookConsumerWidget {
     void toggleSelect(ChapterDto val) {
       if ((val.id).isNull) return;
       selectedChapters.value = selectedChapters.value.toggleKey(val.id, val);
-    }
-
-    Future<void> barRefresh(bool online) async {
-      selectedChapters.value = {};
-      await onListRefresh(online);
     }
 
     Future<void> openMenu(
@@ -220,7 +213,7 @@ class BigScreenMangaDetails extends HookConsumerWidget {
                           addMangaToLibraryWithCategory(ref, context, manga)),
                       refresh: () => onDescriptionRefresh(false),
                     ),
-                    if (manga.title.isNotBlank)
+                    if (manga.title.isNotBlank && !manga.isDocument)
                       RecommendsRow(mangaId: mangaId, mangaTitle: manga.title),
                   ],
                 ),
@@ -296,7 +289,8 @@ class BigScreenMangaDetails extends HookConsumerWidget {
                               onSelectAll: () => selectedChapters.value = {
                                 for (final c in ordered) c.id: c,
                               },
-                              refresh: barRefresh,
+                              // What is stored changed, not the source.
+                              refresh: (_) => onListRefresh(false),
                               onSelect: (next, anchorId) {
                                 selectedChapters.value = next;
                                 anchor.value = anchorId;

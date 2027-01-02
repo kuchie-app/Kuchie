@@ -9,10 +9,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../utils/misc/readable_error.dart';
 import '../../../../utils/network/graphql_errors.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/server_unreachable_view.dart';
+import '../../../../widgets/settings_list_view.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../account/data/account_providers.dart';
 import '../../controller/server_controller.dart';
@@ -84,7 +86,7 @@ class ServerSettingsPageShell extends ConsumerWidget {
             child: Center(
               child: ConstrainedBox(
                 constraints: settingsPageConstraints(context),
-                child: ListView(
+                child: SettingsListView(
                   padding: settingsPagePadding(context),
                   children: [
                     if (serverSettings.isLoading && !serverSettings.hasValue)
@@ -107,7 +109,9 @@ class ServerSettingsPageShell extends ConsumerWidget {
                           }
                           return Padding(
                             padding: const EdgeInsets.all(24),
-                            child: Center(child: Text(error.toString())),
+                            child: Center(
+                              child: Text(readableError(context, error)),
+                            ),
                           );
                         },
                       ),

@@ -1,12 +1,10 @@
-import 'dart:io';
-
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 
 import '../../../global_providers/global_providers.dart';
+import '../../../utils/platform/platform_runtime.dart';
 import '../../auth/data/auth_credentials_store.dart';
 import '../../auth/data/custom_headers_store.dart';
 import '../../auth/data/secure_credentials_provider.dart';
@@ -19,14 +17,14 @@ import 'sync_engine_provider.dart';
 /// `BGTaskSchedulerPermittedIdentifiers` and registered in AppDelegate.
 const kSyncBackgroundTask = 'app.kuchie.reader.sync';
 
-/// How often to ask iOS for a background sync. iOS decides when, if ever
+/// How often to ask for a background sync. The system decides when, if ever
 /// (design 4.4: best effort; foreground sync is the main path).
 const syncBackgroundFrequency = Duration(minutes: 30);
 
-/// Asks iOS for periodic background syncs while sync is on, and stops
+/// Asks the system for periodic background syncs while sync is on, and stops
 /// asking when it is off.
 Future<void> scheduleBackgroundSync(bool enabled) async {
-  if (kIsWeb || !Platform.isIOS) return;
+  if (!isMobileRuntime) return;
   if (enabled) {
     await Workmanager().registerPeriodicTask(
       kSyncBackgroundTask,
@@ -40,8 +38,8 @@ Future<void> scheduleBackgroundSync(bool enabled) async {
   }
 }
 
-/// One sync cycle without UI, in the background isolate iOS wakes. Returns
-/// whether iOS should count the run as a success.
+/// One sync cycle without UI, in the background isolate the system wakes.
+/// Returns whether it should count the run as a success.
 Future<bool> runBackgroundSync() async {
   WidgetsFlutterBinding.ensureInitialized();
   final preferences = await SharedPreferences.getInstance();

@@ -2,6 +2,18 @@ import 'package:material_ui/material_ui.dart';
 
 import '../utils/extensions/custom_extensions.dart';
 
+/// Offered in the Custom theme's picker: white, black, and one of each hue.
+const kReadyColors = [
+  Color(0xFFFFFFFF),
+  Color(0xFF000000),
+  Color(0xFFFF3B30),
+  Color(0xFFFF9500),
+  Color(0xFFFFD60A),
+  Color(0xFF34C759),
+  Color(0xFF0A84FF),
+  Color(0xFF7C7BFF),
+];
+
 /// Named theme hexes come from theme-kit/themes/*.css.
 enum AppTheme {
   indigoNight,
@@ -17,7 +29,13 @@ enum AppTheme {
   gruvbox,
   dracula,
   mono,
-  royal;
+  royal,
+
+  /// Android 12 and later: the wallpaper's colours.
+  materialYou;
+
+  /// Whether its colours are Kuchie's own, fixed in theme_tokens.dart.
+  bool get hasTokens => this != custom && this != materialYou;
 
   /// (accent, accent2) for the picker swatch.
   (Color, Color) get swatch => switch (this) {
@@ -47,6 +65,8 @@ enum AppTheme {
           (const Color(0xFFE8E8EE), const Color(0xFFA8A8B2)),
         AppTheme.royal =>
           (const Color(0xFFE8C468), const Color(0xFF9B7BFF)),
+        AppTheme.materialYou =>
+          (const Color(0xFF7C7BFF), const Color(0xFF33D6FF)),
       };
 }
 
@@ -66,5 +86,6 @@ extension AppThemeLabel on AppTheme {
         AppTheme.dracula => 'Dracula',
         AppTheme.mono => 'Monochrome',
         AppTheme.royal => 'Royal',
+        AppTheme.materialYou => 'Material You',
       };
 }

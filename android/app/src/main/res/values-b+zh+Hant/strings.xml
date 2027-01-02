@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reading_widget_name">繼續閱讀</string>
+    <string name="reading_widget_description">從上次停下的地方繼續。</string>
+    <string name="reading_widget_empty">在 Kuchie 中閱讀後會顯示在這裡。</string>
+</resources>

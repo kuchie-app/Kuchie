@@ -15,6 +15,7 @@ import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:pointycastle/digests/sha256.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../../helpers/delete_once_saved.dart';
 import '../../../../helpers/local_collection_fakes.dart';
 
 const _host = 'https://fixture.example';
@@ -75,7 +76,7 @@ void main() {
 
   tearDown(() async {
     await catalog.close();
-    await root.delete(recursive: true);
+    await deleteOnceSaved(root);
   });
 
   /// Opens the page of [mangaId] and answers with what a pull shows.

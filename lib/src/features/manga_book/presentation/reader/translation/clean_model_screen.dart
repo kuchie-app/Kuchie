@@ -9,10 +9,13 @@ import 'dart:async';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../../routes/navigation.dart';
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../utils/platform/platform_runtime.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
 import '../../../../settings/widgets/settings_group_card/settings_group_card.dart';
@@ -29,7 +32,7 @@ Future<void> openCleanModelChoice(
   bool turnOn = false,
 }) => openDetailOnce(context, CleanModelScreen, () async {
   final lamaFits = await CleanModel.lamaFits;
-  return MaterialPageRoute<void>(
+  return AppPageRoute<void>(
     builder: (_) => CleanModelScreen(turnOn: turnOn, lamaFits: lamaFits),
   );
 });
@@ -75,6 +78,12 @@ class _CleanModelScreenState extends ConsumerState<CleanModelScreen> {
 
   PageCleanModel get _model => ref.read(pageCleanModelProvider.notifier);
 
+  /// LaMa where it runs on the Neural Engine. Android has only the
+  /// processor for it, and a page can take a minute.
+  CleanChoice get _best => widget.lamaFits && !isAndroidRuntime
+      ? CleanChoice.lama
+      : CleanChoice.migan;
+
   @override
   void initState() {
     super.initState();
@@ -85,9 +94,8 @@ class _CleanModelScreenState extends ConsumerState<CleanModelScreen> {
           ? _choiceOf(kind)
           : CleanChoice.none;
     }
-    final best = widget.lamaFits ? CleanChoice.lama : CleanChoice.migan;
-    _selected = _inUse ?? best;
-    if (_selected == CleanChoice.lama && !widget.lamaFits) _selected = best;
+    _selected = _inUse ?? _best;
+    if (_selected == CleanChoice.lama && !widget.lamaFits) _selected = _best;
     // Opened while it downloads: show that download.
     if (state == CleanModelState.downloading) {
       _chosen = _selected = _choiceOf(kind);
@@ -176,10 +184,9 @@ class _CleanModelScreenState extends ConsumerState<CleanModelScreen> {
       'Model berjalan di perangkat ini dan bisa dihapus di sini atau di '
           'bagian Huruf.',
     );
-    final best = widget.lamaFits ? CleanChoice.lama : CleanChoice.migan;
     String tag(CleanChoice choice) => choice == _inUse
         ? localText(context, ' · in use', ' · dipakai')
-        : choice == best
+        : choice == _best
         ? localText(context, ' · recommended', ' · disarankan')
         : '';
     final shown = _original
@@ -217,14 +224,18 @@ class _CleanModelScreenState extends ConsumerState<CleanModelScreen> {
       localText(context, 'Text over art', 'Teks di atas gambar'),
     );
     final topBar = pageShowsMergedTopBar(context);
-    final scaffold = Scaffold(
+    final scaffold = ScrollUnderScaffold(
       appBar: topBar ? null : detailNavigationAppBar(context, title: title),
       body: Center(
         child: ConstrainedBox(
           constraints: settingsPageConstraints(context),
           // Short: built whole, so every row is there at once.
           child: SingleChildScrollView(
-            padding: settingsPagePadding(context),
+            padding:
+                settingsPagePadding(context) ??
+                EdgeInsets.only(
+                  top: topBar ? 0 : ScrollUnderScaffold.barBottomOf(context),
+                ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

@@ -19,7 +19,7 @@ void main() {
         ),
       ),
     );
-    const text = 16 + SettingsIconTile.size + 14;
+    final text = 16 + SettingsIconTile.size + 14;
     final tinted = SettingsGroupRow(
       icon: Icons.sync,
       title: 'Sync',

@@ -306,6 +306,15 @@ GraphQLClient graphQlClient(Ref ref) {
               }
             });
           }
+          // The client wraps what a link throws only later on.
+          if (error is LinkException &&
+              isConnectionError(OperationException(linkException: error))) {
+            Future(() {
+              if (ref.mounted) {
+                ref.read(unansweredRequestsProvider.notifier).mark();
+              }
+            });
+          }
           if (isConnectionError(error)) {
             Future(() {
               try {

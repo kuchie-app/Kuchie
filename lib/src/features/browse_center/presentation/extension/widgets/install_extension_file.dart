@@ -17,7 +17,7 @@ import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/app_utils.dart';
 import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../widgets/ios/apple_glass_toolbar.dart';
-import '../../../../account/data/account_providers.dart';
+import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
 import '../controller/extension_actions.dart';
 
@@ -49,7 +49,15 @@ Future<void> _extensionFilePicker(WidgetRef ref, BuildContext context) async {
   toast?.show(context.l10n.installingExtension);
   unawaited(
     AppUtils.guard(() async {
-      await ref.read(extensionActionsProvider).installFile(context, file: file);
+      try {
+        await ref
+            .read(extensionActionsProvider)
+            .installFile(context, file: file);
+      } catch (error) {
+        // Local mode checks the file on this device and says what is wrong.
+        if (!context.mounted || !ref.read(localLibraryActiveProvider)) rethrow;
+        throw localErrorMessage(context, error);
+      }
       if (context.mounted) {
         toast?.show(context.l10n.extensionInstalled, instantShow: true);
       }
@@ -63,7 +71,7 @@ AppleGlassToolbarAction installExtensionAction(
   WidgetRef ref,
 ) {
   final allowed = ref
-      .watch(settledAccountAccessProvider)
+      .watch(modeAccessProvider)
       .allows(Enum$UserPermission.INSTALL_EXTERNAL_EXTENSIONS);
   return AppleGlassToolbarAction(
     id: 'install-extension',

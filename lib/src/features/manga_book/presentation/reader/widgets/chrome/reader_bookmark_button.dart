@@ -5,13 +5,14 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../../offline/data/offline_download_providers.dart';
-import '../../../manga_details/controller/series_chapters.dart';
+import '../../../../widgets/chapter_actions/chapter_bulk_actions.dart';
 import '../../controller/reader_controller.dart';
 
 class ReaderBookmarkButton extends ConsumerWidget {
@@ -56,28 +57,25 @@ AppleGlassToolbarAction watchReaderBookmarkAction(
       fallbackIsBookmarked;
   return AppleGlassToolbarAction(
     id: 'reader-bookmark',
+    pops: true,
     symbol: isBookmarked ? 'bookmark.fill' : 'bookmark',
     label: isBookmarked ? context.l10n.removeBookmark : context.l10n.bookmark,
     fallbackIcon: isBookmarked
         ? FluentIcons.bookmark_24_filled
         : FluentIcons.bookmark_24_regular,
     onPressed: () async {
-      final chapter = ref.read(chapterProvider(chapterId: chapterId)).value;
-      await recordBookmark(
-        ref,
-        chapterId: chapterId,
-        isBookmarked: !isBookmarked,
-      );
-      // A combined list shows a bookmark any source's version has.
-      if (isBookmarked && chapter != null && context.mounted) {
-        for (final version in chapterVersions(ref, [chapter])) {
-          if (version.id == chapterId || !version.user.isBookmarked) continue;
-          await recordBookmark(
-            ref,
-            chapterId: version.id,
-            isBookmarked: false,
-          );
-        }
+      HapticFeedback.lightImpact().ignore();
+      final open = chapterProvider(chapterId: chapterId);
+      if (ref.read(open).value case final chapter?) {
+        // The button turns with the tap; saving follows.
+        ref.read(open.notifier).showBookmark(!isBookmarked);
+        await toggleChapterBookmark(ref, chapter);
+      } else {
+        await recordBookmark(
+          ref,
+          chapterId: chapterId,
+          isBookmarked: !isBookmarked,
+        );
       }
       if (context.mounted) {
         final refreshed = ref.refresh(

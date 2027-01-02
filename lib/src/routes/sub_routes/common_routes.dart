@@ -8,9 +8,13 @@ class MangaRoute extends DetailShellRouteData with $MangaRoute {
   @override
   bool get edgeToEdge => true;
 
+  // Its own state for each series: another one may take the page's place.
   @override
-  Widget build(BuildContext context, GoRouterState state) =>
-      MangaDetailsScreen(mangaId: mangaId, categoryId: categoryId);
+  Widget build(BuildContext context, GoRouterState state) => MangaDetailsScreen(
+    key: ValueKey(mangaId),
+    mangaId: mangaId,
+    categoryId: categoryId,
+  );
 }
 
 class RecommendsRoute extends DetailShellRouteData with $RecommendsRoute {
@@ -66,20 +70,37 @@ class ReaderRoute extends GoRouteData with $ReaderRoute {
   static final $parentNavigatorKey = _quickOpenNavigatorKey;
 
   @override
-  Page<void> buildPage(context, state) {
-    // Swipe from the left edge to close, back to the series page.
-    return ReaderSwipeBackPage(
-      key: state.pageKey,
-      child: ReaderScreen(
+  Page<void> buildPage(context, state) => pageWith(
+    context,
+    state.pageKey,
+    ReaderGate(
+      pages: ReaderScreen(
         mangaId: mangaId,
         chapterId: chapterId,
         readerScanlatorGroup: readerScanlatorGroup,
         showReaderLayoutAnimation: showReaderLayoutAnimation,
         openAtEnd: openAtEnd,
       ),
+    ),
+  );
+
+  @visibleForTesting
+  Page<void> pageWith(BuildContext context, LocalKey key, Widget reader) {
+    final platform = _platformTransitionBuilder(context);
+    // Swipe from the left edge to close, back to the series page.
+    return ReaderSwipeBackPage(
+      key: key,
+      transitionDuration: _changesChapter
+          ? const Duration(milliseconds: 300)
+          : platform.transitionDuration,
+      reverseTransitionDuration: platform.reverseTransitionDuration,
       transitionsBuilder: transitionsBuilder,
+      child: reader,
     );
   }
+
+  /// Takes the place of the chapter before it, instead of opening over a page.
+  bool get _changesChapter => transVertical != null;
 
   @visibleForTesting
   Widget transitionsBuilder(
@@ -101,20 +122,39 @@ class ReaderRoute extends GoRouteData with $ReaderRoute {
       offset *= -1;
     }
 
-    return _ReaderRouteTransition(
+    // Closing always leads back to the page the reader was opened from.
+    final changing =
+        _changesChapter && animation.status != AnimationStatus.reverse;
+    // A chapter slides over the one before it.
+    final reader = ClipRect(
       child: SlideTransition(
-        position: Tween<Offset>(
-          begin: offset,
-          end: Offset.zero,
-        ).animate(animation),
-        child: child,
+        position: changing
+            ? animation.drive(
+                Tween(
+                  begin: offset,
+                  end: Offset.zero,
+                ).chain(CurveTween(curve: Curves.easeOutCubic)),
+              )
+            : const AlwaysStoppedAnimation(Offset.zero),
+        child: _ReaderBackground(child: child),
       ),
+    );
+    final route = ModalRoute.of(context);
+    if (route is! PageRoute) return reader;
+    // As every page comes and goes, with the one under it in sight.
+    return Theme.of(context).pageTransitionsTheme.buildTransitions(
+      route,
+      context,
+      changing ? kAlwaysCompleteAnimation : animation,
+      kAlwaysDismissedAnimation,
+      reader,
     );
   }
 }
 
-class _ReaderRouteTransition extends ConsumerWidget {
-  const _ReaderRouteTransition({required this.child});
+/// Moves along with the pages, so what they come over stays in sight.
+class _ReaderBackground extends ConsumerWidget {
+  const _ReaderBackground({required this.child});
 
   final Widget child;
 
@@ -123,23 +163,26 @@ class _ReaderRouteTransition extends ConsumerWidget {
     final background =
         ref.watch(readerBackgroundColorKeyProvider) ??
         DBKeys.readerBackgroundColor.initial;
-    return ColoredBox(
-      color: background.color(context),
-      child: ClipRect(child: child),
-    );
+    return ColoredBox(color: background.color(context), child: child);
   }
 }
 
 class GlobalSearchRoute extends DetailShellRouteData with $GlobalSearchRoute {
-  const GlobalSearchRoute({this.query, this.fromSuggestion = false});
+  const GlobalSearchRoute({
+    this.query,
+    this.fromSuggestion = false,
+    this.everySource = false,
+  });
   final String? query;
   final bool fromSuggestion;
+  final bool everySource;
 
   @override
   Widget build(BuildContext context, GoRouterState state) => GlobalSearchScreen(
     key: ValueKey(query),
     initialQuery: query,
     fromSuggestion: fromSuggestion,
+    everySource: everySource,
   );
 }
 

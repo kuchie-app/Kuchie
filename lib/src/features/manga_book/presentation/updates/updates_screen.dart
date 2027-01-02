@@ -21,6 +21,7 @@ import '../../../../constants/db_keys.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/hooks/paging_controller_hook.dart';
+import '../../../../utils/misc/readable_error.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../utils/motion/after_transition.dart';
 import '../../../../widgets/app_bottom_sheet.dart';
@@ -32,11 +33,14 @@ import '../../../../widgets/inline_retry_row.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/ios/apple_page_title.dart';
 import '../../../../widgets/ios/scroll_under_scaffold.dart';
+import '../../../../widgets/keeps_list_place.dart';
 import '../../../../widgets/kuchie_face.dart';
 import '../../../../widgets/manga_cover/grid/cover_grid_columns.dart';
 import '../../../../widgets/paging_footer.dart';
 import '../../../../widgets/scroll_bottom_inset.dart';
 import '../../../../widgets/search_field.dart';
+import '../../../../widgets/selection_action_bar.dart';
+import '../../../../widgets/settling_loading_view.dart';
 import '../../../library/presentation/library/widgets/desktop_library_panels.dart';
 import '../../../library/presentation/library/widgets/desktop_library_toolbar.dart';
 import '../../../local_collection/data/local_library_bridge.dart';
@@ -61,6 +65,7 @@ import '../../widgets/chapter_actions/multi_chapters_actions_bottom_app_bar.dart
 import '../../widgets/update_status_fab.dart';
 import '../../widgets/update_status_popup_menu.dart';
 import '../manga_details/controller/manga_details_controller.dart';
+import '../manga_details/controller/shown_marks.dart';
 import '../manga_details/widgets/chapter_selection_header.dart';
 import '../reader/controller/reader_controller.dart';
 import 'controller/combined_updates.dart';
@@ -142,6 +147,9 @@ Widget _lastUpdatedLine(
   ),
 );
 
+bool _titleMatches(ChapterWithMangaDto row, String query) =>
+    row.manga.title.toLowerCase().contains(query.trim().toLowerCase());
+
 class _UpdatesPagedList extends StatefulWidget {
   const _UpdatesPagedList({
     required this.controller,
@@ -201,9 +209,9 @@ class _UpdatesPagedListState extends State<_UpdatesPagedList> {
   PagingState<int, ChapterWithMangaDto> _matching(
     PagingState<int, ChapterWithMangaDto> state,
   ) {
-    final query = widget.titleQuery.trim().toLowerCase();
+    final query = widget.titleQuery;
     final pages = state.pages;
-    if (query.isEmpty || pages == null) return state;
+    if (query.isBlank || pages == null) return state;
     if (!identical(_matchSource, pages) || _matchQuery != query) {
       _matchSource = pages;
       _matchQuery = query;
@@ -211,7 +219,7 @@ class _UpdatesPagedListState extends State<_UpdatesPagedList> {
         for (final page in pages)
           [
             for (final row in page)
-              if (row.manga.title.toLowerCase().contains(query)) row,
+              if (_titleMatches(row, query)) row,
           ],
       ];
     }
@@ -490,15 +498,20 @@ class _UpdatesPagedListState extends State<_UpdatesPagedList> {
             ),
           ),
           newPageErrorIndicatorBuilder: (context) => InlineRetryRow(
-            message: state.error.toString(),
+            message: readableError(context, state.error),
             onRetry: fetchNextPage,
           ),
-          firstPageErrorIndicatorBuilder: (context) => Emoticons(
-            face: KuchieFace.sad,
-            title: state.error.toString(),
-            button: TextButton(
-              onPressed: widget.resetList,
-              child: Text(context.l10n.retry),
+          firstPageErrorIndicatorBuilder: (context) => ErrorUnlessSyncing(
+            error: state.error!,
+            trace: StackTrace.empty,
+            onRetry: widget.resetList,
+            child: Emoticons(
+              face: KuchieFace.sad,
+              title: readableError(context, state.error),
+              button: TextButton(
+                onPressed: widget.resetList,
+                child: Text(context.l10n.retry),
+              ),
             ),
           ),
           noItemsFoundIndicatorBuilder: (context) => Consumer(
@@ -510,17 +523,19 @@ class _UpdatesPagedListState extends State<_UpdatesPagedList> {
               // Local mode: a check that runs, which can wait for the
               // extensions to start, looks like loading, not an empty list.
               if (checking) return const CenterKuchieShimmerIndicator();
-              return Emoticons(
-                title: context.l10n.noUpdatesFound,
-                button: TextButton(
-                  onPressed: local
-                      ? () => unawaited(
-                          ref
-                              .read(localUpdatesProvider.notifier)
-                              .check(force: true),
-                        )
-                      : widget.resetList,
-                  child: Text(context.l10n.refresh),
+              return EmptyUnlessFilling.library(
+                child: Emoticons(
+                  title: context.l10n.noUpdatesFound,
+                  button: TextButton(
+                    onPressed: local
+                        ? () => unawaited(
+                            ref
+                                .read(localUpdatesProvider.notifier)
+                                .check(force: true),
+                          )
+                        : widget.resetList,
+                    child: Text(context.l10n.refresh),
+                  ),
                 ),
               );
             },
@@ -733,10 +748,12 @@ class UpdatesScreen extends HookConsumerWidget {
     final screenContext = context;
     // Local mode: this iPhone's sources, checked on demand.
     final local = ref.watch(localLibraryActiveProvider);
-    final localUpdates = local ? ref.watch(localUpdatesProvider) : null;
     final updatesRepository = ref.watch(updatesRepositoryProvider);
     final lastUpdated = local
-        ? localUpdates?.checkedAt?.millisecondsSinceEpoch.toString()
+        ? ref
+              .watch(localUpdatesProvider.select((state) => state.checkedAt))
+              ?.millisecondsSinceEpoch
+              .toString()
         : ref.watch(libraryLastUpdatedProvider).value;
     final combined = ref.watch(combinedUpdatesProvider);
     final selectedChapters = useState<Map<int, ChapterDto>>({});
@@ -832,6 +849,30 @@ class UpdatesScreen extends HookConsumerWidget {
       selectionAnchor.value = null;
       controller.refresh();
     }, []);
+    // The rows show an action's change already; only with a filter on may
+    // some of them have to go.
+    Future<void> afterAction() async {
+      if (context.mounted && ref.read(updatesHasActiveFiltersProvider)) {
+        resetList();
+      }
+    }
+
+    ref.listen(shownMarksProvider, (_, marks) {
+      bool changes(ChapterWithMangaDto row) =>
+          marks[row.id] != null && marksChange(row, marks[row.id]!);
+      if (!(controller.items?.any(changes) ?? false)) return;
+      controller.mapItems((row) {
+        if (!changes(row)) return row;
+        final mark = marks[row.id]!;
+        return row.copyWith(
+          user: row.user.copyWith(
+            isRead: mark.isRead,
+            lastPageRead: mark.lastPageRead,
+            isBookmarked: mark.isBookmarked,
+          ),
+        );
+      });
+    });
     // Local mode checks when Updates opens, unless a recent check stands,
     // and shows chapters as each source answers.
     final shownLocal = useRef(local);
@@ -848,6 +889,8 @@ class UpdatesScreen extends HookConsumerWidget {
       // through the switch, still listing the other mode's chapters.
       if (shownLocal.value != local) {
         shownLocal.value = local;
+        // The server's list as last saved, until it answers.
+        savedPageTried.value = false;
         resetList();
       }
       return null;
@@ -985,13 +1028,6 @@ class UpdatesScreen extends HookConsumerWidget {
       selectionAnchor.value = null;
     }
 
-    final closeSelection = IconButton(
-      onPressed: clearSelection,
-      icon: const Icon(FluentIcons.dismiss_24_regular),
-    );
-    final selectionTitle = Text(
-      context.l10n.numSelected(selectedChapters.value.length),
-    );
     final search = DesktopSearchField(
       query: ref.watch(unifiedSearchQueryProvider),
       onChanged: (value) =>
@@ -1002,6 +1038,8 @@ class UpdatesScreen extends HookConsumerWidget {
     final scheme = context.theme.colorScheme;
     final filterButtonKey = useMemoized(GlobalKey.new);
     final displayButtonKey = useMemoized(GlobalKey.new);
+    // Around it changes with the layout; what it remembers has to live on.
+    final listPlace = useMemoized(GlobalKey.new);
     final selectionMoreButtonKey = useMemoized(GlobalKey.new);
     final filterFocus = useMemoized(FocusNode.new);
     final displayFocus = useMemoized(FocusNode.new);
@@ -1166,6 +1204,7 @@ class UpdatesScreen extends HookConsumerWidget {
               color: hasActiveFilters ? scheme.primary : null,
               onPressed: () => showAppBottomSheet<void>(
                 context: context,
+                toBottomEdge: true,
                 builder: (_) => const UpdatesFilterSheet(),
               ),
             ),
@@ -1202,7 +1241,7 @@ class UpdatesScreen extends HookConsumerWidget {
                 },
                 loadSeriesChapters: (mangaId) =>
                     loadSeriesChapters(ref, mangaId),
-                refresh: (online) async => resetList(),
+                refresh: (_) => afterAction(),
                 onSelect: (next, anchorId) {
                   selectedChapters.value = next;
                   selectionAnchor.value = anchorId;
@@ -1216,12 +1255,17 @@ class UpdatesScreen extends HookConsumerWidget {
         !(desktop && selecting) &&
         (int.tryParse(lastUpdated) ?? 0) > 0;
     final phoneSearch = phone && !persistentBox && searching.value;
+    void selectShown() {
+      final rows = controller.items ?? const <ChapterWithMangaDto>[];
+      final query = phoneSearch ? titleQuery.value : '';
+      selectedChapters.value = {
+        for (final row in combined?.shown(rows).values ?? rows)
+          if (_titleMatches(row, query)) row.id: row,
+      };
+    }
+
     final scaffold = ScrollUnderScaffold(
-      appBar: selecting && !desktop
-          ? (topBar
-                ? null
-                : AppBar(leading: closeSelection, title: selectionTitle))
-          : topBar
+      appBar: topBar
           ? null
           : phoneSearch
           ? AppBar(
@@ -1234,6 +1278,7 @@ class UpdatesScreen extends HookConsumerWidget {
                   titleQuery.value = '';
                   searching.value = false;
                 },
+                closesOnBack: true,
               ),
             )
           : AppBar(
@@ -1257,70 +1302,104 @@ class UpdatesScreen extends HookConsumerWidget {
                   : null,
               actions: actions,
             ),
-      bottomSheet: selecting && !desktop
-          ? MultiChaptersActionsBottomAppBar(
-              selectedChapters: selectedChapters,
-              afterOptionSelected: () async => resetList(),
-            )
-          : null,
-      body: Column(
-        children: [
-          ?selectionHeader,
-          Expanded(
-            child: Builder(
-              builder: (context) => RefreshIndicator(
-                // Below the bar the list scrolls under.
-                edgeOffset: MediaQuery.paddingOf(context).top,
-                onRefresh: () async => local
-                    ? unawaited(
-                        ref
-                            .read(localUpdatesProvider.notifier)
-                            .check(force: true),
-                      )
-                    : resetList(),
-                child: CustomScrollView(
-                  slivers: [
-                    SliverToBoxAdapter(
-                      child: SizedBox(
-                        height: MediaQuery.paddingOf(context).top,
-                      ),
-                    ),
-                    // The list is already there; a check only adds to it.
-                    if (showLastUpdated)
-                      SliverToBoxAdapter(
-                        child: _lastUpdatedLine(
-                          context,
-                          lastUpdated,
-                          localUpdates?.progress,
+      body: SelectionBarHost(
+        selecting: selecting,
+        onClear: clearSelection,
+        bar: !selecting || desktop
+            ? null
+            : MultiChaptersActionsBottomAppBar(
+                selectedChapters: selectedChapters,
+                afterOptionSelected: afterAction,
+                onSelectAll: selectShown,
+              ),
+        child: Column(
+          children: [
+            ?selectionHeader,
+            Expanded(
+              child: Builder(
+                builder: (context) => RefreshIndicator(
+                  // Below the bar the list scrolls under.
+                  edgeOffset: MediaQuery.paddingOf(context).top,
+                  onRefresh: () async => local
+                      ? unawaited(
+                          ref
+                              .read(localUpdatesProvider.notifier)
+                              .check(force: true),
+                        )
+                      : resetList(),
+                  child: KeepsListPlace(
+                    key: listPlace,
+                    layout: MediaQuery.sizeOf(context).width,
+                    idOf: (widget) => switch (widget) {
+                      ChapterMangaListTile(:final chapterWithMangaDto) =>
+                        chapterWithMangaDto.id,
+                      ChapterMangaGroupedTile(:final head) => head.id,
+                      UpdatesGridCard(:final group) => group.head.id,
+                      _ => null,
+                    },
+                    ids: () => [
+                      for (final page
+                          in controller.value.pages ??
+                              const <List<ChapterWithMangaDto>>[])
+                        for (final item in page) item.id,
+                    ],
+                    child: CustomScrollView(
+                      slivers: [
+                        SliverToBoxAdapter(
+                          child: SizedBox(
+                            height: MediaQuery.paddingOf(context).top,
+                          ),
                         ),
-                      )
-                    else if (localUpdates?.progress case final progress?)
-                      SliverToBoxAdapter(
-                        child: _localCheckingLine(context, progress),
-                      ),
-                    _UpdatesPagedList(
-                      controller: controller,
-                      groupingMode: groupingMode,
-                      displayMode: displayMode,
-                      gridWidth: gridWidth,
-                      fixedColumns: fixedColumns,
-                      selectedChapters: selectedChapters,
-                      selectionAnchor: selectionAnchor,
-                      getGeneration: () => generation.value,
-                      screenContext: screenContext,
-                      resetList: resetList,
-                      refetchChapter: (id) => refetchChapter(ref, id),
-                      lastUpdatedAboveList: showLastUpdated,
-                      combined: combined,
-                      titleQuery: phoneSearch ? titleQuery.value : '',
+                        // The list is already there; a check only adds to it.
+                        // The line alone follows how far the check is.
+                        if (showLastUpdated || local)
+                          SliverToBoxAdapter(
+                            child: Consumer(
+                              builder: (context, ref, _) {
+                                final progress = local
+                                    ? ref.watch(
+                                        localUpdatesProvider.select(
+                                          (state) => state.progress,
+                                        ),
+                                      )
+                                    : null;
+                                return showLastUpdated
+                                    ? _lastUpdatedLine(
+                                        context,
+                                        lastUpdated,
+                                        progress,
+                                      )
+                                    : progress == null
+                                    ? const SizedBox.shrink()
+                                    : _localCheckingLine(context, progress);
+                              },
+                            ),
+                          ),
+                        _UpdatesPagedList(
+                          controller: controller,
+                          groupingMode: groupingMode,
+                          displayMode: displayMode,
+                          gridWidth: gridWidth,
+                          fixedColumns: fixedColumns,
+                          selectedChapters: selectedChapters,
+                          selectionAnchor: selectionAnchor,
+                          getGeneration: () => generation.value,
+                          screenContext: screenContext,
+                          resetList: resetList,
+                          refetchChapter: (id) => refetchChapter(ref, id),
+                          lastUpdatedAboveList: showLastUpdated,
+                          combined: combined,
+                          titleQuery: phoneSearch ? titleQuery.value : '',
+                        ),
+                        const SliverBottomInset(),
+                      ],
                     ),
-                    const SliverBottomInset(),
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
     Widget content = scaffold;
@@ -1340,17 +1419,6 @@ class UpdatesScreen extends HookConsumerWidget {
       );
     }
     if (!topBar) return content;
-    if (selecting && !desktop) {
-      return TopBarSlot(
-        slotKey: 'selection',
-        content: DesktopTitleSlot(
-          leading: closeSelection,
-          title: selectionTitle,
-        ),
-        minWidth: titleTopBarSlotMinWidth(0),
-        child: content,
-      );
-    }
     return TopBarSlot(
       content: LayoutBuilder(
         builder: (context, constraints) {

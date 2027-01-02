@@ -12,11 +12,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../../constants/enum.dart';
 import '../../../../../../../utils/avif/avif_codec.dart';
+import '../../../sharpen/page_sharpness.dart';
 import '../../../sharpen/sharpened_image_provider.dart';
 import '../../../translation/page_translation_overlay.dart';
 import 'measure_size.dart';
 
 const _stripChannel = MethodChannel('kuchie/page_strips');
+
+bool get _hasNativeStrips =>
+    defaultTargetPlatform == TargetPlatform.android ||
+    defaultTargetPlatform == TargetPlatform.iOS;
 int _nextStripOwner = 0;
 
 Future<ui.Size> tallPageIntrinsicSize(String path) async {
@@ -101,14 +106,31 @@ List<_StripPixels> _cutStrips((String, int) request) {
   ];
 }
 
+/// On iPhone and iPad, pages taller than this are shown in strips even when
+/// the GPU takes them whole.
+const _longPageRows = 4096;
+
+/// Rows shown as one picture: small enough that copying it, handing it to the
+/// GPU and sharpening it never fills a frame, and that only what is near the
+/// screen stays in memory.
+const _stripRows = 1024;
+
 class _TallPageSource {
   _TallPageSource(this.path, this.cacheKey, this.size, int limit)
-    : stripHeight = math.min(limit, 4096);
+    : stripHeight = math.min(limit, _stripRows),
+      fitsGpu = size.height <= limit;
 
   final String path;
   final String cacheKey;
   final ui.Size size;
   final int stripHeight;
+
+  /// Whether the page could also be shown whole.
+  final bool fitsGpu;
+
+  /// Set when the system cannot cut a page that [fitsGpu]: it shows whole,
+  /// which is far lighter than cutting it in Dart.
+  final showWhole = ValueNotifier(false);
   final String owner = '${_nextStripOwner++}';
   Future<List<_StripPixels>>? _fallback;
   final _decodedStrips = <int>{};
@@ -121,7 +143,7 @@ class _TallPageSource {
 
   Future<_StripPixels> pixels(int index) async {
     if (_disposed) throw StateError('Page has been released');
-    if (defaultTargetPlatform == TargetPlatform.android && !_nativeFailed) {
+    if (_hasNativeStrips && !_nativeFailed) {
       try {
         final result = await _stripChannel
             .invokeMapMethod<String, dynamic>('decodeStrip', {
@@ -141,14 +163,18 @@ class _TallPageSource {
           throw StateError('Invalid strip dimensions');
         }
         _decodedStrips.add(index);
-        if (_decodedStrips.length == count) _releaseNative();
+        if (_decodedStrips.length == count) releaseNative();
         return pixels;
       } catch (_) {
         _nativeFailed = true;
-        _releaseNative();
+        releaseNative();
       }
     }
     if (_disposed) throw StateError('Page has been released');
+    if (fitsGpu) {
+      showWhole.value = true;
+      throw StateError('The system cannot cut this page');
+    }
     final strips = await (_fallback ??= compute(_cutStrips, (
       path,
       stripHeight,
@@ -156,8 +182,10 @@ class _TallPageSource {
     return strips[index];
   }
 
-  void _releaseNative() {
-    if (defaultTargetPlatform != TargetPlatform.android) return;
+  /// Between strips Android keeps the page open, and iOS the rows it decoded
+  /// last. Both take it up again when another strip is asked for.
+  void releaseNative() {
+    if (!_hasNativeStrips) return;
     unawaited(
       _stripChannel
           .invokeMethod<void>('release', {'path': path, 'owner': owner})
@@ -168,7 +196,7 @@ class _TallPageSource {
   void dispose() {
     _disposed = true;
     _fallback = null;
-    _releaseNative();
+    releaseNative();
   }
 }
 
@@ -187,7 +215,7 @@ class _StripImageProvider extends ImageProvider<_StripImageProvider> {
   ImageStreamCompleter loadImage(
     _StripImageProvider key,
     ImageDecoderCallback decode,
-  ) => OneFrameImageStreamCompleter(key._load());
+  ) => OneFrameImageStreamCompleter(evictOnError(key, key._load()));
 
   Future<ImageInfo> _load() async {
     final pixels = await source.pixels(index);
@@ -224,8 +252,11 @@ class TallPageImage extends HookWidget {
     required this.horizontal,
     required this.naturalSize,
     required this.placeholder,
+    required this.stripLoading,
     required this.onSize,
     this.sharpen = PageSharpen.off,
+    this.splitLongPages = false,
+    this.screensAhead = 1,
     required this.fallback,
   });
 
@@ -239,18 +270,32 @@ class TallPageImage extends HookWidget {
   final bool horizontal;
   final bool naturalSize;
   final Widget placeholder;
+
+  /// Shown over strips that are on screen before they are decoded.
+  final Widget stripLoading;
   final ValueChanged<Size> onSize;
   final PageSharpen sharpen;
+
+  /// On iPhone and iPad, also cuts pages the GPU takes whole once they are
+  /// several screens tall.
+  final bool splitLongPages;
+
+  /// How far before and after the screen strips are kept, in screens.
+  final double screensAhead;
   final Widget fallback;
 
   @override
   Widget build(BuildContext context) {
+    final cutAbove =
+        splitLongPages && defaultTargetPlatform == TargetPlatform.iOS
+        ? math.min(limit, _longPageRows)
+        : limit;
     final future = useMemoized(() async {
       final (:path, :size) = await probe();
-      return size.height > limit
+      return size.height > cutAbove
           ? _TallPageSource(path, cacheKey, size, limit)
           : null;
-    }, [cacheKey, limit]);
+    }, [cacheKey, limit, cutAbove]);
     useEffect(() {
       return () {
         unawaited(
@@ -264,9 +309,11 @@ class TallPageImage extends HookWidget {
       ready.value = false;
       return null;
     }, [future]);
-    if (snapshot.connectionState != ConnectionState.done) return placeholder;
-    final source = snapshot.data;
-    if (source == null) return fallback;
+    final done = snapshot.connectionState == ConnectionState.done;
+    final source = done ? snapshot.data : null;
+    useListenable(source?.showWhole);
+    if (!done) return placeholder;
+    if (source == null || source.showWhole.value) return fallback;
     final width = horizontal
         ? (naturalSize
                   ? math.min(crossAxisExtent, source.size.height)
@@ -278,64 +325,89 @@ class TallPageImage extends HookWidget {
         : crossAxisExtent;
     // Strips keep the page's full width, so the whole page's enlargement
     // sets Auto's level.
-    final level = shownSharpen(
-      sharpen,
-      width * MediaQuery.devicePixelRatioOf(context) / source.size.width,
-    );
-    final column = SizedBox(
-      width: width,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (var i = 0; i < source.count; i++)
-            SizedBox(
-              width: width,
-              height: width * source.heightAt(i) / source.size.width,
-              child: _LazyStrip(
-                image: sharpenedPage(_StripImageProvider(source, i), level),
-                onFrame: () {
-                  if (!ready.value && context.mounted) ready.value = true;
-                },
-              ),
-            ),
-        ],
-      ),
-    );
+    final scale =
+        width * MediaQuery.devicePixelRatioOf(context) / source.size.width;
+    // A page much wider than the screen is decoded at the screen's width
+    // when it shows whole: lighter and cleaner than shrinking its strips.
+    if (source.fitsGpu && scale < 0.9) return fallback;
+    final level = shownSharpen(sharpen, scale);
     final child = Stack(
       children: [
         Opacity(
           opacity: ready.value ? 1 : 0,
           child: PageTranslationOverlay(
-            imageUrl: cacheKey,
+            // The address, as for a page shown whole or translated ahead.
+            imageUrl: pageUrl ?? cacheKey,
             pageUrl: pageUrl,
             filePath: source.path,
             fit: BoxFit.fill,
-            child: column,
+            child: _StripColumn(
+              page: pageUrl ?? cacheKey,
+              source: source,
+              width: width,
+              level: level,
+              screensAhead: screensAhead,
+              loading: ready.value ? stripLoading : null,
+              onFrame: () {
+                if (!ready.value && context.mounted) ready.value = true;
+              },
+            ),
           ),
         ),
         if (!ready.value) Positioned.fill(child: placeholder),
       ],
     );
+    // The column has the page's real size from the start.
     return Center(
-      child: ready.value ? MeasureSize(onChange: onSize, child: child) : child,
+      child: MeasureSize(onChange: onSize, child: child),
     );
   }
 }
 
-class _LazyStrip extends StatefulWidget {
-  const _LazyStrip({required this.image, required this.onFrame});
+/// The page's strips under one another. Only those near the screen are
+/// loaded, and one check per scrolled frame finds them for the whole page.
+class _StripColumn extends StatefulWidget {
+  const _StripColumn({
+    required this.page,
+    required this.source,
+    required this.width,
+    required this.level,
+    required this.screensAhead,
+    required this.loading,
+    required this.onFrame,
+  });
 
-  final ImageProvider image;
+  /// The page's address, for the reader's sharpness sign.
+  final String page;
+  final _TallPageSource source;
+  final double width;
+  final PageSharpen level;
+  final double screensAhead;
+
+  /// Shown once over the near strips that have no picture yet.
+  final Widget? loading;
   final VoidCallback onFrame;
 
   @override
-  State<_LazyStrip> createState() => _LazyStripState();
+  State<_StripColumn> createState() => _StripColumnState();
 }
 
-class _LazyStripState extends State<_LazyStrip> {
+class _StripColumnState extends State<_StripColumn> {
   ScrollPosition? _position;
-  bool _nearViewport = false;
   bool _scheduled = false;
+
+  /// The near strips: from the first up to, not including, the second.
+  (int, int) _near = (0, 0);
+
+  /// Near strips with a picture. Changing the sharpening keeps it until the
+  /// new version is there.
+  final _shown = <int>{};
+
+  /// Those of them whose picture is at the level asked for now.
+  final _current = <int>{};
+
+  double get _stripExtent =>
+      widget.width * widget.source.stripHeight / widget.source.size.width;
 
   @override
   void didChangeDependencies() {
@@ -346,7 +418,12 @@ class _LazyStripState extends State<_LazyStrip> {
       _position = position;
       position?.addListener(_schedule);
     }
-    _schedule();
+  }
+
+  @override
+  void didUpdateWidget(_StripColumn oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.level != widget.level) _current.clear();
   }
 
   void _schedule() {
@@ -354,25 +431,57 @@ class _LazyStripState extends State<_LazyStrip> {
     _scheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _scheduled = false;
-      if (!mounted) return;
-      final box = context.findRenderObject();
-      final viewport = box == null ? null : RenderAbstractViewport.maybeOf(box);
-      final position = _position;
-      if (box is! RenderBox ||
-          !box.hasSize ||
-          viewport == null ||
-          position == null) {
-        return;
+      if (mounted) _findNear();
+    });
+  }
+
+  void _findNear() {
+    final box = context.findRenderObject();
+    final viewport = box == null ? null : RenderAbstractViewport.maybeOf(box);
+    final position = _position;
+    if (box is! RenderBox ||
+        !box.hasSize ||
+        viewport == null ||
+        position == null) {
+      return;
+    }
+    final view = position.viewportDimension;
+    final margin = view * widget.screensAhead;
+    // The near part of the scroll, measured from where the page starts.
+    var from =
+        position.pixels - margin - viewport.getOffsetToReveal(box, 0).offset;
+    var to = from + view + margin * 2;
+    final count = widget.source.count;
+    var near = (0, 0);
+    if (position.axis == Axis.horizontal) {
+      if (to >= 0 && from <= box.size.width) near = (0, count);
+    } else {
+      if (position.axisDirection == AxisDirection.up) {
+        (from, to) = (box.size.height - to, box.size.height - from);
       }
-      final start = viewport.getOffsetToReveal(box, 0).offset;
-      final extent = position.axis == Axis.vertical
-          ? box.size.height
-          : box.size.width;
-      final margin = position.viewportDimension;
-      final near =
-          start + extent >= position.pixels - margin &&
-          start <= position.pixels + position.viewportDimension + margin;
-      if (near != _nearViewport) setState(() => _nearViewport = near);
+      final first = (from / _stripExtent).floor().clamp(0, count);
+      final end = ((to / _stripExtent).floor() + 1).clamp(0, count);
+      if (first < end) near = (first, end);
+    }
+    if (near == _near) return;
+    setState(() {
+      _near = near;
+      bool away(int i) => i < near.$1 || i >= near.$2;
+      _shown.removeWhere(away);
+      _current.removeWhere(away);
+    });
+    if (near == (0, 0)) widget.source.releaseNative();
+  }
+
+  void _onPicture(int index) {
+    if (_shown.contains(index) && _current.contains(index)) return;
+    final level = widget.level;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || index < _near.$1 || index >= _near.$2) return;
+      final first = _shown.add(index);
+      final current = level == widget.level && _current.add(index);
+      if (first || current) setState(() {});
+      widget.onFrame();
     });
   }
 
@@ -382,28 +491,79 @@ class _LazyStripState extends State<_LazyStrip> {
     super.dispose();
   }
 
+  Widget _strip(int index) => Image(
+    image: sharpenedPage(
+      _StripImageProvider(widget.source, index),
+      widget.level,
+    ),
+    fit: BoxFit.fill,
+    gaplessPlayback: true,
+    frameBuilder: (context, child, frame, sync) {
+      if (frame != null || sync) _onPicture(index);
+      return child;
+    },
+    errorBuilder: (context, error, stack) {
+      _onPicture(index);
+      return widget.source.fitsGpu
+          ? const SizedBox.expand()
+          : const Center(child: Icon(Icons.broken_image_outlined));
+    },
+  );
+
   @override
   Widget build(BuildContext context) {
     _schedule();
-    if (!_nearViewport) return const SizedBox.expand();
-    return Image(
-      image: widget.image,
-      fit: BoxFit.fill,
-      gaplessPlayback: true,
-      frameBuilder: (context, child, frame, sync) {
-        if (frame != null || sync) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) widget.onFrame();
-          });
-        }
-        return child;
-      },
-      errorBuilder: (context, error, stack) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) widget.onFrame();
-        });
-        return const Center(child: Icon(Icons.broken_image_outlined));
-      },
+    final source = widget.source;
+    final (first, end) = _near;
+    double extentOf(int index) =>
+        widget.width * source.heightAt(index) / source.size.width;
+    if (first < end) {
+      reportPageSharpness(
+        context,
+        widget.page,
+        level: widget.level,
+        image: sharpenedPage(_StripImageProvider(source, first), widget.level),
+        // Strips still to come say so themselves, further down the page.
+        drawn: _shown.isNotEmpty && _current.length == _shown.length,
+        shown: _shown.isNotEmpty,
+      );
+    }
+    // The first run of near strips without a picture gets the loading sign.
+    int? missing;
+    var missingExtent = 0.0;
+    for (var i = first; i < end; i++) {
+      if (!_shown.contains(i)) {
+        missing ??= i;
+        missingExtent += extentOf(i);
+      } else if (missing != null) {
+        break;
+      }
+    }
+    return SizedBox(
+      width: widget.width,
+      child: Stack(
+        children: [
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < source.count; i++)
+                SizedBox(
+                  width: widget.width,
+                  height: extentOf(i),
+                  child: i >= first && i < end ? _strip(i) : null,
+                ),
+            ],
+          ),
+          if (widget.loading case final loading? when missing != null)
+            Positioned(
+              left: 0,
+              right: 0,
+              top: missing * _stripExtent,
+              height: missingExtent,
+              child: loading,
+            ),
+        ],
+      ),
     );
   }
 }

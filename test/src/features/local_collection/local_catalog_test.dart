@@ -4,6 +4,7 @@ import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:kuchie/src/features/local_collection/data/files/file_kind.dart';
 import 'package:kuchie/src/features/local_collection/data/local_catalog.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
@@ -70,6 +71,32 @@ void main() {
       expect(await stored.pages[1].readAsBytes(), [2]);
     },
   );
+
+  test('3,000 series change categories in one go', () async {
+    await catalog.createCategory('Old');
+    await catalog.createCategory('New');
+    final ids = [for (var n = 0; n < 3000; n++) 'series-$n'];
+    for (final id in ids) {
+      await catalog.setInLibrary(
+        seriesId: id,
+        title: id,
+        inLibrary: true,
+      );
+    }
+    await catalog.setCategories(ids.first, ['Old']);
+    final watch = Stopwatch()..start();
+    await catalog.setCategoriesOf({
+      for (final id in ids) id: id == ids[1] ? const [] : const ['New'],
+    });
+    // One by one this took longer than adding them all.
+    expect(watch.elapsed, lessThan(const Duration(seconds: 3)));
+    final series = {
+      for (final row in await catalog.syncSeries()) row.id: row.categories,
+    };
+    expect(series[ids.first], ['New']);
+    expect(series[ids[1]], isEmpty);
+    expect(series.values.where((names) => names.contains('New')).length, 2999);
+  });
 
   test('a kept list matches a full read after every kind of write', () async {
     String shape(List<LocalSeries> all) => [
@@ -159,7 +186,10 @@ void main() {
     final file = await archive('Untrusted', {
       '../escape.jpg': [1],
     });
-    await expectLater(catalog.importArchive(file), throwsFormatException);
+    await expectLater(
+      catalog.importArchive(file),
+      throwsA(isA<ImportException>()),
+    );
     expect(await catalog.list(), isEmpty);
     expect(await File(p.join(workspace.path, 'escape.jpg')).exists(), isFalse);
   });
@@ -715,6 +745,43 @@ void main() {
     },
   );
 
+  test('marks of many chapters at once are those of each series', () async {
+    final saved = await catalog.importArchive(
+      await archive('Saved', {
+        '1.jpg': [1],
+      }),
+    );
+    final savedId = saved.chapters.single.id;
+    await catalog.setChapterMarks(saved.id, [savedId], bookmarked: true);
+    // More than fit in one question, and the same chapter names everywhere.
+    final chapters = [for (var i = 0; i < 900; i++) 'chapter-$i'];
+    for (final series in ['one', 'two']) {
+      await catalog.setChapterMarks(series, [
+        for (var i = series.length; i < chapters.length; i += 3) chapters[i],
+      ], read: true);
+    }
+    await catalog.setChapterMarks('two', chapters.take(5), bookmarked: true);
+
+    final asked = [
+      (saved.id, savedId),
+      for (final series in ['one', 'two', 'never seen'])
+        for (final chapter in chapters) (series, chapter),
+    ];
+    final marks = await catalog.marksOf(asked);
+    final each = {
+      for (final series in {for (final (series, _) in asked) series})
+        for (final MapEntry(:key, :value) in (await catalog.chapterMarks(
+          series,
+        )).entries)
+          (series, key): value,
+    };
+    expect(marks, each);
+    expect(marks[(saved.id, savedId)], (read: false, bookmarked: true));
+    expect(await catalog.marksOf([('one', chapters[3])]), {
+      ('one', chapters[3]): (read: true, bookmarked: false),
+    });
+    expect(await catalog.marksOf(const []), isEmpty);
+  });
   test('a custom cover replaces the first page and can be cleared', () async {
     final file = await archive('Covered', {
       '1.jpg': [1],

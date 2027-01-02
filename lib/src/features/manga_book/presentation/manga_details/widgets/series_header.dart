@@ -8,6 +8,7 @@ import '../../../../../routes/navigation.dart';
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/copy_with_feedback.dart';
+import '../../../../../utils/motion/pop_on_change.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../utils/theme/brand.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
@@ -64,12 +65,17 @@ class SeriesHeader extends ConsumerWidget {
     super.key,
     required this.manga,
     required this.onLibraryPressed,
+    this.libraryBurst,
     this.onSourcePressed,
     this.belowStatus,
   });
 
   final MangaDto manga;
   final VoidCallback onLibraryPressed;
+
+  /// How long the heart waits to burst after the reader added the series; null
+  /// when it doesn't.
+  final Duration? libraryBurst;
 
   /// Opens the source by tapping its name.
   final VoidCallback? onSourcePressed;
@@ -79,9 +85,7 @@ class SeriesHeader extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final desktop = context.windowSizeClass >= WindowSizeClass.expanded;
     final coverWidth = desktop ? 180.0 : 140.0;
-    final next = desktop
-        ? ref.watch(resumeChapterProvider(manga.id))
-        : null;
+    final next = desktop ? ref.watch(resumeChapterProvider(manga.id)) : null;
     final status = MangaStatus.fromJson(manga.status.name);
     final inLibrary = manga.user.inLibrary.ifNull();
     final sourceName =
@@ -128,6 +132,8 @@ class SeriesHeader extends ConsumerWidget {
             icon: inLibrary
                 ? FluentIcons.heart_24_filled
                 : FluentIcons.heart_24_regular,
+            burst: libraryBurst != null,
+            burstAfter: libraryBurst ?? Duration.zero,
             label: libraryLabel,
             onPressed: onLibraryPressed,
           );
@@ -309,9 +315,15 @@ class SeriesHeaderPill extends HookWidget {
     required this.label,
     required this.onPressed,
     this.filled = false,
+    this.burst,
+    this.burstAfter = Duration.zero,
   });
 
   final IconData icon;
+
+  /// As [PopOnChange.burst] of [icon].
+  final bool? burst;
+  final Duration burstAfter;
   final String label;
   final VoidCallback onPressed;
   final bool filled;
@@ -322,7 +334,8 @@ class SeriesHeaderPill extends HookWidget {
     final pressed = useState(false);
     final focused = useState(false);
     final highlighted = hovered.value || focused.value;
-    final cs = context.colorScheme;
+    final theme = context.theme;
+    final cs = theme.colorScheme;
     final radius = BorderRadius.circular(18);
     final fill = filled
         ? OnImage.text.withValues(
@@ -349,15 +362,15 @@ class SeriesHeaderPill extends HookWidget {
       child: AnimatedContainer(
         duration: Duration(milliseconds: context.reduceMotion ? 0 : 120),
         decoration: BoxDecoration(
-          color: filled ? cs.primary : null,
+          color: filled ? theme.accent : null,
           borderRadius: radius,
           border: filled
-              ? null
+              ? Border.fromBorderSide(theme.accentEdge)
               : Border.all(color: cs.primary.withValues(alpha: .45)),
           boxShadow: filled
               ? [
                   BoxShadow(
-                    color: cs.primary.withValues(
+                    color: theme.accent.withValues(
                       alpha: highlighted ? .45 : .25,
                     ),
                     blurRadius: highlighted ? 22 : 18,
@@ -369,7 +382,6 @@ class SeriesHeaderPill extends HookWidget {
         child: Material(
           color: Colors.transparent,
           borderRadius: radius,
-          clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onPressed,
             onFocusChange: (value) => focused.value = value,
@@ -377,7 +389,8 @@ class SeriesHeaderPill extends HookWidget {
             onHighlightChanged: (value) => pressed.value = value,
             borderRadius: radius,
             child: Ink(
-              color: fill,
+              // Rounded itself and not cut, so the heart's burst can leave it.
+              decoration: BoxDecoration(color: fill, borderRadius: radius),
               padding: EdgeInsets.symmetric(
                 horizontal: filled ? 22 : 20,
                 vertical: filled ? 12 : 11,
@@ -385,10 +398,17 @@ class SeriesHeaderPill extends HookWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    icon,
-                    size: 20,
-                    color: filled ? cs.onPrimary : cs.primary,
+                  IconTheme.merge(
+                    data: IconThemeData(
+                      size: 20,
+                      color: filled ? theme.onAccent : cs.primary,
+                    ),
+                    child: PopOnChange(
+                      value: icon,
+                      burst: burst,
+                      burstAfter: burstAfter,
+                      child: Icon(icon),
+                    ),
                   ),
                   SizedBox(width: filled ? 6 : 8),
                   Flexible(
@@ -397,7 +417,7 @@ class SeriesHeaderPill extends HookWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: filled ? cs.onPrimary : cs.onSurface,
+                        color: filled ? theme.onAccent : cs.onSurface,
                         fontWeight: FontWeight.w600,
                       ),
                     ),

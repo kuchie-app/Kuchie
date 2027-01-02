@@ -13,17 +13,22 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/toast/toast.dart';
+import '../../../../../utils/motion/after_transition.dart';
 import '../../../../history/presentation/history_controller.dart';
+import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../local_collection/data/local_manga_book_repository.dart';
 import '../../../../offline/data/offline_download_providers.dart';
 import '../../../../offline/data/offline_repository.dart';
 import '../../../../settings/presentation/incognito/incognito_mode.dart';
+import '../../../../sync/controller/server_mode.dart';
 import '../../../../tracking/domain/track_progress_gate.dart';
 import '../../../data/manga_book/manga_book_repository.dart';
 import '../../../domain/chapter/chapter_model.dart';
 import '../../../domain/chapter_page/chapter_page_model.dart';
 import '../../manga_details/controller/manga_details_controller.dart';
 import '../../manga_details/controller/scanlator_dedup.dart';
+import '../../manga_details/controller/shown_marks.dart';
+import '../controller/recent_chapter_pages.dart';
 import 'download_ahead.dart';
 import 'flush_progress_on_lifecycle.dart';
 import 'reader_progress_queue.dart';
@@ -40,8 +45,13 @@ typedef _Unsaved = ({int chapterId, int page, int generation});
 /// Saves the page being read, the same way in every reading mode: two seconds
 /// after the last move, at once on a chapter's last page, and on leaving.
 class ReaderProgress {
-  ReaderProgress._(this._ref, this._scanlatorGroup, this._loaded, this._opened)
-    : _restoring = _opened.$2 != 0;
+  ReaderProgress._(
+    this._ref,
+    this._scanlatorGroup,
+    this._loaded,
+    this._opened,
+    this._recent,
+  ) : _restoring = _opened.$2 != 0;
 
   static const _settle = Duration(seconds: 2);
 
@@ -52,6 +62,7 @@ class ReaderProgress {
   /// The chapter and page the reader opened at: where progress already
   /// stands, so opening and closing writes nothing.
   final (int, int) _opened;
+  final RecentChapterPages _recent;
   bool _moved = false;
 
   /// The first visit after page 0 only restores the saved page.
@@ -161,7 +172,53 @@ class ReaderProgress {
   /// away reads nothing more.
   Future<void> close() {
     _closed = true;
-    return flush();
+    final saving = flush();
+    _showPlaces(saving);
+    return saving;
+  }
+
+  /// Once the reader has slid away the series page and Updates show where
+  /// each chapter was left, while [saving] may still wait for the server.
+  void _showPlaces(Future<void> saving) {
+    if (!_ref.context.mounted) return;
+    final marks = <int, ChapterMarks>{};
+    final series = <int>{};
+    for (final id in _pages.keys) {
+      final chapter = _recent.left(id);
+      if (chapter == null) continue;
+      series.add(chapter.mangaId);
+      marks[id] = (
+        isRead: chapter.user.isRead ? true : null,
+        lastPageRead: chapter.user.lastPageRead,
+        isBookmarked: null,
+      );
+    }
+    if (marks.isEmpty) return;
+    final shown = _ref.read(shownMarksProvider.notifier);
+    runAfterAnimations(() {
+      final change = shown.show(series, marks);
+      saving.whenComplete(() => shown.saved(change)).ignore();
+    });
+  }
+
+  /// Keeps the chapter as it is left, so opened again it shows its page
+  /// without waiting for the server.
+  void _leave(_Unsaved unsaved) {
+    final (:chapterId, :page, generation: _) = unsaved;
+    final chapter = _loaded.value
+        .firstWhereOrNull((entry) => entry.chapterId == chapterId)
+        ?.chapter;
+    final last = _lastPage(chapterId);
+    if (chapter == null || last < 0) return;
+    _recent
+      ..unsent.add(chapterId)
+      ..leave(
+        withMarks(chapter, (
+          isRead: page >= last || _finished.contains(chapterId) ? true : null,
+          lastPageRead: page,
+          isBookmarked: null,
+        )),
+      );
   }
 
   void _saveNow() {
@@ -169,13 +226,18 @@ class ReaderProgress {
     final unsaved = _unsaved;
     _unsaved = null;
     if (unsaved == null || !_ref.context.mounted) return;
+    if (!_ref.read(incognitoModeProvider)) _leave(unsaved);
     _saving = Future.wait([_saving, _save(unsaved)]);
   }
 
   Future<void> _save(_Unsaved unsaved) async {
     final (:chapterId, :page, :generation) = unsaved;
     final queue = _queue(chapterId);
-    if (queue.syncing || queue.generation != generation) return;
+    if (queue.syncing || queue.generation != generation) {
+      // Another device's place has taken this one's.
+      _recent.forget(chapterId);
+      return;
+    }
     if (_ref.read(incognitoModeProvider)) return;
     final last = _lastPage(chapterId);
     if (last < 0) return;
@@ -190,6 +252,8 @@ class ReaderProgress {
       isRead: completed,
       generation: generation,
     );
+    if (queue.generation != generation) _recent.forget(chapterId);
+    if (!result.hasError) _recent.unsent.remove(chapterId);
     final context = _ref.context;
     if (!context.mounted || queue.generation != generation) return;
     // Surface failed pushes for online-only users because they have no dirty row to retry.
@@ -234,17 +298,31 @@ ReaderProgress useReaderProgress(
   required int openedPage,
   ObjectRef<Future<void> Function()?>? saveOnExit,
 }) {
-  final progress = useMemoized(
-    () => ReaderProgress._(ref, readerScanlatorGroup, loaded, (
+  final progress = useMemoized(() {
+    final recent = ref.read(recentChapterPagesProvider);
+    for (final entry in loaded.value) {
+      if (entry.chapterId == openedChapterId) recent.leave(entry.chapter);
+    }
+    return ReaderProgress._(ref, readerScanlatorGroup, loaded, (
       openedChapterId,
       openedPage,
-    )),
-  );
+    ), recent);
+  });
   saveOnExit?.value = progress.close;
   // Local mode reloads its lists once reading ends, not after every save.
   useEffect(() {
     LocalReaderSession.opened();
-    return LocalReaderSession.closed;
+    // Nor do the screens switch between Server and Local meanwhile.
+    final series = loaded.value.firstOrNull?.chapter.mangaId;
+    final closed = ref
+        .read(serverModeProvider.notifier)
+        .readerOpened(
+          syncs: !ref.read(importedFilesProvider).any((f) => f.id == series),
+        );
+    return () {
+      LocalReaderSession.closed();
+      closed();
+    };
   }, const []);
   // Desktop window close may skip pop and dispose.
   useFlushProgressOnAppLifecycle(progress.flush);
@@ -270,11 +348,12 @@ ReaderProgress useReaderProgress(
     final last = progress._lastPage(chapterId);
     if (queue.syncing || queue.generation != generation || last < 0) return;
     final completed = page >= last;
-    queue.run(() {
+    progress._leave(unsaved);
+    queue.run(() async {
       if (queue.generation != generation) {
-        return Future.value(const AsyncValue<void>.data(null));
+        return const AsyncValue<void>.data(null);
       }
-      return recordReadingProgressWithDependencies(
+      final result = await recordReadingProgressWithDependencies(
         offlineEnabled: offline,
         offlineDatabase: database,
         repository: repository,
@@ -288,6 +367,8 @@ ReaderProgress useReaderProgress(
               ])
             : null,
       );
+      if (!result.hasError) progress._recent.unsent.remove(chapterId);
+      return result;
     }).ignore();
   };
   useEffect(

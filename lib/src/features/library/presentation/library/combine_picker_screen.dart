@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../constants/app_sizes.dart';
 import '../../../../routes/navigation.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/kuchie_face.dart';
@@ -22,6 +23,7 @@ import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../local_collection/presentation/local_ui.dart';
 import '../../../manga_book/domain/manga/manga_model.dart';
+import '../../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../../domain/duplicate_matcher.dart';
 import 'controller/library_manga_list.dart';
 import 'controller/source_groups.dart';
@@ -35,7 +37,7 @@ Future<void> openCombinePicker(
   required String title,
 }) async {
   final elsewhere = await Navigator.of(context).push<String>(
-    MaterialPageRoute(
+    AppPageRoute(
       builder: (_) => CombinePickerScreen(mangaId: mangaId, title: title),
     ),
   );
@@ -153,6 +155,7 @@ class CombinePickerScreen extends HookConsumerWidget {
             hintText: searchLabel,
             onChanged: (text) => query.value = text ?? '',
             onClose: closeSearch,
+            closesOnBack: true,
           )
         : null;
     final pageTitle = Column(
@@ -203,72 +206,90 @@ class CombinePickerScreen extends HookConsumerWidget {
         title: Text(
           localText(context, 'Find in other sources', 'Cari di source lain'),
         ),
-        trailing: const Icon(FluentIcons.chevron_right_24_regular),
+        trailing: const RowChevron(),
         onTap: () =>
             Navigator.of(context).pop(searching ? query.value.trim() : title),
       ),
     );
-    return Scaffold(
-      // An open search takes the whole bar, as on a source's page.
-      appBar: search != null
-          ? AppBar(
-              automaticallyImplyLeading: false,
-              titleSpacing: kAppleGlassSearchBarSpacing,
-              title: search,
-            )
-          : detailNavigationAppBar(
-              context,
-              title: pageTitle,
-              actions: [
-                AppleGlassToolbarButton(
-                  id: 'combine-search',
-                  symbol: 'magnifyingglass',
-                  label: searchLabel,
-                  fallbackIcon: FluentIcons.search_24_regular,
-                  onPressed: openSearch,
-                ),
-              ],
-            ),
-      body: rows == null
-          ? const Center(child: CircularProgressIndicator())
-          : CustomScrollView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              slivers: [
-                if (searching) ...[
-                  const SliverPadding(padding: EdgeInsets.only(top: 8)),
-                  if (found.isEmpty)
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 24),
-                        child: Emoticons(
-                          face: KuchieFace.noResults,
-                          title: context.l10n.noSearchResults,
+    final actions = [
+      if (search == null)
+        AppleGlassToolbarButton(
+          id: 'combine-search',
+          symbol: 'magnifyingglass',
+          label: searchLabel,
+          fallbackIcon: FluentIcons.search_24_regular,
+          onPressed: openSearch,
+        ),
+    ];
+    final topBar = showsMergedTopBar(context);
+    return titleTopBarSlot(
+      topBar: topBar,
+      leading: search == null ? detailNavigationBackButton(context) : null,
+      title: search ?? pageTitle,
+      actions: actions,
+      child: Scaffold(
+        // An open search takes the whole bar, as on a source's page.
+        appBar: topBar
+            ? null
+            : search != null
+            ? AppBar(
+                automaticallyImplyLeading: false,
+                titleSpacing: kAppleGlassSearchBarSpacing,
+                title: search,
+              )
+            : detailNavigationAppBar(
+                context,
+                title: pageTitle,
+                actions: actions,
+              ),
+        body: rows == null
+            ? const Center(child: CircularProgressIndicator())
+            : CustomScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                slivers: [
+                  if (searching) ...[
+                    const SliverPadding(padding: EdgeInsets.only(top: 8)),
+                    if (found.isEmpty)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 24),
+                          child: Emoticons(
+                            face: KuchieFace.noResults,
+                            title: context.l10n.noSearchResults,
+                          ),
+                        ),
+                      )
+                    else
+                      covers(found),
+                    elsewhere,
+                  ] else ...[
+                    if (similar.isNotEmpty) ...[
+                      heading(
+                        localText(
+                          context,
+                          'Similar titles',
+                          'Judul yang mirip',
                         ),
                       ),
-                    )
-                  else
-                    covers(found),
-                  elsewhere,
-                ] else ...[
-                  if (similar.isNotEmpty) ...[
-                    heading(
-                      localText(context, 'Similar titles', 'Judul yang mirip'),
+                      covers(similar),
+                    ],
+                    elsewhere,
+                    if (library.isNotEmpty) ...[
+                      heading(
+                        localText(context, 'Your library', 'Library kamu'),
+                      ),
+                      covers(library),
+                    ],
+                  ],
+                  SliverPadding(
+                    padding: EdgeInsets.only(
+                      bottom: MediaQuery.paddingOf(context).bottom + 16,
                     ),
-                    covers(similar),
-                  ],
-                  elsewhere,
-                  if (library.isNotEmpty) ...[
-                    heading(localText(context, 'Your library', 'Library kamu')),
-                    covers(library),
-                  ],
-                ],
-                SliverPadding(
-                  padding: EdgeInsets.only(
-                    bottom: MediaQuery.paddingOf(context).bottom + 16,
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
+      ),
     );
   }
 }

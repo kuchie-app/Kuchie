@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reading_widget_name">Συνέχεια ανάγνωσης</string>
+    <string name="reading_widget_description">Συνεχίστε από εκεί που σταματήσατε.</string>
+    <string name="reading_widget_empty">Διαβάστε κάτι στο Kuchie για να εμφανιστεί εδώ.</string>
+</resources>

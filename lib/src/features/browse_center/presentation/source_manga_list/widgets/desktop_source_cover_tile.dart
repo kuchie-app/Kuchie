@@ -20,7 +20,6 @@ class DesktopSourceCoverTile extends HookConsumerWidget {
     super.key,
     required this.manga,
     required this.selecting,
-    required this.selected,
     required this.onToggleSelection,
     required this.onAddToLibrary,
     this.addEnabled = true,
@@ -29,7 +28,6 @@ class DesktopSourceCoverTile extends HookConsumerWidget {
 
   final MangaDto manga;
   final bool selecting;
-  final bool selected;
   final VoidCallback onToggleSelection;
   final ValueChanged<MangaDto> onAddToLibrary;
   final bool addEnabled;
@@ -50,7 +48,6 @@ class DesktopSourceCoverTile extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final hovered = useState(false);
     final inLibrary = manga.user.inLibrary.ifNull();
-    final scheme = context.theme.colorScheme;
     return MouseRegion(
       onEnter: (_) => hovered.value = true,
       onExit: (_) => hovered.value = false,
@@ -69,37 +66,6 @@ class DesktopSourceCoverTile extends HookConsumerWidget {
                 child: Tooltip(
                   message: context.l10n.inLibrary,
                   child: const SizedBox.expand(),
-                ),
-              ),
-            if (selecting)
-              Positioned(
-                top: 8,
-                left: 8,
-                child: GestureDetector(
-                  onTap: onToggleSelection,
-                  child: Container(
-                    width: 22,
-                    height: 22,
-                    decoration: BoxDecoration(
-                      color: selected
-                          ? scheme.primary
-                          : scheme.inverseSurface.withValues(alpha: .55),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(
-                        color: selected
-                            ? scheme.primary
-                            : scheme.onInverseSurface,
-                        width: 1.5,
-                      ),
-                    ),
-                    child: selected
-                        ? Icon(
-                            FluentIcons.checkmark_24_regular,
-                            size: 16,
-                            color: scheme.onPrimary,
-                          )
-                        : null,
-                  ),
                 ),
               ),
             if (hovered.value && !selecting)

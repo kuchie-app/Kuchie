@@ -112,6 +112,7 @@ class _MangaCoverListTileState extends State<MangaCoverListTile> {
         coverVersion: manga.coverVersion,
         fallbackCoverVersion: manga.thumbnailUrlLastFetched,
         memCacheWidth: cacheWidth,
+        noImageIcon: noCoverIcon(isDocument: manga.isDocument),
         size: size,
       );
     }

@@ -75,7 +75,7 @@ void main() {
 
     toast.showServerError(Exception('Category is full'));
     await tester.pump();
-    expect(find.text('Exception: Category is full'), findsOneWidget);
+    expect(find.text('Category is full'), findsOneWidget);
     toast.close();
     await tester.pump(const Duration(seconds: 5));
   });
@@ -175,6 +175,38 @@ void main() {
       lessThanOrEqualTo(874 - 34 - 80),
     );
     toast.close();
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('the notice of work going on stays until it is done', (
+    tester,
+  ) async {
+    final toast = await _pumpToastHost(tester);
+    final message = ValueNotifier('Importing…');
+    final done = toast.showOngoing(message);
+    await tester.pump(const Duration(minutes: 1));
+    expect(find.text('Importing…'), findsOneWidget);
+    message.value = 'Importing… 2/3';
+    await tester.pump();
+    expect(find.text('Importing… 2/3'), findsOneWidget);
+    done();
+    await tester.pump();
+    expect(find.text('Importing… 2/3'), findsNothing);
+  });
+
+  testWidgets('another toast takes its place and is not closed with it', (
+    tester,
+  ) async {
+    final toast = await _pumpToastHost(tester);
+    final done = toast.showOngoing(ValueNotifier('Importing…'));
+    await tester.pump(const Duration(seconds: 3));
+    toast.showError('Category is full');
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Importing…'), findsNothing);
+    expect(find.text('Category is full'), findsOneWidget);
+    done();
+    await tester.pump();
+    expect(find.text('Category is full'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
   });
 }

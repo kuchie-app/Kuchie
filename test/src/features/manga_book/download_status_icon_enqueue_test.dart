@@ -16,6 +16,7 @@ import 'package:kuchie/src/features/manga_book/domain/chapter/graphql/__generate
 import 'package:kuchie/src/features/manga_book/presentation/downloads/controller/downloads_controller.dart';
 import 'package:kuchie/src/features/manga_book/widgets/download_status_icon.dart';
 import 'package:kuchie/src/features/offline/data/offline_repository.dart';
+import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/widgets/custom_circular_progress_indicator.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -65,6 +66,7 @@ void main() {
           downloadsRepositoryProvider.overrideWithValue(repo),
         ],
         child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
           home: Scaffold(
             body: DownloadStatusIcon(
               updateData: () async {},
@@ -96,4 +98,19 @@ void main() {
       expect(find.byIcon(FluentIcons.cloud_arrow_down_24_regular), findsOneWidget);
     },
   );
+
+  testWidgets('screen readers hear what the icon does', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final repo = await pump(tester);
+
+    expect(find.bySemanticsLabel('Download to server'), findsOneWidget);
+
+    await tester.tap(find.byIcon(FluentIcons.cloud_arrow_down_24_regular));
+    await tester.pump();
+    expect(find.bySemanticsLabel('Queued'), findsOneWidget);
+
+    repo.enqueue.completeError(Exception('offline'));
+    await tester.pump();
+    semantics.dispose();
+  });
 }

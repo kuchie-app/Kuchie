@@ -4,6 +4,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../utils/device_name.dart';
+import '../../../utils/misc/readable_error.dart';
 import '../../../utils/misc/toast/toast.dart';
 import '../../../widgets/desktop/desktop_page_frame.dart';
 import '../../local_collection/presentation/local_ui.dart';
@@ -145,7 +146,7 @@ Future<bool> installExtensionsFromServer(
   container.invalidate(extensionSuggestionsProvider);
   if (!context.mounted) return true;
   final message = switch ((report, failure)) {
-    (_, final error?) => '$error',
+    (_, final error?) => readableError(context, error),
     (final done?, _) when done.failed.isEmpty => localText(
       context,
       'Installed ${done.installed.length} extensions. Your library is syncing.',

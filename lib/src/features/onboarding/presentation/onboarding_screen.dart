@@ -20,6 +20,7 @@ import '../../../constants/db_keys.dart';
 import '../../../constants/enum.dart';
 import '../../../constants/urls.dart';
 import '../../../global_providers/global_providers.dart';
+import '../../../routes/navigation.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/launch_url_in_web.dart';
@@ -32,6 +33,7 @@ import '../../../widgets/app_bottom_sheet.dart';
 import '../../../widgets/ios/apple_glass_dropdown.dart';
 import '../../../widgets/kuchie_character_motion.dart';
 import '../../../widgets/kuchie_motion_reveal.dart';
+import '../../../widgets/newest_switcher_layout.dart';
 import '../../account/data/account_actions.dart';
 import '../../account/data/account_providers.dart';
 import '../../account/data/server_account_capability.dart';
@@ -39,6 +41,7 @@ import '../../account/domain/account_access.dart';
 import '../../account/presentation/account_code_dialog.dart';
 import '../../auth/data/auth_coordinator.dart';
 import '../../auth/data/auth_credentials_store.dart';
+import '../../auth/data/auth_recovery_target.dart';
 import '../../auth/data/custom_headers_store.dart';
 import '../../auth/data/ui_login_token_rejected.dart';
 import '../../auth/presentation/sign_in_action.dart';
@@ -213,6 +216,7 @@ class _StepSwitcher extends StatelessWidget {
   Widget build(BuildContext context) => context.reduceMotion
       ? child
       : AnimatedSwitcher(
+          layoutBuilder: newestSwitcherLayout,
           duration: const Duration(milliseconds: 420),
           switchInCurve: Curves.easeOutCubic,
           switchOutCurve: Curves.easeInCubic,
@@ -430,11 +434,7 @@ class _OnboardingBody extends StatelessWidget {
       showBack: step > 0,
       isLast: isLast,
       onBack: () => move(stepState.value - 1),
-      nextLabel: isLast && localFinish
-          ? (Localizations.localeOf(context).languageCode == 'id'
-                ? 'Mulai membaca'
-                : 'Start reading')
-          : null,
+      nextLabel: isLast && localFinish ? context.l10n.startReading : null,
       onNext: () {
         if (step == 0 && localOnly) {
           showLocalFinish();
@@ -581,7 +581,8 @@ class _ThemeStep extends ConsumerWidget {
         const SizedBox(height: 20),
         ThemeSelector(
           // The phone page pads its column by 24; the cards run to the edge.
-          bleed: context.usesDesktopShell ? 0 : 24,
+          // Elsewhere only the first card's own room lies outside the column.
+          bleed: context.usesDesktopShell ? 6 : 24,
           title: Text(
             context.l10n.onboardingChooseTheme,
             style: context.textTheme.titleMedium,
@@ -884,7 +885,15 @@ class ServerStep extends HookConsumerWidget {
     Future<void> completeConnection() async {
       final base = resolvedUrl.value;
       if (base == null) return;
-      await host.finishSignIn(ref, () => adopt(base));
+      await host.finishSignIn(ref, () async {
+        await adopt(base);
+        // It asks for no sign-in: the last server's must not stay behind.
+        if (!context.mounted ||
+            (ref.read(authTypeKeyProvider) ?? AuthType.none) == AuthType.none) {
+          return;
+        }
+        await ref.read(authModeReconcilerProvider).dropSignIn();
+      });
       if (context.mounted) onSignedIn();
     }
 
@@ -1791,7 +1800,7 @@ Widget _iosServerStep(
   );
 
   void pickAuth() => Navigator.of(context).push(
-    MaterialPageRoute<void>(
+    AppPageRoute<void>(
       builder: (page) => SettingsListPage(
         title: l10n.onboardingAuthMode,
         children: [
@@ -1825,7 +1834,7 @@ Widget _iosServerStep(
   );
 
   void editHeaders() => Navigator.of(context).push(
-    MaterialPageRoute<void>(
+    AppPageRoute<void>(
       builder: (_) => SettingsListPage(
         title: l10n.customHeaders,
         children: const [CustomHeadersSection()],

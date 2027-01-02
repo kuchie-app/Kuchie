@@ -298,6 +298,8 @@ class DesktopSidebar extends ConsumerWidget {
                   padding: const EdgeInsets.all(8),
                   child: maxHeight == null
                       ? SingleChildScrollView(
+                          // The page beside it has the primary scroll.
+                          primary: false,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
@@ -317,6 +319,7 @@ class DesktopSidebar extends ConsumerWidget {
                             ...brandRows,
                             Expanded(
                               child: SingleChildScrollView(
+                                primary: false,
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.stretch,
                                   children: destinationRows,

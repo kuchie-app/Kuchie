@@ -5,6 +5,7 @@ import 'package:graphql/client.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/auth/data/auth_credentials_store.dart';
 import 'package:kuchie/src/features/library/presentation/library/controller/library_manga_list.dart';
+import 'package:kuchie/src/features/local_collection/data/local_library_bridge.dart';
 import 'package:kuchie/src/features/manga_book/data/manga_book/manga_book_repository.dart';
 import 'package:kuchie/src/features/manga_book/domain/chapter/chapter_model.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
@@ -34,14 +35,22 @@ class _SlowServer extends MangaBookRepository {
 
   final answer = Completer<MangaDto?>();
   int detailFetches = 0;
+  int asked = 0;
+
+  /// The app shows the other mode, which doesn't know the series.
+  bool unknown = false;
 
   @override
-  Future<MangaDto?> getManga({required int mangaId}) => answer.future;
+  Future<MangaDto?> getManga({required int mangaId}) async {
+    asked++;
+    return unknown ? null : answer.future;
+  }
 
   @override
-  Future<List<ChapterDto>?> getStoredChapterList(int mangaId) async => [
-    ch(id: 1, number: 1),
-  ];
+  Future<List<ChapterDto>?> getStoredChapterList(int mangaId) async {
+    asked++;
+    return [if (!unknown) ch(id: 1, number: 1)];
+  }
 
   @override
   Future<List<ChapterDto>?> getChapterList(int mangaId) =>
@@ -52,6 +61,15 @@ class _SlowServer extends MangaBookRepository {
     detailFetches++;
     return getStoredChapterList(mangaId);
   }
+}
+
+final _local = NotifierProvider<_Mode, bool>(_Mode.new);
+
+class _Mode extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set(bool local) => state = local;
 }
 
 void main() {
@@ -74,6 +92,7 @@ void main() {
         ),
         authCredentialsStoreProvider.overrideWith(_SessionStore.new),
         mangaBookRepositoryProvider.overrideWithValue(server),
+        localLibraryActiveProvider.overrideWith((ref) => ref.watch(_local)),
         offlineSyncProvider.overrideWithValue(null),
         offlineReadDatabaseProvider.overrideWithValue(null),
         libraryMangaListProvider.overrideWith((ref) async => [inLibrary]),
@@ -108,6 +127,35 @@ void main() {
       server.answer.complete(series);
       await pumpEventQueue();
       expect(server.detailFetches, initialized ? 0 : 1);
+    });
+  }
+
+  // A switch between Server and Local closes the page; while it slides away it
+  // turned into "No manga found".
+  for (final (from, id) in [('the server', 1), ('Local', 0x900000000)]) {
+    test('an open series of $from stays while the app changes modes', () async {
+      final (container, server) = await open(manga());
+      final startsLocal = from == 'Local';
+      container.read(_local.notifier).set(startsLocal);
+      final series = mangaWithIdProvider(mangaId: id);
+      final chapters = mangaChapterListProvider(mangaId: id);
+      container
+        ..listen(series, (_, _) {})
+        ..listen(chapters, (_, _) {});
+      server.answer.complete(manga(title: 'Open series'));
+      await pumpEventQueue();
+      expect(container.read(series).value?.title, 'Open series');
+      expect(container.read(chapters).value, hasLength(1));
+
+      server
+        ..unknown = true
+        ..asked = 0;
+      container.read(_local.notifier).set(!startsLocal);
+      await pumpEventQueue();
+      expect(container.read(series).value?.title, 'Open series');
+      expect(container.read(chapters).value, hasLength(1));
+      // A Local number means nothing to a server.
+      if (startsLocal) expect(server.asked, 0);
     });
   }
 

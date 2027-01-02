@@ -43,33 +43,38 @@ class DesktopWindow extends StatelessWidget {
                 color: context.colorScheme.scrim.withValues(alpha: .45),
               ),
             ),
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 32,
-                  vertical: 24,
-                ),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: 1080,
-                    maxHeight: 760,
+            // An open iPhone Duo has its camera and clock at one side.
+            SafeArea(
+              top: false,
+              bottom: false,
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 32,
+                    vertical: 24,
                   ),
-                  child: SizedBox.expand(
-                    key: windowKey,
-                    child: Material(
-                      color: context.colorScheme.surface,
-                      elevation: 24,
-                      shadowColor: context.colorScheme.shadow.withValues(
-                        alpha: .55,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        side: BorderSide(
-                          color: context.colorScheme.outlineVariant,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: 1080,
+                      maxHeight: 760,
+                    ),
+                    child: SizedBox.expand(
+                      key: windowKey,
+                      child: Material(
+                        color: context.colorScheme.surface,
+                        elevation: 24,
+                        shadowColor: context.colorScheme.shadow.withValues(
+                          alpha: .55,
                         ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          side: BorderSide(
+                            color: context.colorScheme.outlineVariant,
+                          ),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: child,
                       ),
-                      clipBehavior: Clip.antiAlias,
-                      child: child,
                     ),
                   ),
                 ),

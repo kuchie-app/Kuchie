@@ -14,6 +14,7 @@ import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/input_popup/domain/settings_prop_type.dart';
 import '../../../../widgets/input_popup/settings_prop_tile.dart';
 import '../../../../widgets/ios/scroll_under_scaffold.dart';
+import '../../../../widgets/settings_list_view.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../account/data/account_providers.dart';
 import '../../../browse_center/data/extension_store_repository/extension_store_repository.dart';
@@ -55,7 +56,7 @@ class BrowseSettingsScreen extends ConsumerWidget {
             child: Center(
               child: ConstrainedBox(
                 constraints: settingsPageConstraints(context),
-                child: ListView(
+                child: SettingsListView(
                   padding: settingsPagePadding(context),
                   children: [
                     if (!canManage)

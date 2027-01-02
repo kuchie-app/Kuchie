@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../constants/app_sizes.dart';
 import '../../../../constants/language_list.dart';
+import '../../../../l10n/shown_names.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../widgets/compact_switch.dart';
@@ -16,7 +17,6 @@ import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/server_image.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
-import '../../data/source_repository/source_repository.dart';
 import '../../domain/content_rating.dart';
 import '../../domain/language/flag_emoji.dart';
 import '../../domain/source/source_model.dart';
@@ -41,13 +41,9 @@ class SourceFilterScreen extends HookConsumerWidget {
     required bool hidden,
   }) async {
     try {
-      final repo = ref.read(sourceRepositoryProvider);
-      await Future.wait(
-        sourceIds.map((id) => repo.setSourceHidden(id, hidden)),
-      );
-      ref.invalidate(sourceListProvider);
+      await ref.read(sourceMarksProvider.notifier).hide(sourceIds, hidden);
     } catch (e) {
-      if (context.mounted) ref.read(toastProvider)?.showError(e.toString());
+      if (context.mounted) ref.read(toastProvider)?.showFailure(e);
     }
   }
 
@@ -61,9 +57,7 @@ class SourceFilterScreen extends HookConsumerWidget {
     final topBar = showsMergedTopBar(context);
     final title = Text(context.l10n.sources);
     final scaffold = Scaffold(
-      appBar: topBar
-          ? null
-          : detailNavigationAppBar(context, title: title),
+      appBar: topBar ? null : detailNavigationAppBar(context, title: title),
       body: sourceMapData.showUiWhenData(context, (data) {
         final sourceMap = {...data};
         // The local source is always available in its own Browse bucket.
@@ -147,11 +141,10 @@ class _LanguageToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final lang = languageMap[langCode];
-    final native = lang?.nativeName ?? lang?.name ?? langCode;
-    final name = lang?.name ?? langCode;
+    final native = browseGroupName(context.l10n, langCode);
+    final name = languageMap[langCode]?.name ?? langCode;
     final flag = flagEmojiForLang(langCode);
-    final title = langCode == 'all' || langCode == 'other'
+    final title = isLanguageGroup(langCode)
         ? '$native ($flag)'
         : '$native ($name $flag)';
     return CompactSwitchListTile(
@@ -192,7 +185,10 @@ class _SourceCheckItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final langName = source.language?.name ?? source.language?.displayName;
+    final langCode = source.lang.toLowerCase();
+    final langName = isLanguageGroup(langCode)
+        ? browseGroupName(context.l10n, langCode)
+        : source.language?.name;
     return ListTile(
       onTap: onToggle,
       leading: ClipRRect(

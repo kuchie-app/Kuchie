@@ -12,6 +12,7 @@ import 'package:kuchie/src/features/local_collection/data/local_catalog.dart';
 import 'package:kuchie/src/features/local_collection/data/local_collection_providers.dart';
 import 'package:kuchie/src/features/local_collection/data/local_collection_services.dart';
 import 'package:kuchie/src/features/local_collection/data/local_download_queue.dart';
+import 'package:kuchie/src/features/local_collection/data/local_history_bridge.dart';
 import 'package:kuchie/src/features/local_collection/data/local_library_bridge.dart';
 import 'package:kuchie/src/features/local_collection/data/local_sources.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -69,4 +70,57 @@ void main() {
     await catalog.setChapterMarks('lantern', ['1'], read: true);
     expect(await localLibraryChanged(container.read), isTrue);
   });
+
+  test('what sync brought behind the server screens shows in Local', () async {
+    final container = ProviderContainer(
+      overrides: [
+        localLibraryActiveProvider.overrideWith((ref) => ref.watch(_shown)),
+        localCollectionServicesProvider.overrideWith(
+          (ref) async => LocalCollectionServices.custom(
+            catalog: catalog,
+            sources: LocalSources(root),
+            downloads: LocalDownloadQueue(catalog, File('${root.path}/d.json')),
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    // The shell follows the mode.
+    container.listen(localLibraryActiveProvider, (_, _) {});
+    Future<(int, int)> shown() async => (
+      (await container.read(localLibraryIndexProvider.future)).mangas.length,
+      (await container.read(localHistoryIndexProvider.future)).items.length,
+    );
+    // The empty Library from before a server was connected.
+    expect(await shown(), (0, 0));
+    container.read(_shown.notifier).show(local: false);
+    await catalog.setInLibrary(
+      seriesId: 'lantern',
+      title: 'Lantern',
+      inLibrary: true,
+      source: const LocalSeriesSource(
+        sourceId: 'qa',
+        mangaId: 'lantern',
+        locator: '/lantern',
+      ),
+    );
+    await catalog.recordRemoteRead(
+      series: (await catalog.find('lantern'))!,
+      chapterId: '1',
+      chapterTitle: 'Chapter 1',
+      progress: 2,
+      pageCount: 5,
+    );
+    container.read(_shown.notifier).show(local: true);
+    expect(await shown(), (1, 1));
+  });
 }
+
+class _Shown extends Notifier<bool> {
+  @override
+  bool build() => true;
+
+  void show({required bool local}) => state = local;
+}
+
+final _shown = NotifierProvider<_Shown, bool>(_Shown.new);

@@ -9,6 +9,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../widgets/newest_switcher_layout.dart';
 import '../controller/manga_details_controller.dart';
 import '../controller/series_chapters.dart';
 
@@ -96,6 +97,7 @@ class ChapterCheckStatus extends StatelessWidget {
                 child: Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: AnimatedSwitcher(
+                    layoutBuilder: newestSwitcherLayout,
                     duration: const Duration(milliseconds: 180),
                     child: content,
                   ),

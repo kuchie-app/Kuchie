@@ -2,12 +2,17 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../routes/navigation.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/compact_switch.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
+import '../../../../widgets/ios/apple_glass_capability.dart';
+import '../../../../widgets/ios/apple_symbol_icon.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../widgets/shell/nav_tabs_preference.dart';
+import '../../../../widgets/shrink_to_fit.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
 
 /// Opens Customize tabs. Downloads is a tab in both modes, off by default.
@@ -17,7 +22,7 @@ import '../../widgets/settings_group_card/settings_group_card.dart';
 /// closed the whole shell and landed on More instead of General.
 Future<void> openCustomizeTabs(BuildContext context) => detailNavigator(
   context,
-).push<void>(MaterialPageRoute(builder: (_) => const CustomizeTabsScreen()));
+).push<void>(AppPageRoute(builder: (_) => const CustomizeTabsScreen()));
 
 /// Arrange the bottom tabs like Tachimanga: a live preview, a Labels switch,
 /// and the tabs to show, dragged into order. More always stays.
@@ -108,7 +113,7 @@ class CustomizeTabsScreen extends ConsumerWidget {
             ),
       ],
     );
-    return Scaffold(
+    return ScrollUnderScaffold(
       appBar: detailNavigationAppBar(
         context,
         title: Text(context.l10n.customizeTabs),
@@ -120,7 +125,10 @@ class CustomizeTabsScreen extends ConsumerWidget {
         ],
       ),
       body: ListView(
-        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+        padding: EdgeInsets.only(
+          top: ScrollUnderScaffold.barBottomOf(context),
+          bottom: MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           // Preview of the bar as it will look.
           Padding(
@@ -131,7 +139,7 @@ class CustomizeTabsScreen extends ConsumerWidget {
               8,
             ).onDesktopPageLine(context),
             child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
               decoration: BoxDecoration(
                 color: cs.surfaceContainerHigh,
                 borderRadius: BorderRadius.circular(28),
@@ -140,19 +148,41 @@ class CustomizeTabsScreen extends ConsumerWidget {
                 children: [
                   for (final tab in shown)
                     Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
+                      // As high without labels, like the bar itself, so
+                      // nothing under it moves when they are switched.
+                      child: Stack(
+                        alignment: Alignment.center,
                         children: [
-                          Icon(tab.data.icon, size: 22),
-                          if (tabs.labels) ...[
-                            const SizedBox(height: 3),
-                            Text(
-                              tab.data.label(context),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: context.textTheme.labelSmall,
+                          Visibility.maintain(
+                            visible: tabs.labels,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _TabIcon(tab),
+                                const SizedBox(height: 3),
+                                Stack(
+                                  alignment: Alignment.center,
+                                  children: [
+                                    // A line of full height, so a smaller
+                                    // label leaves its icon in the row.
+                                    Text(
+                                      '',
+                                      style: context.textTheme.labelSmall,
+                                    ),
+                                    ShrinkToFit(
+                                      child: Text(
+                                        tab.data.label(context),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: context.textTheme.labelSmall,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ),
-                          ],
+                          ),
+                          if (!tabs.labels) _TabIcon(tab),
                         ],
                       ),
                     ),
@@ -173,4 +203,16 @@ class CustomizeTabsScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// The icon [tab] has in the bar of this device.
+class _TabIcon extends StatelessWidget {
+  const _TabIcon(this.tab);
+
+  final AppTab tab;
+
+  @override
+  Widget build(BuildContext context) => supportsAppleGlass(context)
+      ? AppleSymbolIcon(tab.data.symbol, fallback: tab.data.icon)
+      : Icon(tab.data.icon, size: 22);
 }

@@ -10,13 +10,15 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../routes/navigation.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/platform/platform_runtime.dart';
-import '../../../../widgets/app_bottom_sheet.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/ios/scroll_under_scaffold.dart';
+import '../../../../widgets/panel/panel_sheet.dart';
+import '../../../../widgets/settings_list_view.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../widgets/shell/nav_tabs_preference.dart';
 import '../../../local_collection/data/local_collection_platform.dart';
@@ -37,7 +39,7 @@ import 'quick_search_toggle/quick_search_toggle_tile.dart';
 void openGeneralSettings(BuildContext context) => unawaited(
   detailNavigator(
     context,
-  ).push(MaterialPageRoute<void>(builder: (_) => const GeneralScreen())),
+  ).push(AppPageRoute<void>(builder: (_) => const GeneralScreen())),
 );
 
 /// The settings people look for first: language, theme, tabs and storage.
@@ -51,23 +53,14 @@ class GeneralScreen extends ConsumerWidget {
 
   Future<void> _chooseStartTab(BuildContext context, WidgetRef ref) async {
     final current = ref.read(startTabProvider);
-    final chosen = await showAppBottomSheet<(AppTab?,)>(
+    final chosen = await showPanelChoice<(AppTab?,)>(
       context: context,
-      builder: (sheet) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppSheetHeader(title: localText(sheet, 'Default tab', 'Tab awal')),
-          for (final tab in [null, ...ref.read(navTabsProvider).visible])
-            ListTile(
-              title: Text(_startTabLabel(sheet, tab)),
-              trailing: tab == current
-                  ? const Icon(FluentIcons.checkmark_24_regular)
-                  : null,
-              onTap: () => Navigator.pop(sheet, (tab,)),
-            ),
-          SizedBox(height: MediaQuery.paddingOf(sheet).bottom),
-        ],
-      ),
+      title: localText(context, 'Default tab', 'Tab awal'),
+      options: [
+        for (final tab in [null, ...ref.read(navTabsProvider).visible])
+          ((tab,), _startTabLabel(context, tab)),
+      ],
+      current: (current,),
     );
     if (chosen case (final tab,)) ref.read(startTabProvider.notifier).set(tab);
   }
@@ -84,7 +77,7 @@ class GeneralScreen extends ConsumerWidget {
     final ios = settingsUseIOSGroups(context);
     final Widget chevron = ios
         ? const SettingsChevron()
-        : Icon(FluentIcons.chevron_right_24_regular, color: colors.primary);
+        : RowChevron(color: colors.primary);
     final startTab = _startTabLabel(context, ref.watch(startTabProvider));
     // With a server, Advanced is under Settings.
     final advanced = <Widget>[
@@ -113,7 +106,7 @@ class GeneralScreen extends ConsumerWidget {
             constraints: settingsPageConstraints(context),
             child: ListTileTheme.merge(
               iconColor: colors.onSurfaceVariant,
-              child: ListView(
+              child: SettingsListView(
                 padding: settingsPagePadding(context),
                 children: [
                   const DesktopPageLeadingGap(16),

@@ -27,8 +27,8 @@ void main() {
     ),
   ];
 
-  Future<void> pump(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(800, 1600);
+  Future<void> pump(WidgetTester tester, {double height = 1600}) async {
+    tester.view.physicalSize = Size(800, height);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
@@ -81,5 +81,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Store B'), findsWidgets);
     expect(find.byType(ElevatedButton), findsOneWidget);
+  });
+
+  testWidgets('its rows go on up behind the bar', (tester) async {
+    await pump(tester, height: 200);
+    final row = find.text('Store A');
+    expect(tester.getTopLeft(row).dy, greaterThan(kToolbarHeight));
+    await tester.drag(find.byType(SettingsGroupCard), const Offset(0, -60));
+    await tester.pump();
+    expect(tester.getTopLeft(row).dy, lessThan(kToolbarHeight));
+    expect(row.hitTestable(), findsNothing);
+    expect(find.text('Extension stores').hitTestable(), findsOneWidget);
   });
 }

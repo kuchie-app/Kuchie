@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../routes/navigation.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/device_name.dart';
 import '../../../widgets/desktop/desktop_page_frame.dart';
@@ -20,7 +21,7 @@ import 'suwayomi_connect_flow.dart';
 import 'sync_status_icon.dart';
 
 void _push(BuildContext context, Widget screen) => unawaited(
-  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen)),
+  Navigator.of(context).push(AppPageRoute<void>(builder: (_) => screen)),
 );
 
 /// Sync → Suwayomi (design 3.4): only what needs attention up front; the
@@ -34,6 +35,9 @@ class SuwayomiDetailScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final unsynced = ref.watch(unsyncedSeriesProvider).value ?? const [];
+    final series = unsynced
+        .where((entry) => entry.reason != UnsyncedReason.importedFile)
+        .length;
     final address = ref.watch(serverUrlProvider);
     return SettingsListPage(
       title: localText(context, 'Suwayomi', 'Suwayomi'),
@@ -44,7 +48,7 @@ class SuwayomiDetailScreen extends ConsumerWidget {
               icon: Icons.dns_outlined,
               title: localText(context, 'Address', 'Alamat'),
               subtitle: address,
-              trailing: const Icon(Icons.chevron_right_rounded),
+              trailing: const RowChevron(icon: Icons.chevron_right_rounded),
               onTap: () => _push(context, const ConnectionScreen()),
             ),
             SettingsGroupRow(
@@ -67,12 +71,15 @@ class SuwayomiDetailScreen extends ConsumerWidget {
                 icon: kuchieOnTablet
                     ? Icons.tablet_mac_outlined
                     : Icons.phone_iphone_outlined,
-                title: localText(
-                  context,
-                  '${unsynced.length} series only on this iPhone',
-                  '${unsynced.length} series hanya di iPhone',
-                ),
-                trailing: const Icon(Icons.chevron_right_rounded),
+                // Files belong here; count only what could be synced.
+                title: series > 0
+                    ? localText(
+                        context,
+                        '$series series only on this iPhone',
+                        '$series series hanya di iPhone',
+                      )
+                    : _filesOnlyHere(context, unsynced.length),
+                trailing: const RowChevron(icon: Icons.chevron_right_rounded),
                 onTap: () => _push(context, const UnsyncedSeriesScreen()),
               ),
             ],
@@ -86,13 +93,13 @@ class SuwayomiDetailScreen extends ConsumerWidget {
             SettingsGroupRow(
               icon: Icons.tune_rounded,
               title: localText(context, 'Advanced', 'Lanjutan'),
-              trailing: const Icon(Icons.chevron_right_rounded),
+              trailing: const RowChevron(icon: Icons.chevron_right_rounded),
               onTap: () => _push(context, const SuwayomiAdvancedScreen()),
             ),
             SettingsGroupRow(
               icon: Icons.receipt_long_outlined,
               title: localText(context, 'Sync log', 'Log sinkronisasi'),
-              trailing: const Icon(Icons.chevron_right_rounded),
+              trailing: const RowChevron(icon: Icons.chevron_right_rounded),
               onTap: () => _push(context, const SyncLogScreen()),
             ),
           ],
@@ -144,7 +151,7 @@ class _DownloadsTargetRow extends ConsumerWidget {
     icon: Icons.download_rounded,
     title: localText(context, 'Downloaded chapters', 'Chapter yang diunduh'),
     subtitle: downloadsTargetLabel(context, ref.watch(downloadsTargetProvider)),
-    trailing: const Icon(Icons.chevron_right_rounded),
+    trailing: const RowChevron(icon: Icons.chevron_right_rounded),
     onTap: () => _push(context, const DownloadsTargetScreen()),
   );
 }
@@ -250,7 +257,7 @@ class _SuwayomiAdvancedScreenState
                 'Tried when the main address does not answer.',
                 'Dicoba kalau alamat utama tidak menjawab.',
               ),
-              trailing: const Icon(Icons.chevron_right_rounded),
+              trailing: const RowChevron(icon: Icons.chevron_right_rounded),
               onTap: () => _push(context, const ConnectionScreen()),
             ),
           ],
@@ -266,7 +273,7 @@ class _SuwayomiAdvancedScreenState
                 'Sign-in, network, WebUI, OPDS, images, logs',
                 'Login, jaringan, WebUI, OPDS, gambar, log',
               ),
-              trailing: const Icon(Icons.chevron_right_rounded),
+              trailing: const RowChevron(icon: Icons.chevron_right_rounded),
               onTap: () => const ServerSettingsRoute().push(context),
             ),
             SettingsGroupRow(
@@ -281,7 +288,7 @@ class _SuwayomiAdvancedScreenState
                 'Location, CBZ, auto-download, download ahead',
                 'Lokasi, CBZ, unduh otomatis, unduh di depan',
               ),
-              trailing: const Icon(Icons.chevron_right_rounded),
+              trailing: const RowChevron(icon: Icons.chevron_right_rounded),
               onTap: () => const DownloadsSettingsRoute().push(context),
             ),
             SettingsGroupRow(
@@ -292,7 +299,7 @@ class _SuwayomiAdvancedScreenState
                 'Sign in to AniList, MyAnimeList and others',
                 'Masuk ke AniList, MyAnimeList, dan lainnya',
               ),
-              trailing: const Icon(Icons.chevron_right_rounded),
+              trailing: const RowChevron(icon: Icons.chevron_right_rounded),
               onTap: () => const TrackingSettingsRoute().push(context),
             ),
             SettingsGroupRow(
@@ -302,7 +309,7 @@ class _SuwayomiAdvancedScreenState
                 'Backups on the server',
                 'Backup di server',
               ),
-              trailing: const Icon(Icons.chevron_right_rounded),
+              trailing: const RowChevron(icon: Icons.chevron_right_rounded),
               onTap: () => const BackupRoute().push(context),
             ),
           ],
@@ -311,6 +318,12 @@ class _SuwayomiAdvancedScreenState
     );
   }
 }
+
+String _filesOnlyHere(BuildContext context, int count) => localText(
+  context,
+  '$count files only on this iPhone',
+  '$count file hanya di iPhone',
+);
 
 /// Needs attention → series only on this iPhone, by reason.
 class UnsyncedSeriesScreen extends ConsumerWidget {
@@ -381,12 +394,14 @@ class UnsyncedSeriesScreen extends ConsumerWidget {
         for (final MapEntry(key: reason, value: series)
             in byReason.entries) ...[
           SettingsGroupHeading(label: _reason(context, reason)),
-          SettingsGroupCard(
-            children: [
+          ...SettingsGroupCard.parts([
+            // They never sync, so one line says it for all.
+            if (reason == UnsyncedReason.importedFile)
+              ListTile(title: Text(_filesOnlyHere(context, series.length)))
+            else
               for (final entry in series)
                 ListTile(title: Text(entry.series.title)),
-            ],
-          ),
+          ]),
         ],
       ],
     );
@@ -453,7 +468,9 @@ class SyncLogScreen extends ConsumerWidget {
                           '${entry.seriesErrors} series not synced',
                           '${entry.seriesErrors} series tidak tersinkron',
                         ),
-                      ?entry.message,
+                      if (entry.message case final message?
+                          when message.trim().isNotEmpty)
+                        message,
                     ].join(' · '),
                   ),
                 ),

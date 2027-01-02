@@ -9,6 +9,7 @@ import 'dart:math';
 
 import 'package:collection/collection.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -32,8 +33,10 @@ import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/ios/apple_page_title.dart';
 import '../../../../widgets/ios/scroll_edge_blur.dart';
 import '../../../../widgets/ios/scroll_under_scaffold.dart';
+import '../../../../widgets/ios/side_bar.dart';
 import '../../../../widgets/kuchie_character_motion.dart';
 import '../../../../widgets/search_field.dart';
+import '../../../../widgets/settling_loading_view.dart';
 import '../../../../widgets/shell/top_tabs.dart';
 import '../../../../widgets/shell/update_banner_state.dart';
 import '../../../../widgets/touch_tab_pager.dart';
@@ -48,6 +51,7 @@ import '../../../quick_open/presentation/unified_search/phone_search_view.dart';
 import '../../../quick_open/presentation/unified_search/search_tips.dart';
 import '../../../settings/presentation/library/widgets/persistent_search_bar/persistent_search_bar.dart';
 import '../../../settings/presentation/syncyomi/syncyomi_sync.dart';
+import '../../../sync/controller/server_mode.dart';
 import '../../../sync/presentation/sync_settings_screen.dart';
 import '../../../sync/presentation/sync_status_icon.dart';
 import '../../domain/category/category_model.dart';
@@ -82,10 +86,12 @@ Widget? _leadingSyncStatus(BuildContext context, {bool searching = false}) =>
     : null;
 
 /// The bar while there is nothing to search or filter.
-AppBar _plainLibraryBar(BuildContext context) => AppBar(
-  centerTitle: ApplePageTitle.centered(context),
-  leading: _leadingSyncStatus(context),
-  title: const _LibraryTitle(),
+PreferredSizeWidget _plainLibraryBar(BuildContext context) => SideAppBar(
+  AppBar(
+    centerTitle: ApplePageTitle.centered(context),
+    leading: _leadingSyncStatus(context),
+    title: const _LibraryTitle(),
+  ),
 );
 
 /// Keeps the mismatch banner inside the body; [grouped] chooses the provider Retry refreshes.
@@ -195,6 +201,7 @@ Widget _phoneLibrarySearchField(
         autofocus: autofocus,
         onChanged: (val) => ref.read(libraryQueryProvider.notifier).update(val),
         onClose: onClose,
+        closesOnBack: true,
       ),
     ),
     const SizedBox(width: kAppleGlassButtonGap),
@@ -244,30 +251,39 @@ bool _showTabBar(LibraryGroupStyle style, bool categoryTabsOn) =>
 bool _showInlineHeaders(LibraryGroupStyle style, bool showAllCategories) =>
     style == LibraryGroupStyle.headers && !showAllCategories;
 
+/// [key] lives as long as the screen: a phone that folds changes what is
+/// around the lists, and they keep their place through it.
 Widget _groupedBody({
+  required GlobalKey key,
   required bool useTabs,
   required List<LibrarySection> sections,
   required bool byCategory,
   required bool showCounts,
   required List<Widget> Function() tabViews,
 }) => Builder(
+  key: key,
   builder: (context) => Padding(
     padding: context.usesDesktopShell ? EdgeInsets.zero : KEdgeInsets.h8.size,
     child: useTabs
         ? Builder(
             builder: (context) {
-              final tabs = tabViews();
-              if (!context.usesDesktopShell) {
-                // Tabs share the ambient controller here; scrollbars would attach to multiple positions.
-                return ScrollConfiguration(
-                  behavior: ScrollConfiguration.of(
-                    context,
-                  ).copyWith(scrollbars: false),
-                  child: TouchTabPager(children: tabs),
-                );
-              }
-              return TouchTabPager(
-                children: [for (final tab in tabs) _TabScrollHost(child: tab)],
+              final desktop = context.usesDesktopShell;
+              // On a phone tabs share the ambient controller; scrollbars would
+              // attach to multiple positions.
+              return ScrollConfiguration(
+                behavior: ScrollConfiguration.of(
+                  context,
+                ).copyWith(scrollbars: desktop),
+                child: TouchTabPager(
+                  children: [
+                    for (final tab in tabViews())
+                      _TabScrollHost(
+                        key: tab.key,
+                        ownController: desktop,
+                        child: tab,
+                      ),
+                  ],
+                ),
               );
             },
           )
@@ -281,15 +297,74 @@ Widget _groupedBody({
 
 /// Gives each desktop tab its own controller so the scrollbar attaches to only one position.
 class _TabScrollHost extends HookWidget {
-  const _TabScrollHost({required this.child});
+  const _TabScrollHost({
+    super.key,
+    required this.ownController,
+    required this.child,
+  });
 
+  final bool ownController;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final controller = useScrollController();
-    return PrimaryScrollController(controller: controller, child: child);
+    final own = useScrollController();
+    final controller = ownController
+        ? own
+        : PrimaryScrollController.maybeOf(context);
+    // The same widget either way, so the list below lives on.
+    return controller == null
+        ? PrimaryScrollController.none(child: child)
+        : PrimaryScrollController(controller: controller, child: child);
   }
+}
+
+/// Which category tab is open, and which list belongs to each. The server and
+/// this iPhone number the same categories differently, so names count too.
+class _CategoryTabs {
+  _CategoryTabs(this.openId);
+
+  int openId;
+  String? _openName;
+  List<int> _ids = const [];
+  List<String> _names = const [];
+
+  /// The numbers the lists were first shown under, by today's.
+  Map<int, int> _first = const {};
+
+  void open(CategoryDto category) {
+    openId = category.id.getValueOnNullOrNegative();
+    _openName = category.name;
+  }
+
+  int openIndex(List<CategoryDto> categories) {
+    final index = categories.indexWhere((c) => c.id == openId);
+    return max(
+      0,
+      index >= 0 ? index : categories.indexWhere((c) => c.name == _openName),
+    );
+  }
+
+  /// The same categories under other numbers keep their lists, and the place
+  /// in each.
+  void show(List<CategoryDto> categories) {
+    final ids = [for (final category in categories) category.id];
+    final names = [for (final category in categories) category.name];
+    if (!listEquals(ids, _ids)) {
+      final same = listEquals(names, _names);
+      _first = {
+        for (final (index, id) in ids.indexed)
+          if (same)
+            id: _first[_ids[index]] ?? _ids[index]
+          else if (_first[id] case final first? when _ids.contains(id))
+            id: first,
+      };
+    }
+    _ids = ids;
+    _names = names;
+  }
+
+  Key listKey(int id) => ValueKey(_first[id] ?? id);
 }
 
 /// Remembers the selected category so a rebuilt tab bar keeps it when still shown.
@@ -301,7 +376,7 @@ class _TabSelectionScope extends HookConsumerWidget {
   });
 
   final List<CategoryDto> categories;
-  final ObjectRef<int> selected;
+  final _CategoryTabs selected;
   final Widget child;
 
   @override
@@ -310,9 +385,8 @@ class _TabSelectionScope extends HookConsumerWidget {
     useEffect(() {
       void onChange() {
         if (controller.index < categories.length) {
-          selected.value = categories[controller.index].id
-              .getValueOnNullOrNegative();
-          final id = selected.value;
+          selected.open(categories[controller.index]);
+          final id = selected.openId;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (context.mounted) {
               ref.read(libraryActiveCategoryProvider.notifier).update(id);
@@ -325,6 +399,12 @@ class _TabSelectionScope extends HookConsumerWidget {
       onChange();
       return () => controller.removeListener(onChange);
     }, [controller, categories]);
+    // An import shows where its files are.
+    ref.listen(libraryActiveCategoryProvider, (_, id) {
+      if (id != filesTabId || selected.openId == id) return;
+      final index = categories.indexWhere((category) => category.id == id);
+      if (index >= 0) controller.animateTo(index);
+    });
     return child;
   }
 }
@@ -351,9 +431,23 @@ class LibraryScreen extends HookConsumerWidget {
       lastRunning.value = running;
     });
 
-    return groupType == LibraryGroup.byDefault
-        ? _DefaultLibraryScreen(categoryId: categoryId)
-        : _GroupedLibraryScreen(groupType: groupType);
+    final switching = ref.watch(librarySwitchingProvider);
+    // Connecting or disconnecting: another library may take its place.
+    if (switching && !ref.read(serverModeProvider.notifier).byAnswer) {
+      return Scaffold(
+        appBar: showsMergedTopBar(context) ? null : _plainLibraryBar(context),
+        body: const OfflineViewLoading(),
+      );
+    }
+
+    // The same library from the other side: what shows stays as it is until
+    // the new series and categories are both here, then changes at once.
+    return TickerMode(
+      enabled: !switching,
+      child: groupType == LibraryGroup.byDefault
+          ? _DefaultLibraryScreen(categoryId: categoryId)
+          : _GroupedLibraryScreen(groupType: groupType),
+    );
   }
 }
 
@@ -370,6 +464,9 @@ void _openLibraryOrganizer(BuildContext context) {
   } else {
     showAppBottomSheet<void>(
       context: context,
+      toBottomEdge: true,
+      // The covers behind stay as they are, to see what a filter changes.
+      barrierColor: Colors.transparent,
       builder: (_) => const LibraryMangaOrganizer(inSheet: true),
     );
   }
@@ -471,10 +568,11 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
     final toast = ref.watch(toastProvider);
     final categoryList = ref.watch(libraryShownCategoryListProvider);
     final searchToggled = useState(false);
-    final selectedId = useRef(categoryId);
+    final openTabs = useMemoized(() => _CategoryTabs(categoryId));
+    final bodyKey = useMemoized(GlobalKey.new);
     final scaffoldKey = useMemoized(GlobalKey<ScaffoldState>.new);
     useEffect(() {
-      selectedId.value = categoryId;
+      openTabs.openId = categoryId;
       return null;
     }, [categoryId]);
     final style =
@@ -518,112 +616,116 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
             ),
           );
         } else {
+          openTabs.show(data!);
           return DefaultTabController(
             // Recreate the controller when categories change; active drags must not retain disposed animations.
-            key: ValueKey('categories-${data!.map((c) => c.id).join(',')}'),
+            key: ValueKey('categories-${data.map((c) => c.id).join(',')}'),
             length: data.length,
             animationDuration: context.reduceMotion
                 ? Duration.zero
                 : kTabScrollDuration,
             // Route params are category IDs, not visible-tab indices; hidden/empty categories shift positions.
-            initialIndex: max(
-              0,
-              data.indexWhere((c) => c.id == selectedId.value),
-            ),
+            initialIndex: openTabs.openIndex(data),
             child: Scaffold(
               key: scaffoldKey,
               extendBodyBehindAppBar: seeThrough,
               appBar: desktop
                   ? null
-                  : AppBar(
-                      backgroundColor: seeThrough ? Colors.transparent : null,
-                      // Filter is its own button; no implied drawer button.
-                      automaticallyImplyActions: false,
-                      centerTitle: ApplePageTitle.centered(context),
-                      leading: _leadingSyncStatus(
-                        context,
-                        searching: showSearch,
-                      ),
-                      titleSpacing: showSearch && phone
-                          ? kAppleGlassSearchBarSpacing
-                          : null,
-                      title: !showSearch
-                          ? _LibraryTitle(sections: _categorySections(data))
-                          : phone
-                          ? _phoneLibrarySearchField(
-                              ref,
-                              autofocus: searchToggled.value,
-                              onClose: () => searchToggled.value = false,
-                            )
-                          : SizedBox(
-                              width:
-                                  context.windowSizeClass >=
-                                      WindowSizeClass.expanded
-                                  ? context.widthScale(scale: .5)
-                                  : null,
-                              child: Padding(
-                                padding: KEdgeInsets.h16v4.size,
-                                child: SearchField(
-                                  initialText: ref.read(libraryQueryProvider),
-                                  highlightDsl: true,
-                                  // Programmatic tag searches must not steal focus and open the keyboard.
-                                  autofocus: searchToggled.value,
-                                  onChanged: (val) => ref
-                                      .read(libraryQueryProvider.notifier)
-                                      .update(val),
-                                  onClose: () => searchToggled.value = false,
-                                  actions: [
-                                    IconButton(
-                                      icon: const Icon(
-                                        FluentIcons.question_circle_24_regular,
+                  : SideAppBar(
+                      AppBar(
+                        backgroundColor: seeThrough ? Colors.transparent : null,
+                        // Filter is its own button; no implied drawer button.
+                        automaticallyImplyActions: false,
+                        centerTitle: ApplePageTitle.centered(context),
+                        leading: _leadingSyncStatus(
+                          context,
+                          searching: showSearch,
+                        ),
+                        titleSpacing: showSearch && phone
+                            ? kAppleGlassSearchBarSpacing
+                            : null,
+                        title: !showSearch
+                            ? _LibraryTitle(sections: _categorySections(data))
+                            : phone
+                            ? _phoneLibrarySearchField(
+                                ref,
+                                autofocus: searchToggled.value,
+                                onClose: () => searchToggled.value = false,
+                              )
+                            : SizedBox(
+                                width:
+                                    context.windowSizeClass >=
+                                        WindowSizeClass.expanded
+                                    ? context.widthScale(scale: .5)
+                                    : null,
+                                child: Padding(
+                                  padding: KEdgeInsets.h16v4.size,
+                                  child: SearchField(
+                                    initialText: ref.read(libraryQueryProvider),
+                                    highlightDsl: true,
+                                    // Programmatic tag searches must not steal focus and open the keyboard.
+                                    autofocus: searchToggled.value,
+                                    onChanged: (val) => ref
+                                        .read(libraryQueryProvider.notifier)
+                                        .update(val),
+                                    onClose: () => searchToggled.value = false,
+                                    closesOnBack: true,
+                                    actions: [
+                                      IconButton(
+                                        icon: const Icon(
+                                          FluentIcons
+                                              .question_circle_24_regular,
+                                        ),
+                                        tooltip: context.l10n.searchTips,
+                                        onPressed: () =>
+                                            showSearchTips(context),
                                       ),
-                                      tooltip: context.l10n.searchTips,
-                                      onPressed: () => showSearchTips(context),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                      // While searching, the search row holds every control and runs
-                      // to the page margin, with no trailing actions padding.
-                      actions: showSearch
-                          ? (phone ? null : const [SizedBox.shrink()])
-                          : [
-                              if (phone)
-                                _phoneLibrarySearchButton(
-                                  () => searchToggled.value = true,
-                                )
-                              else
-                                IconButton(
-                                  onPressed: () => searchToggled.value = true,
-                                  icon: const Icon(
-                                    FluentIcons.search_24_regular,
+                                    ],
                                   ),
                                 ),
-                              _organizerButton(),
-                              SyncYomiSyncButton(
-                                onSynced: () => _refreshLibraryAfterSync(ref),
                               ),
-                              Builder(
-                                builder: (context) {
-                                  return UpdateStatusPopupMenu(
-                                    // Section headers have no current tab, so update the whole library.
-                                    getCategory: () =>
-                                        useTabs && data.isNotBlank
-                                        ? data[DefaultTabController.of(
-                                            context,
-                                          ).index]
-                                        : null,
-                                    library: true,
-                                    onSelect: () => ref
-                                        .read(
-                                          librarySelectModeProvider.notifier,
-                                        )
-                                        .set(true),
-                                  );
-                                },
-                              ),
-                            ],
+                        // While searching, the search row holds every control and runs
+                        // to the page margin, with no trailing actions padding.
+                        actions: showSearch
+                            ? (phone ? null : const [SizedBox.shrink()])
+                            : [
+                                if (phone)
+                                  _phoneLibrarySearchButton(
+                                    () => searchToggled.value = true,
+                                  )
+                                else
+                                  IconButton(
+                                    tooltip: context.l10n.search,
+                                    onPressed: () => searchToggled.value = true,
+                                    icon: const Icon(
+                                      FluentIcons.search_24_regular,
+                                    ),
+                                  ),
+                                _organizerButton(),
+                                SyncYomiSyncButton(
+                                  onSynced: () => _refreshLibraryAfterSync(ref),
+                                ),
+                                Builder(
+                                  builder: (context) {
+                                    return UpdateStatusPopupMenu(
+                                      // Section headers have no current tab, so update the whole library.
+                                      getCategory: () =>
+                                          useTabs && data.isNotBlank
+                                          ? data[DefaultTabController.of(
+                                              scaffoldKey.currentContext!,
+                                            ).index]
+                                          : null,
+                                      library: true,
+                                      onSelect: () => ref
+                                          .read(
+                                            librarySelectModeProvider.notifier,
+                                          )
+                                          .set(true),
+                                    );
+                                  },
+                                ),
+                              ],
+                      ),
                     ),
               endDrawerEnableOpenDragGesture: false,
               endDrawer: const Drawer(
@@ -683,6 +785,7 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                             )
                           : null,
                       _groupedBody(
+                        key: bodyKey,
                         useTabs: useTabs,
                         sections: _categorySections(data),
                         byCategory: true,
@@ -690,12 +793,12 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                         tabViews: () => data.map((e) {
                           final id = e.id.getValueOnNullOrNegative();
                           final content = CategoryMangaList(
-                            key: ValueKey(id),
+                            key: openTabs.listKey(id),
                             categoryId: id,
                           );
                           return showInlineHeaders
                               ? _PagedSection(
-                                  key: ValueKey(id),
+                                  key: openTabs.listKey(id),
                                   section: (id: id, name: e.name),
                                   byCategory: true,
                                   showCount: showCounts,
@@ -708,7 +811,7 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                   );
                   return _TabSelectionScope(
                     categories: data,
-                    selected: selectedId,
+                    selected: openTabs,
                     child: _libraryPageLayout(tabStrip, slot),
                   );
                 },
@@ -741,9 +844,10 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final toast = ref.watch(toastProvider);
     final categoryList = ref.watch(libraryShownCategoryListProvider);
-    final selectedId = useRef(categoryId);
+    final openTabs = useMemoized(() => _CategoryTabs(categoryId));
+    final bodyKey = useMemoized(GlobalKey.new);
     useEffect(() {
-      selectedId.value = categoryId;
+      openTabs.openId = categoryId;
       return null;
     }, [categoryId]);
     final scrollController = useScrollController();
@@ -801,6 +905,7 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
         final topBar = showsMergedTopBar(context);
         final phone = context.windowSizeClass == WindowSizeClass.compact;
 
+        openTabs.show(data);
         return DefaultTabController(
           // Recreate the controller when categories change; active drags must not retain disposed animations.
           key: ValueKey('categories-${data.map((c) => c.id).join(',')}'),
@@ -809,10 +914,7 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
               ? Duration.zero
               : kTabScrollDuration,
           // Route params are category IDs, not visible-tab indices; hidden/empty categories shift positions.
-          initialIndex: max(
-            0,
-            data.indexWhere((c) => c.id == selectedId.value),
-          ),
+          initialIndex: openTabs.openIndex(data),
           child: Scaffold(
             key: scaffoldKey,
             endDrawerEnableOpenDragGesture: false,
@@ -884,17 +986,7 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
                         ];
                       }
                       return [
-                        SliverAppBar(
-                          pinned: true,
-                          floating: false,
-                          title: phone || !isSearchBarHidden
-                              ? _LibraryTitle(sections: _categorySections(data))
-                              : const _LibrarySearchBar(inAppBar: true),
-                          bottom: phone
-                              ? const PhoneSearchBoxBottom(
-                                  origin: PhoneSearchOrigin.library,
-                                )
-                              : null,
+                        SideControls(
                           actions: [
                             _organizerButton(),
                             SyncYomiSyncButton(
@@ -906,7 +998,7 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
                                   // Section headers have no current tab, so update the whole library.
                                   getCategory: () => useTabs && data.isNotBlank
                                       ? data[DefaultTabController.of(
-                                          context,
+                                          scaffoldKey.currentContext!,
                                         ).index]
                                       : null,
                                   library: true,
@@ -917,6 +1009,21 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
                               },
                             ),
                           ],
+                          builder: (context, _, actions) => SliverAppBar(
+                            pinned: true,
+                            floating: false,
+                            title: phone || !isSearchBarHidden
+                                ? _LibraryTitle(
+                                    sections: _categorySections(data),
+                                  )
+                                : const _LibrarySearchBar(inAppBar: true),
+                            bottom: phone
+                                ? const PhoneSearchBoxBottom(
+                                    origin: PhoneSearchOrigin.library,
+                                  )
+                                : null,
+                            actions: actions,
+                          ),
                         ),
                         if (!phone)
                           SliverToBoxAdapter(
@@ -944,6 +1051,7 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
                                 )
                               : null,
                           _groupedBody(
+                            key: bodyKey,
                             useTabs: useTabs,
                             sections: _categorySections(data),
                             byCategory: true,
@@ -951,12 +1059,12 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
                             tabViews: () => data.map((e) {
                               final id = e.id.getValueOnNullOrNegative();
                               final content = CategoryMangaList(
-                                key: ValueKey(id),
+                                key: openTabs.listKey(id),
                                 categoryId: id,
                               );
                               return showInlineHeaders
                                   ? _PagedSection(
-                                      key: ValueKey(id),
+                                      key: openTabs.listKey(id),
                                       section: (id: id, name: e.name),
                                       byCategory: true,
                                       showCount: showCounts,
@@ -972,7 +1080,7 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
                 );
                 return _TabSelectionScope(
                   categories: data,
-                  selected: selectedId,
+                  selected: openTabs,
                   child: _libraryPageLayout(tabStrip, slot),
                 );
               },
@@ -1015,6 +1123,7 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final toast = ref.watch(toastProvider);
     final groupedTabsAsync = ref.watch(libraryGroupedTabsProvider);
+    final bodyKey = useMemoized(GlobalKey.new);
     final searchToggled = useState(false);
     final style =
         ref.watch(libraryGroupStyleKeyProvider) ?? LibraryGroupStyle.tabs;
@@ -1072,83 +1181,93 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
             extendBodyBehindAppBar: seeThrough,
             appBar: desktop
                 ? null
-                : AppBar(
-                    backgroundColor: seeThrough ? Colors.transparent : null,
-                    // Filter is its own button; no implied drawer button.
-                    automaticallyImplyActions: false,
-                    centerTitle: ApplePageTitle.centered(context),
-                    leading: _leadingSyncStatus(context, searching: showSearch),
-                    titleSpacing: showSearch && phone
-                        ? kAppleGlassSearchBarSpacing
-                        : null,
-                    title: !showSearch
-                        ? _LibraryTitle(sections: _groupSections(tabs))
-                        : phone
-                        ? _phoneLibrarySearchField(
-                            ref,
-                            autofocus: searchToggled.value,
-                            onClose: () => searchToggled.value = false,
-                          )
-                        : SizedBox(
-                            width:
-                                context.windowSizeClass >=
-                                    WindowSizeClass.expanded
-                                ? context.widthScale(scale: .5)
-                                : null,
-                            child: Padding(
-                              padding: KEdgeInsets.h16v4.size,
-                              child: SearchField(
-                                initialText: ref.read(libraryQueryProvider),
-                                highlightDsl: true,
-                                autofocus: searchToggled.value,
-                                onChanged: (val) => ref
-                                    .read(libraryQueryProvider.notifier)
-                                    .update(val),
-                                onClose: () => searchToggled.value = false,
-                                actions: [
-                                  IconButton(
-                                    icon: const Icon(
-                                      FluentIcons.question_circle_24_regular,
+                : SideAppBar(
+                    AppBar(
+                      backgroundColor: seeThrough ? Colors.transparent : null,
+                      // Filter is its own button; no implied drawer button.
+                      automaticallyImplyActions: false,
+                      centerTitle: ApplePageTitle.centered(context),
+                      leading: _leadingSyncStatus(
+                        context,
+                        searching: showSearch,
+                      ),
+                      titleSpacing: showSearch && phone
+                          ? kAppleGlassSearchBarSpacing
+                          : null,
+                      title: !showSearch
+                          ? _LibraryTitle(sections: _groupSections(tabs))
+                          : phone
+                          ? _phoneLibrarySearchField(
+                              ref,
+                              autofocus: searchToggled.value,
+                              onClose: () => searchToggled.value = false,
+                            )
+                          : SizedBox(
+                              width:
+                                  context.windowSizeClass >=
+                                      WindowSizeClass.expanded
+                                  ? context.widthScale(scale: .5)
+                                  : null,
+                              child: Padding(
+                                padding: KEdgeInsets.h16v4.size,
+                                child: SearchField(
+                                  initialText: ref.read(libraryQueryProvider),
+                                  highlightDsl: true,
+                                  autofocus: searchToggled.value,
+                                  onChanged: (val) => ref
+                                      .read(libraryQueryProvider.notifier)
+                                      .update(val),
+                                  onClose: () => searchToggled.value = false,
+                                  closesOnBack: true,
+                                  actions: [
+                                    IconButton(
+                                      icon: const Icon(
+                                        FluentIcons.question_circle_24_regular,
+                                      ),
+                                      tooltip: context.l10n.searchTips,
+                                      onPressed: () => showSearchTips(context),
                                     ),
-                                    tooltip: context.l10n.searchTips,
-                                    onPressed: () => showSearchTips(context),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                    // While searching, the search row holds every control and runs
-                    // to the page margin, with no trailing actions padding.
-                    actions: showSearch
-                        ? (phone ? null : const [SizedBox.shrink()])
-                        : [
-                            if (phone)
-                              _phoneLibrarySearchButton(
-                                () => searchToggled.value = true,
-                              )
-                            else
-                              IconButton(
-                                onPressed: () => searchToggled.value = true,
-                                icon: const Icon(FluentIcons.search_24_regular),
-                              ),
-                            if (!local)
-                              IconButton(
-                                tooltip: context.l10n.migrationPickSourceTitle,
-                                onPressed: () =>
-                                    const MigrationSourcePickerRoute().push(
-                                      context,
-                                    ),
-                                icon: const Icon(
-                                  FluentIcons.arrow_swap_24_regular,
+                                  ],
                                 ),
                               ),
-                            _organizerButton(),
-                            const UpdateStatusPopupMenu(library: true),
-                            if (!local)
-                              SyncYomiSyncButton(
-                                onSynced: () => _refreshLibraryAfterSync(ref),
-                              ),
-                          ],
+                            ),
+                      // While searching, the search row holds every control and runs
+                      // to the page margin, with no trailing actions padding.
+                      actions: showSearch
+                          ? (phone ? null : const [SizedBox.shrink()])
+                          : [
+                              if (phone)
+                                _phoneLibrarySearchButton(
+                                  () => searchToggled.value = true,
+                                )
+                              else
+                                IconButton(
+                                  tooltip: context.l10n.search,
+                                  onPressed: () => searchToggled.value = true,
+                                  icon: const Icon(
+                                    FluentIcons.search_24_regular,
+                                  ),
+                                ),
+                              if (!local)
+                                IconButton(
+                                  tooltip:
+                                      context.l10n.migrationPickSourceTitle,
+                                  onPressed: () =>
+                                      const MigrationSourcePickerRoute().push(
+                                        context,
+                                      ),
+                                  icon: const Icon(
+                                    FluentIcons.arrow_swap_24_regular,
+                                  ),
+                                ),
+                              _organizerButton(),
+                              const UpdateStatusPopupMenu(library: true),
+                              if (!local)
+                                SyncYomiSyncButton(
+                                  onSynced: () => _refreshLibraryAfterSync(ref),
+                                ),
+                            ],
+                    ),
                   ),
             endDrawerEnableOpenDragGesture: false,
             endDrawer: const Drawer(
@@ -1201,6 +1320,7 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
                           )
                         : null,
                     _groupedBody(
+                      key: bodyKey,
                       useTabs: useTabs,
                       sections: _groupSections(tabs),
                       byCategory: false,
@@ -1255,6 +1375,7 @@ class _GroupedLibraryStickySearch extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final toast = ref.watch(toastProvider);
     final groupedTabsAsync = ref.watch(libraryGroupedTabsProvider);
+    final bodyKey = useMemoized(GlobalKey.new);
     final scrollController = useScrollController();
     final searchBarKey = useMemoized(() => GlobalKey());
     final isSearchBarHidden = _useIsSearchBarHidden(
@@ -1372,17 +1493,7 @@ class _GroupedLibraryStickySearch extends HookConsumerWidget {
                         ];
                       }
                       return [
-                        SliverAppBar(
-                          pinned: true,
-                          floating: false,
-                          title: phone || !isSearchBarHidden
-                              ? _LibraryTitle(sections: _groupSections(tabs))
-                              : const _LibrarySearchBar(inAppBar: true),
-                          bottom: phone
-                              ? const PhoneSearchBoxBottom(
-                                  origin: PhoneSearchOrigin.library,
-                                )
-                              : null,
+                        SideControls(
                           actions: [
                             _organizerButton(),
                             const UpdateStatusPopupMenu(library: true),
@@ -1390,6 +1501,19 @@ class _GroupedLibraryStickySearch extends HookConsumerWidget {
                               onSynced: () => _refreshLibraryAfterSync(ref),
                             ),
                           ],
+                          builder: (context, _, actions) => SliverAppBar(
+                            pinned: true,
+                            floating: false,
+                            title: phone || !isSearchBarHidden
+                                ? _LibraryTitle(sections: _groupSections(tabs))
+                                : const _LibrarySearchBar(inAppBar: true),
+                            bottom: phone
+                                ? const PhoneSearchBoxBottom(
+                                    origin: PhoneSearchOrigin.library,
+                                  )
+                                : null,
+                            actions: actions,
+                          ),
                         ),
                         if (!phone)
                           SliverToBoxAdapter(
@@ -1419,6 +1543,7 @@ class _GroupedLibraryStickySearch extends HookConsumerWidget {
                                 )
                               : null,
                           _groupedBody(
+                            key: bodyKey,
                             useTabs: useTabs,
                             sections: _groupSections(tabs),
                             byCategory: false,
@@ -1521,7 +1646,7 @@ class _LibraryTabBar extends ConsumerWidget {
       ],
     );
     if (!nativeTrack || labels.length < 2) {
-      return fallback;
+      return fittingTabs(fallback);
     }
     final controller = DefaultTabController.of(context);
     return AnimatedBuilder(
@@ -1612,12 +1737,14 @@ class _GroupedMangaList extends ConsumerWidget {
       offlineEscapeHatch: true,
       (data) {
         if (data == null || data.isEmpty) {
-          return Emoticons(
+          final searching = ref.watch(libraryQueryProvider).isNotBlank;
+          final empty = Emoticons(
             title: context.l10n.noCategoryMangaFound,
-            illustration: ref.watch(libraryQueryProvider).isNotBlank
+            illustration: searching
                 ? KuchieCharacterPhase.noResults
                 : KuchieCharacterPhase.empty,
           );
+          return searching ? empty : EmptyUnlessFilling.library(child: empty);
         }
         final items = data;
         return RefreshIndicator(

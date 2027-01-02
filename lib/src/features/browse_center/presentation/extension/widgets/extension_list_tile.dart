@@ -10,6 +10,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../graphql/__generated__/schema.graphql.dart';
+import '../../../../../l10n/shown_names.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/app_utils.dart';
 import '../../../../../utils/misc/toast/toast.dart';
@@ -17,7 +18,6 @@ import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../widgets/ios/apple_glass_popup_button.dart';
 import '../../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../../../widgets/server_image.dart';
-import '../../../../account/data/account_providers.dart';
 import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
 import '../../../../manga_book/presentation/manga_details/widgets/chapter_context_menu.dart';
@@ -36,8 +36,11 @@ class ExtensionListTile extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final runningAction = useState<String?>(null);
-    final access = ref.watch(settledAccountAccessProvider);
-    final language = extension.language?.displayName ?? extension.lang;
+    final access = ref.watch(modeAccessProvider);
+    final language = browseGroupName(
+      context.l10n,
+      extension.lang.toLowerCase(),
+    );
     final permission = extension.isInstalled.ifNull()
         ? Enum$UserPermission.UNINSTALL_EXTENSIONS
         : Enum$UserPermission.INSTALL_EXTENSIONS;
@@ -46,9 +49,9 @@ class ExtensionListTile extends HookConsumerWidget {
       language: language,
       version: extension.versionName,
       restricted: isNsfwFromWarning(extension.contentWarning),
-      permissionLabel: access.allows(permission)
-          ? null
-          : context.l10n.accountPermissionDenied,
+      permissionLabel: access.denies(permission)
+          ? context.l10n.accountPermissionDenied
+          : null,
       onTap: () => openExtensionInfo(context, pkgName: extension.pkgName),
       icon: ServerImageWithCpi(
         url: extension.iconUrl,
@@ -131,7 +134,7 @@ class ExtensionListTileTailing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final access = ref.watch(settledAccountAccessProvider);
+    final access = ref.watch(modeAccessProvider);
     final canInstall = access.allows(Enum$UserPermission.INSTALL_EXTENSIONS);
     final canUninstall = access.allows(
       Enum$UserPermission.UNINSTALL_EXTENSIONS,
@@ -291,7 +294,7 @@ class ExtensionInfoActions extends ExtensionListTileTailing {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colors = context.colorScheme;
-    final access = ref.watch(settledAccountAccessProvider);
+    final access = ref.watch(modeAccessProvider);
     final canInstall = access.allows(Enum$UserPermission.INSTALL_EXTENSIONS);
     final canUninstall = access.allows(
       Enum$UserPermission.UNINSTALL_EXTENSIONS,

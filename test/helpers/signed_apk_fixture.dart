@@ -63,10 +63,13 @@ Uint8List signedApk(
   ApkTestSigner signer, {
   String dex = 'kuchie-test-dex',
   Uint8List? certificate,
+  Uint8List? manifest,
 }) {
   final archive = Archive()
     ..addFile(ArchiveFile.bytes('classes.dex', utf8.encode(dex)))
-    ..addFile(ArchiveFile.bytes('AndroidManifest.xml', utf8.encode('<m/>')));
+    ..addFile(
+      ArchiveFile.bytes('AndroidManifest.xml', manifest ?? utf8.encode('<m/>')),
+    );
   final zip = Uint8List.fromList(ZipEncoder().encode(archive));
   final data = ByteData.sublistView(zip);
   final eocdOffset = zip.length - 22;
@@ -104,6 +107,87 @@ Uint8List signedApk(
   ).setUint32(16, contents.length + block.length, Endian.little);
   return _concat([contents, block, centralDirectory, eocd]);
 }
+
+/// An extension's `AndroidManifest.xml`, compiled as aapt2 writes it: UTF-16
+/// strings, or UTF-8 ones with [utf8Strings].
+Uint8List extensionManifest({
+  required String package,
+  required String version,
+  String label = 'Tachiyomi: Example',
+  Map<String, Object> metaData = const {
+    'tachiyomi.extension.class': '.Example',
+    'tachiyomi.extension.nsfw': 0,
+  },
+  bool utf8Strings = false,
+}) {
+  final strings = <String>[];
+  int text(String value) {
+    if (!strings.contains(value)) strings.add(value);
+    return strings.indexOf(value);
+  }
+
+  Uint8List element(String tag, Map<String, Object> attributes) {
+    final body = _concat([
+      _u32(1), // line
+      _u32(0xffffffff), // comment
+      _u32(0xffffffff), // namespace
+      _u32(text(tag)),
+      _u16(20), // where the attributes start
+      _u16(20), // the size of one
+      _u16(attributes.length),
+      Uint8List(6),
+      for (final MapEntry(:key, :value) in attributes.entries) ...[
+        _u32(0xffffffff),
+        _u32(text(key)),
+        _u32(value is String ? text(value) : 0xffffffff),
+        _u16(8),
+        Uint8List.fromList([0, value is String ? 0x03 : 0x10]),
+        _u32(value is String ? text(value) : value as int),
+      ],
+    ]);
+    return _chunk(0x0102, 16, body);
+  }
+
+  final elements = _concat([
+    element('manifest', {'versionName': version, 'package': package}),
+    element('application', {'label': label}),
+    for (final MapEntry(:key, :value) in metaData.entries)
+      element('meta-data', {'name': key, 'value': value}),
+  ]);
+  final offsets = <Uint8List>[];
+  final data = BytesBuilder();
+  for (final string in strings) {
+    offsets.add(_u32(data.length));
+    if (utf8Strings) {
+      final bytes = utf8.encode(string);
+      data.add([string.length, bytes.length, ...bytes, 0]);
+    } else {
+      data.add(_u16(string.length));
+      string.codeUnits.map(_u16).forEach(data.add);
+      data.add(_u16(0));
+    }
+  }
+  while (data.length % 4 != 0) {
+    data.addByte(0);
+  }
+  final pool = _chunk(
+    0x0001,
+    28,
+    _concat([
+      _u32(strings.length),
+      _u32(0),
+      _u32(utf8Strings ? 0x100 : 0),
+      _u32(28 + strings.length * 4),
+      _u32(0),
+      ...offsets,
+      data.takeBytes(),
+    ]),
+  );
+  return _chunk(0x0003, 8, _concat([pool, elements]));
+}
+
+Uint8List _chunk(int type, int header, Uint8List body) =>
+    _concat([_u16(type), _u16(header), _u32(body.length + 8), body]);
 
 Uint8List _contentDigest(List<Uint8List> sections) {
   final chunks = <Uint8List>[];
@@ -161,6 +245,9 @@ Uint8List _int(BigInt value) {
 }
 
 Uint8List _lp(Uint8List value) => _concat([_u32(value.length), value]);
+
+Uint8List _u16(int value) =>
+    Uint8List(2)..buffer.asByteData().setUint16(0, value, Endian.little);
 
 Uint8List _u32(int value) =>
     Uint8List(4)..buffer.asByteData().setUint32(0, value, Endian.little);

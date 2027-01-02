@@ -5,17 +5,19 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../domain/filter/filter_model.dart';
+import '../controller/source_filter_changes.dart';
+import '../controller/source_manga_controller.dart';
 import 'desktop_source_filter_fields.dart';
 import 'saved_source_searches.dart';
 
-class DesktopSourceFilterPanel extends HookWidget {
+class DesktopSourceFilterPanel extends HookConsumerWidget {
   const DesktopSourceFilterPanel({
     super.key,
-    required this.filters,
     required this.sourceId,
     required this.appliedChanges,
     required this.currentQuery,
@@ -24,7 +26,6 @@ class DesktopSourceFilterPanel extends HookWidget {
     required this.onReset,
   });
 
-  final List<Filter> filters;
   final String sourceId;
   final List<FilterChange> appliedChanges;
   final String? Function() currentQuery;
@@ -33,19 +34,14 @@ class DesktopSourceFilterPanel extends HookWidget {
   final VoidCallback onReset;
 
   @override
-  Widget build(BuildContext context) {
-    final filterChangeMap = useState<Map<int, List<FilterChange>>>(const {});
+  Widget build(BuildContext context, WidgetRef ref) {
+    final filters =
+        ref.watch(baseSourceMangaFilterListProvider(sourceId)).value ??
+        const <Filter>[];
+    final filterChangeMap = useSourceFilterChanges(filters, appliedChanges);
+    final resetCount = useState(0);
     final saveSearch = useRef<Future<void> Function()?>(null);
     final canSaveSearch = useState(true);
-
-    useEffect(() {
-      final changeMap = <int, List<FilterChange>>{};
-      for (final change in appliedChanges) {
-        changeMap[change.position] = [...?changeMap[change.position], change];
-      }
-      filterChangeMap.value = changeMap;
-      return null;
-    }, [appliedChanges]);
 
     List<FilterChange> collectChanges() =>
         filterChangeMap.value.values.fold(<FilterChange>[], (prev, curr) {
@@ -65,7 +61,7 @@ class DesktopSourceFilterPanel extends HookWidget {
     }
 
     Widget filterAt(int filterIndex) => DesktopSourceFilterField(
-      key: ValueKey('BaseFilter-$filterIndex'),
+      key: ValueKey((filterIndex, filters[filterIndex], resetCount.value)),
       filter: filters[filterIndex],
       currentChanges: filterChangeMap.value[filterIndex] ?? const [],
       onChanged: (changed) => onFilterChanged(filterIndex, changed),
@@ -99,6 +95,7 @@ class DesktopSourceFilterPanel extends HookWidget {
                 onPressed: () {
                   onReset();
                   filterChangeMap.value = const {};
+                  resetCount.value++;
                 },
                 child: Text(context.l10n.reset),
               ),

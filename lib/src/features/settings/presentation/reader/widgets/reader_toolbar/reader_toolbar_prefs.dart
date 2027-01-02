@@ -247,6 +247,41 @@ class ReaderToolbarLayout {
     return ReaderToolbarLayout(next, seekBar: seekBar);
   }
 
+  /// The buttons beside the page of an iPhone Duo, from the top down. The
+  /// chapters before and after this one are at the ends of a seek bar.
+  List<ReaderToolbarButton> get beside => [
+    for (final slot in _besideSlots) buttons[slot]!,
+  ];
+
+  List<int> get _besideSlots => [
+    for (final slot in buttons.keys.toList()..sort())
+      if (seekBar == null || !buttons[slot]!.changesChapter) slot,
+  ];
+
+  /// Moves [button] to [index] of [beside]. The same slots stay taken.
+  ReaderToolbarLayout moveBeside(ReaderToolbarButton button, int index) {
+    final order = beside;
+    if (!order.remove(button)) return this;
+    order.insert(index, button);
+    return ReaderToolbarLayout({
+      ...buttons,
+      for (final (at, slot) in _besideSlots.indexed) slot: order[at],
+    }, seekBar: seekBar);
+  }
+
+  /// Puts [button] at the end of [beside], in the slot after the last one
+  /// that is taken if it is free.
+  ReaderToolbarLayout addBeside(ReaderToolbarButton button) {
+    final free = freeSlots;
+    if (free.isEmpty || contains(button)) return this;
+    final last = _besideSlots.lastOrNull ?? -1;
+    final next = place(
+      button,
+      free.firstWhere((slot) => slot > last, orElse: () => free.first),
+    );
+    return next.moveBeside(button, next.beside.length - 1);
+  }
+
   /// Puts the seek bar on these slots. Buttons there move to the slots it
   /// left, then to the nearest free one; without room for them nothing changes.
   ReaderToolbarLayout placeSeekBar(int start, int length) {

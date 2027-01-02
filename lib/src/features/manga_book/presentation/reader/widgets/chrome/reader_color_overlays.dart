@@ -15,6 +15,7 @@ import '../../../../../../constants/enum.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_filter_prefs/reader_filter_prefs.dart';
 import '../../controller/reader_preview_channel.dart';
+import '../../utils/reader_hold.dart';
 
 double brightnessOverlayAlpha(int value) =>
     value < 0 ? (value.abs() / 100).clamp(0.0, 1.0) : 0.0;
@@ -33,6 +34,8 @@ List<double> brightnessColorMatrix(int value) {
     0, 0, 0, 1, 0,
   ];
 }
+
+final _brightness = ReaderHold();
 
 /// Null resets window brightness; missing-plugin and permission errors are non-fatal.
 Future<void> _applyScreenBrightness(double? target) async {
@@ -135,7 +138,8 @@ class ReaderColorOverlays extends HookConsumerWidget {
 
     // Reader teardown → drop the override so it never leaks app-wide.
     useEffect(
-      () => useNativeBrightness ? () => _resetScreenBrightness() : null,
+      () =>
+          useNativeBrightness ? _brightness.take(_resetScreenBrightness) : null,
       [useNativeBrightness],
     );
 

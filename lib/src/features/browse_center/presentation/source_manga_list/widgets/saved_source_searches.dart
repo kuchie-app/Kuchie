@@ -180,7 +180,7 @@ class SavedSourceSearches extends HookConsumerWidget {
                 Expanded(
                   child: Text(
                     context.l10n.savedSearches,
-                    style: context.textTheme.titleSmall,
+                    style: context.textTheme.bodyLarge,
                   ),
                 ),
                 TextButton(

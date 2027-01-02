@@ -18,6 +18,9 @@ migration:
     - platform: ios
       create_revision: f72efea43c3013323d1b95cff571f3c1caa37583
       base_revision: f72efea43c3013323d1b95cff571f3c1caa37583
+    - platform: android
+      create_revision: 493b58a7f990b9f69491a0116208c713946ece77
+      base_revision: 493b58a7f990b9f69491a0116208c713946ece77
 
   # User provided section
 

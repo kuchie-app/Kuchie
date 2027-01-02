@@ -98,7 +98,7 @@ class ConnectionAuthTypeTile extends ConsumerWidget {
               Navigator.pop(dialogContext);
               onAuthModeChanged(option);
             },
-        ),
+          ),
           animationStyle: context.motionStyle,
         ),
       ),
@@ -118,22 +118,23 @@ class ConnectionAuthWebHint extends ConsumerWidget {
       return const SizedBox.shrink();
     }
     return Padding(
-            padding: inCard
-                ? const EdgeInsets.fromLTRB(16, 0, 16, 16)
-                : const EdgeInsets.fromLTRB(16, 4, 16, 4),
-            child: Text(
-              context.l10n.webUiLoginOnlyHint,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
+      padding: inCard
+          ? const EdgeInsets.fromLTRB(16, 0, 16, 16)
+          : const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: Text(
+        context.l10n.webUiLoginOnlyHint,
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
     );
   }
 }
 
 class InlineAuthSection extends HookConsumerWidget {
-  const InlineAuthSection({super.key, this.accountMode = false});
+  const InlineAuthSection({super.key, this.accountRows});
 
-  /// Hides controls already shown by the Account card; shows only sign-in fields.
-  final bool accountMode;
+  /// The Account card's rows, for a server that may have accounts; signing in
+  /// continues the same card. Null shows the sign-in method on its own.
+  final List<Widget>? accountRows;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -169,6 +170,7 @@ class InlineAuthSection extends HookConsumerWidget {
     final testing = useState(false);
     final message = useState<String?>(null);
     final isError = useState(false);
+    final passwordShown = useState(false);
 
     // Use the server root: sign-in and probes append /login.html and api/graphql.
     String resolvedBaseUrl() => Endpoints.baseApi(
@@ -260,13 +262,14 @@ class InlineAuthSection extends HookConsumerWidget {
           .captureSession();
       final confirmed = await showDialog<bool>(
         context: context,
+        // Signing out may close the page under the dialog.
         builder: (dialogCtx) => AdaptiveAppAlert(
-          title: Text(context.l10n.authLogout),
-          content: Text(context.l10n.authLogoutConfirm),
+          title: Text(dialogCtx.l10n.authLogout),
+          content: Text(dialogCtx.l10n.authLogoutConfirm),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogCtx, false),
-              child: Text(context.l10n.cancel),
+              child: Text(dialogCtx.l10n.cancel),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
@@ -274,7 +277,7 @@ class InlineAuthSection extends HookConsumerWidget {
                 foregroundColor: theme.colorScheme.onError,
               ),
               onPressed: () => Navigator.pop(dialogCtx, true),
-              child: Text(context.l10n.authLogout),
+              child: Text(dialogCtx.l10n.authLogout),
             ),
           ],
         ),
@@ -293,134 +296,125 @@ class InlineAuthSection extends HookConsumerWidget {
       return null;
     }, [authType]);
 
-    if (accountMode && signedIn) return const SizedBox.shrink();
-
-    Padding pad(Widget child) =>
-        Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 4), child: child);
+    final l10n = context.l10n;
+    final colors = theme.colorScheme;
+    final accountRows = this.accountRows;
+    final asksSignIn = authType != AuthType.none && !signedIn;
+    final working = busy.value || testing.value;
+    final note =
+        message.value ?? (needsReauth ? l10n.connectionAuthSignInNeeded : null);
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!accountMode) ...[
-          SettingsGroupHeading(label: context.l10n.authentication),
-          const SettingsGroupCard(children: [ConnectionAuthTypeTile()]),
-          const ConnectionAuthWebHint(),
-        ],
-        if (authType != AuthType.none) ...[
-          if (signedIn) ...[
-            ListTile(
-              title: Text(context.l10n.connectionAuthSignedIn),
-              subtitle: (storedUsername != null && storedUsername.isNotBlank)
-                  ? Text(storedUsername)
-                  : null,
-            ),
-            ListTile(
-              title: Text(
-                context.l10n.authLogout,
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
-              onTap: logout,
-            ),
-          ] else ...[
-            if (needsReauth)
-              pad(
-                Text(
-                  context.l10n.connectionAuthSignInNeeded,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.error,
+        SettingsGroupHeading(
+          label: accountRows == null ? l10n.authentication : l10n.accountTitle,
+        ),
+        AutofillGroup(
+          child: SettingsGroupCard(
+            children: [
+              ...?accountRows,
+              const ConnectionAuthTypeTile(),
+              const ConnectionAuthWebHint(inCard: true),
+              if (asksSignIn) ...[
+                SettingsTextFieldRow(
+                  controller: username,
+                  hint: l10n.userName,
+                  enabled: !busy.value,
+                  autofillHints: const [AutofillHints.username],
+                  textInputAction: TextInputAction.next,
+                ),
+                SettingsTextFieldRow(
+                  controller: password,
+                  hint: l10n.password,
+                  obscure: !passwordShown.value,
+                  enabled: !busy.value,
+                  autofillHints: const [AutofillHints.password],
+                  textInputAction: TextInputAction.go,
+                  onSubmitted: (_) => signIn(),
+                  trailing: IconButton(
+                    tooltip: passwordShown.value
+                        ? l10n.koreaderSyncHidePassword
+                        : l10n.koreaderSyncShowPassword,
+                    icon: Icon(
+                      passwordShown.value
+                          ? FluentIcons.eye_24_regular
+                          : FluentIcons.eye_off_24_regular,
+                      color: colors.onSurfaceVariant,
+                    ),
+                    onPressed: () => passwordShown.value = !passwordShown.value,
                   ),
                 ),
-              ),
-            pad(
-              TextField(
-                controller: username,
-                autocorrect: false,
-                enableSuggestions: false,
-                decoration: InputDecoration(
-                  labelText: context.l10n.userName,
-                  border: const OutlineInputBorder(),
-                  prefixIcon: const Icon(FluentIcons.person_24_regular),
-                ),
-              ),
-            ),
-            pad(
-              TextField(
-                controller: password,
-                obscureText: true,
-                decoration: InputDecoration(
-                  labelText: context.l10n.password,
-                  border: const OutlineInputBorder(),
-                  prefixIcon: const Icon(FluentIcons.lock_closed_24_regular),
-                ),
-                onSubmitted: (_) => signIn(),
-              ),
-            ),
-            if (showAccountCodes)
-              pad(
-                Wrap(
-                  children: [
-                    TextButton(
-                      onPressed: busy.value || testing.value
-                          ? null
-                          : () => openCodeDialog(AccountCodeMode.registration),
-                      child: Text(context.l10n.accountRegistrationTitle),
-                    ),
-                    TextButton(
-                      onPressed: busy.value || testing.value
-                          ? null
-                          : () => openCodeDialog(AccountCodeMode.recovery),
-                      child: Text(context.l10n.accountRecoveryTitle),
-                    ),
-                  ],
-                ),
-              ),
-            if (message.value != null)
-              pad(
-                Text(
-                  message.value!,
-                  style: TextStyle(
-                    color: isError.value
-                        ? theme.colorScheme.error
-                        : theme.colorScheme.primary,
+                if (showAccountCodes) ...[
+                  SettingsActionRow(
+                    title: l10n.accountRegistrationTitle,
+                    onTap: working
+                        ? null
+                        : () => openCodeDialog(AccountCodeMode.registration),
                   ),
-                ),
-              ),
-            pad(
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: (busy.value || testing.value)
-                          ? null
-                          : testConnection,
-                      icon: testing.value
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(FluentIcons.wifi_1_24_regular),
-                      label: Text(context.l10n.authTestConnection),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: (busy.value || testing.value) ? null : signIn,
-                      icon: busy.value
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(FluentIcons.arrow_enter_20_regular),
-                      label: Text(context.l10n.onboardingSignIn),
-                    ),
+                  SettingsActionRow(
+                    title: l10n.accountRecoveryTitle,
+                    onTap: working
+                        ? null
+                        : () => openCodeDialog(AccountCodeMode.recovery),
                   ),
                 ],
+                SettingsActionRow(
+                  title: l10n.authTestConnection,
+                  busy: testing.value,
+                  onTap: working ? null : testConnection,
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (asksSignIn) ...[
+          if (note != null)
+            Semantics(
+              liveRegion: true,
+              child: SettingsGroupFooter(
+                note,
+                color: message.value == null || isError.value
+                    ? colors.error
+                    : colors.primary,
               ),
             ),
-          ],
+          SettingsPillButton(
+            label: l10n.onboardingSignIn,
+            onPressed: working ? null : signIn,
+            child: busy.value
+                ? Semantics(
+                    label: l10n.onboardingSigningIn,
+                    child: SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: colors.primary,
+                      ),
+                    ),
+                  )
+                : null,
+          ),
+        ],
+        if (accountRows == null && signedIn) ...[
+          const SizedBox(height: 16),
+          SettingsGroupCard(
+            children: [
+              ListTile(
+                title: Text(l10n.connectionAuthSignedIn),
+                subtitle: (storedUsername != null && storedUsername.isNotBlank)
+                    ? Text(storedUsername)
+                    : null,
+              ),
+              ListTile(
+                title: Text(
+                  l10n.authLogout,
+                  style: TextStyle(color: colors.error),
+                ),
+                onTap: logout,
+              ),
+            ],
+          ),
         ],
       ],
     );

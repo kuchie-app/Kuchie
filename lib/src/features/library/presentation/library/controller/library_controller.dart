@@ -20,6 +20,7 @@ import '../../../../../utils/mixin/state_provider_mixin.dart';
 import '../../../../../utils/webui_meta/webui_settings.dart';
 import '../../../../../widgets/manga_cover/providers/manga_cover_providers.dart';
 import '../../../../browse_center/domain/content_rating.dart';
+import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
 import '../../../../manga_book/domain/manga/manga_model.dart';
 import '../../../../offline/data/offline_download_providers.dart';
@@ -301,18 +302,62 @@ bool libraryEntryOutdated(MangaDto? listed, MangaDto? fresh) {
       listed;
 }
 
+/// The library sorted into its categories, once for all of them: every tab
+/// shows its count, and going through thousands of series for each of dozens
+/// of categories held up the screen.
+final _libraryByCategoryProvider =
+    Provider.autoDispose<
+      Map<int, List<MangaDto>> Function(List<MangaDto> all, int? defaultId)
+    >((ref) {
+      final entries = ref.watch(libraryEntriesProvider);
+      final fileIds = {
+        for (final file in ref.watch(importedFilesProvider)) file.id,
+      };
+      ({List<MangaDto> all, int? defaultId, Map<int, List<MangaDto>> sorted})?
+      kept;
+      return (all, defaultId) {
+        if (kept case final known?
+            when identical(known.all, all) && known.defaultId == defaultId) {
+          return known.sorted;
+        }
+        final sorted = <int, List<MangaDto>>{};
+        for (final manga in entries(all)) {
+          final ids = {
+            for (final category in manga.categories.nodes) category.id,
+          };
+          if (ids.isEmpty && defaultId != null && !fileIds.contains(manga.id)) {
+            ids.add(defaultId);
+          }
+          for (final id in ids) {
+            (sorted[id] ??= []).add(manga);
+          }
+        }
+        kept = (all: all, defaultId: defaultId, sorted: sorted);
+        return sorted;
+      };
+    });
+
 @riverpod
-Future<List<MangaDto>?> categoryMangaList(Ref ref, int categoryId) async {
+FutureOr<List<MangaDto>?> categoryMangaList(Ref ref, int categoryId) {
+  final files = ref.watch(importedFilesProvider);
+  if (categoryId == filesTabId) return files;
+  final byCategory = ref.watch(_libraryByCategoryProvider);
+  List<MangaDto>? listed(int? defaultId, List<MangaDto>? all) =>
+      all == null ? null : [...?byCategory(all, defaultId)[categoryId]];
+
   final defaultIdFuture = ref.watch(defaultCategoryIdProvider.future);
   final allFuture = ref.watch(libraryMangaListProvider.future);
-  final entries = ref.watch(libraryEntriesProvider);
-  final defaultId = await defaultIdFuture;
-  final all = await allFuture;
-  if (all == null) return null;
-  return entries(all).where((m) {
-    final ids = m.categories.nodes.map((c) => c.id).toList();
-    return ids.contains(categoryId) || (categoryId == defaultId && ids.isEmpty);
-  }).toList();
+  // At once when both are here: a category opened for the first time showed
+  // the loader for a frame.
+  bool here(AsyncValue<Object?> value) =>
+      value.hasValue && !value.isLoading && !value.hasError;
+  final knownId = ref.read(defaultCategoryIdProvider);
+  final known = ref.read(libraryMangaListProvider);
+  if (here(knownId) && here(known)) return listed(knownId.value, known.value);
+  return () async {
+    final defaultId = await defaultIdFuture;
+    return listed(defaultId, await allFuture);
+  }();
 }
 
 @riverpod
@@ -363,48 +408,44 @@ class CategoryMangaListWithQueryAndFilter
         ref.watch(librarySortRandomSeedProvider) ??
         DBKeys.librarySortRandomSeed.initial;
 
-    return mangaList.map<AsyncValue<List<MangaDto>?>>(
-      data: (e) => AsyncData(
-        e.value == null
-            ? null
-            : applyLibraryFilterSort(
-                e.value!,
-                query: query,
-                ignoreFilters: ref.watch(webUiBoolProvider('ignoreFilters')),
-                fuzzySearch: ref.watch(webUiBoolProvider('fuzzySearch')),
-                duplicateChapters: options.duplicate,
-                statusFilters: options.status!,
-                sourceFilters: options.source!,
-                mangaFilterUnread: mangaFilterUnread,
-                mangaFilterDownloaded: mangaFilterDownloaded,
-                mangaFilterCompleted: mangaFilterCompleted,
-                mangaFilterStarted: mangaFilterStarted,
-                mangaFilterBookmarked: mangaFilterBookmarked,
-                mangaFilterOffline: mangaFilterOffline,
-                offlineMangaIds: offlineMangaIds,
-                mangaFilterLewd: mangaFilterLewd,
-                mangaFilterMinRating:
-                    ref.watch(libraryMangaFilterMinRatingProvider) ?? 0,
-                filterCategories: filterCategories,
-                filterCategoriesInclude: filterCategoriesInclude,
-                filterCategoriesExclude: filterCategoriesExclude,
-                filterTags: filterTags,
-                filterTagsInclude: filterTagsInclude,
-                filterTagsExclude: filterTagsExclude,
-                sortedBy: sortedBy,
-                sortedDirection: sortedDirection,
-                seed: seed,
-                trackerScales: ref.watch(libraryTrackerScalesProvider),
-                trackerFilters: options.trackers!,
-                trackerFilterMode: options.trackerMode!,
-                pinZeroUnreadLast: !ref.watch(
-                  useCategoryLibraryOptionsProvider,
-                ),
-                trackerNames: ref.watch(libraryTrackerNamesProvider),
-              ),
-      ),
-      error: (e) => e,
-      loading: (e) => e,
+    // Filtered and sorted while it loads anew too: raw, the rows changed
+    // places and hidden ones showed for a moment.
+    return mangaList.copyWithData(
+      (list) => list == null
+          ? null
+          : applyLibraryFilterSort(
+              list,
+              query: query,
+              ignoreFilters: ref.watch(webUiBoolProvider('ignoreFilters')),
+              fuzzySearch: ref.watch(webUiBoolProvider('fuzzySearch')),
+              duplicateChapters: options.duplicate,
+              statusFilters: options.status!,
+              sourceFilters: options.source!,
+              mangaFilterUnread: mangaFilterUnread,
+              mangaFilterDownloaded: mangaFilterDownloaded,
+              mangaFilterCompleted: mangaFilterCompleted,
+              mangaFilterStarted: mangaFilterStarted,
+              mangaFilterBookmarked: mangaFilterBookmarked,
+              mangaFilterOffline: mangaFilterOffline,
+              offlineMangaIds: offlineMangaIds,
+              mangaFilterLewd: mangaFilterLewd,
+              mangaFilterMinRating:
+                  ref.watch(libraryMangaFilterMinRatingProvider) ?? 0,
+              filterCategories: filterCategories,
+              filterCategoriesInclude: filterCategoriesInclude,
+              filterCategoriesExclude: filterCategoriesExclude,
+              filterTags: filterTags,
+              filterTagsInclude: filterTagsInclude,
+              filterTagsExclude: filterTagsExclude,
+              sortedBy: sortedBy,
+              sortedDirection: sortedDirection,
+              seed: seed,
+              trackerScales: ref.watch(libraryTrackerScalesProvider),
+              trackerFilters: options.trackers!,
+              trackerFilterMode: options.trackerMode!,
+              pinZeroUnreadLast: !ref.watch(useCategoryLibraryOptionsProvider),
+              trackerNames: ref.watch(libraryTrackerNamesProvider),
+            ),
     );
   }
 
@@ -815,7 +856,7 @@ class GroupedMangaListWithQueryAndFilter
         }
       }
     }
-    final allAsync = ref.watch(libraryMangaListProvider);
+    final allAsync = ref.watch(libraryWithFilesProvider);
     final entries = ref.watch(libraryEntriesProvider);
     final query = ref.watch(libraryQueryDebouncedProvider);
     final mangaFilterUnread = ref.watch(libraryMangaFilterUnreadProvider);
@@ -856,45 +897,42 @@ class GroupedMangaListWithQueryAndFilter
         ref.watch(librarySortRandomSeedProvider) ??
         DBKeys.librarySortRandomSeed.initial;
 
-    return allAsync.map<AsyncValue<List<MangaDto>?>>(
-      data: (e) => AsyncData(
-        e.value == null
-            ? null
-            : applyLibraryFilterSort(
-                entries(e.value!),
-                mangaIds: mangaIds,
-                query: query,
-                ignoreFilters: ref.watch(webUiBoolProvider('ignoreFilters')),
-                fuzzySearch: ref.watch(webUiBoolProvider('fuzzySearch')),
-                duplicateChapters: ref.watch(libraryDuplicateChaptersProvider),
-                statusFilters: ref.watch(libraryEntryFiltersProvider('status')),
-                sourceFilters: ref.watch(libraryEntryFiltersProvider('source')),
-                mangaFilterUnread: mangaFilterUnread,
-                mangaFilterDownloaded: mangaFilterDownloaded,
-                mangaFilterCompleted: mangaFilterCompleted,
-                mangaFilterStarted: mangaFilterStarted,
-                mangaFilterBookmarked: mangaFilterBookmarked,
-                mangaFilterOffline: mangaFilterOffline,
-                offlineMangaIds: offlineMangaIds,
-                mangaFilterLewd: mangaFilterLewd,
-                mangaFilterMinRating:
-                    ref.watch(libraryMangaFilterMinRatingProvider) ?? 0,
-                filterCategories: filterCategories,
-                filterCategoriesInclude: filterCategoriesInclude,
-                filterCategoriesExclude: filterCategoriesExclude,
-                filterTags: filterTags,
-                filterTagsInclude: filterTagsInclude,
-                filterTagsExclude: filterTagsExclude,
-                sortedBy: sortedBy,
-                sortedDirection: sortedDirection,
-                seed: seed,
-                trackerScales: ref.watch(libraryTrackerScalesProvider),
-                trackerFilters: ref.watch(libraryTrackerFiltersProvider),
-                trackerNames: ref.watch(libraryTrackerNamesProvider),
-              ),
-      ),
-      error: (e) => e,
-      loading: (e) => e,
+    // While it loads anew too, as in [CategoryMangaListWithQueryAndFilter].
+    return allAsync.copyWithData(
+      (list) => list == null
+          ? null
+          : applyLibraryFilterSort(
+              entries(list),
+              mangaIds: mangaIds,
+              query: query,
+              ignoreFilters: ref.watch(webUiBoolProvider('ignoreFilters')),
+              fuzzySearch: ref.watch(webUiBoolProvider('fuzzySearch')),
+              duplicateChapters: ref.watch(libraryDuplicateChaptersProvider),
+              statusFilters: ref.watch(libraryEntryFiltersProvider('status')),
+              sourceFilters: ref.watch(libraryEntryFiltersProvider('source')),
+              mangaFilterUnread: mangaFilterUnread,
+              mangaFilterDownloaded: mangaFilterDownloaded,
+              mangaFilterCompleted: mangaFilterCompleted,
+              mangaFilterStarted: mangaFilterStarted,
+              mangaFilterBookmarked: mangaFilterBookmarked,
+              mangaFilterOffline: mangaFilterOffline,
+              offlineMangaIds: offlineMangaIds,
+              mangaFilterLewd: mangaFilterLewd,
+              mangaFilterMinRating:
+                  ref.watch(libraryMangaFilterMinRatingProvider) ?? 0,
+              filterCategories: filterCategories,
+              filterCategoriesInclude: filterCategoriesInclude,
+              filterCategoriesExclude: filterCategoriesExclude,
+              filterTags: filterTags,
+              filterTagsInclude: filterTagsInclude,
+              filterTagsExclude: filterTagsExclude,
+              sortedBy: sortedBy,
+              sortedDirection: sortedDirection,
+              seed: seed,
+              trackerScales: ref.watch(libraryTrackerScalesProvider),
+              trackerFilters: ref.watch(libraryTrackerFiltersProvider),
+              trackerNames: ref.watch(libraryTrackerNamesProvider),
+            ),
     );
   }
 }

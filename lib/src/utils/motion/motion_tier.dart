@@ -4,7 +4,6 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -12,6 +11,8 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../constants/db_keys.dart';
 import '../../constants/enum.dart';
 import '../mixin/shared_preferences_client_mixin.dart';
+import '../platform/device_channel.dart';
+import '../platform/platform_runtime.dart';
 
 part 'motion_tier.g.dart';
 
@@ -39,8 +40,6 @@ class AnimationsModeKey extends _$AnimationsModeKey
 /// SE 2, iPad 6. The same line Clean translation uses for its model.
 const kLightMotionMemoryBytes = 3500 * 1000 * 1000;
 
-const _channel = MethodChannel('kuchie/apple_liquid_glass');
-
 /// What the device says about itself: little memory, or Low Power Mode on.
 @Riverpod(keepAlive: true)
 class DeviceMotionHint extends _$DeviceMotionHint {
@@ -48,7 +47,7 @@ class DeviceMotionHint extends _$DeviceMotionHint {
 
   @override
   bool build() {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return false;
+    if (!isMobileRuntime) return false;
     _lifecycle = AppLifecycleListener(onResume: _check);
     ref.onDispose(() => _lifecycle?.dispose());
     _check();
@@ -66,7 +65,7 @@ class DeviceMotionHint extends _$DeviceMotionHint {
   /// Null when the bridge cannot answer: tests, other platforms, an old build.
   static Future<T?> _ask<T>(String method) async {
     try {
-      return await _channel.invokeMethod<T>(method);
+      return await deviceChannel.invokeMethod<T>(method);
     } on MissingPluginException {
       return null;
     } on PlatformException {

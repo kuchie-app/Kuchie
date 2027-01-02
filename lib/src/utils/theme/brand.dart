@@ -4,25 +4,28 @@ import 'package:material_ui/material_ui.dart';
 import '../../widgets/custom_circular_progress_indicator.dart';
 import '../../widgets/hover_tap_target.dart';
 import '../motion/reduce_motion.dart';
+import '../platform/platform_runtime.dart';
+import 'oklch_contrast.dart';
 
 /// Shared brand gradients and glow; use these components instead of inlining colors.
 
-List<BoxShadow> brandGlow(ColorScheme cs) => [
+List<BoxShadow> brandGlow(Color accent) => [
   BoxShadow(
-    color: cs.primary.withValues(alpha: 0.35),
+    color: accent.withValues(alpha: 0.35),
     blurRadius: 22,
     spreadRadius: -2,
     offset: const Offset(0, 5),
   ),
 ];
 
-/// Theme colors Material's scheme has no slot for. Accents use the scheme's
-/// primary and onPrimary, so every filled control follows the theme.
+/// Theme colors Material's scheme has no slot for. Texts and icons take the
+/// scheme's primary; filled buttons and badges [ThemeAccent.accent].
 class BrandColors extends ThemeExtension<BrandColors> {
   const BrandColors({
     required this.success,
     this.neutral = false,
     this.navSelectedFill,
+    this.accent,
   });
 
   final Color success;
@@ -32,15 +35,43 @@ class BrandColors extends ThemeExtension<BrandColors> {
 
   final Color? navSelectedFill;
 
+  /// The Custom theme's colour exactly as picked. The scheme's primary is
+  /// another shade of it where the picked one can't be read on the page.
+  final Color? accent;
+
+  Color accentOn(ColorScheme cs) => accent ?? cs.primary;
+
+  Color onAccentOn(ColorScheme cs) => switch (accent) {
+    final accent? => contrastingMonochromeForeground(accent),
+    null => cs.onPrimary,
+  };
+
+  /// Draws the shape of a button that has the page's own colour.
+  BorderSide accentEdgeOn(ColorScheme cs) => switch (accent) {
+    final accent? when contrastRatio(accent, cs.surface) < 1.5 => BorderSide(
+      color: cs.outline,
+    ),
+    _ => BorderSide.none,
+  };
+
+  /// Brighter in dark mode for text actions, except a colour the reader
+  /// picked.
+  Color brightAccentOn(ColorScheme cs) =>
+      accent != null || cs.brightness == Brightness.light
+      ? cs.primary
+      : Color.lerp(cs.primary, Colors.white, 0.22)!;
+
   @override
   BrandColors copyWith({
     Color? success,
     bool? neutral,
     Color? navSelectedFill,
+    Color? accent,
   }) => BrandColors(
     success: success ?? this.success,
     neutral: neutral ?? this.neutral,
     navSelectedFill: navSelectedFill ?? this.navSelectedFill,
+    accent: accent ?? this.accent,
   );
 
   @override
@@ -50,16 +81,27 @@ class BrandColors extends ThemeExtension<BrandColors> {
       success: Color.lerp(success, other.success, t)!,
       neutral: t < 0.5 ? neutral : other.neutral,
       navSelectedFill: Color.lerp(navSelectedFill, other.navSelectedFill, t),
+      accent: accent == null || other.accent == null
+          ? (t < 0.5 ? accent : other.accent)
+          : Color.lerp(accent, other.accent, t),
     );
   }
 
-  static BrandColors of(BuildContext context) {
-    final theme = Theme.of(context);
-    return theme.extension<BrandColors>() ??
-        BrandColors(
-          success: brandSuccessColor(theme.colorScheme.brightness),
-        );
-  }
+  static BrandColors of(BuildContext context) => Theme.of(context)._brand;
+}
+
+extension ThemeAccent on ThemeData {
+  BrandColors get _brand =>
+      extension<BrandColors>() ??
+      BrandColors(success: brandSuccessColor(colorScheme.brightness));
+
+  /// For filled buttons and badges, with [onAccent] on it.
+  Color get accent => _brand.accentOn(colorScheme);
+  Color get onAccent => _brand.onAccentOn(colorScheme);
+  BorderSide get accentEdge => _brand.accentEdgeOn(colorScheme);
+
+  /// For text actions.
+  Color get brightAccent => _brand.brightAccentOn(colorScheme);
 }
 
 /// Success green meets 4.5:1 contrast against the surface at each brightness.
@@ -81,13 +123,13 @@ abstract final class OnImage {
 }
 
 /// Shared reader chrome surface; high opacity preserves contrast over white pages.
-Color readerNavSurface(ColorScheme cs) =>
-    cs.surface.withValues(alpha: cs.brightness == Brightness.dark ? 0.9 : 0.95);
-
-/// Brighten dark-mode text actions only; light mode retains primary contrast.
-Color brandBrightAccent(ColorScheme cs) => cs.brightness == Brightness.light
-    ? cs.primary
-    : Color.lerp(cs.primary, Colors.white, 0.22)!;
+Color readerNavSurface(ColorScheme cs) => cs.surface.withValues(
+  alpha: isAndroidRuntime
+      ? 1
+      : cs.brightness == Brightness.dark
+      ? 0.9
+      : 0.95,
+);
 
 /// Stable label hue in 0–360 degrees.
 double brandHueFor(String label) {
@@ -105,7 +147,7 @@ Widget _brandRow({
   required bool expand,
   Color? content,
 }) {
-  final color = content ?? Theme.of(context).colorScheme.onPrimary;
+  final color = content ?? Theme.of(context).onAccent;
   return Row(
     mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
     mainAxisAlignment: MainAxisAlignment.center,
@@ -155,14 +197,39 @@ class BrandButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
     final disabled = onPressed == null && !loading;
-    // The theme's primary, as every filled button in the app.
+    if (isAndroidRuntime) {
+      return SizedBox(
+        height: height,
+        child: FilledButton(
+          onPressed: loading ? () {} : onPressed,
+          child: loading
+              ? MiniCircularProgressIndicator(
+                  size: 16,
+                  padding: const EdgeInsets.all(8),
+                  color: theme.onAccent,
+                )
+              : _brandRow(
+                  context: context,
+                  label: label,
+                  icon: icon,
+                  expand: expand,
+                  content: disabled
+                      ? cs.onSurface.withValues(alpha: 0.38)
+                      : theme.onAccent,
+                ),
+        ),
+      );
+    }
+    // The theme's accent, as every filled button in the app.
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: disabled ? cs.onSurface.withValues(alpha: 0.12) : cs.primary,
+        color: disabled ? cs.onSurface.withValues(alpha: 0.12) : theme.accent,
         borderRadius: BorderRadius.circular(14),
-        boxShadow: disabled ? null : brandGlow(cs),
+        border: disabled ? null : Border.fromBorderSide(theme.accentEdge),
+        boxShadow: disabled ? null : brandGlow(theme.accent),
       ),
       child: Material(
         color: Colors.transparent,
@@ -178,7 +245,7 @@ class BrandButton extends StatelessWidget {
                     ? MiniCircularProgressIndicator(
                         size: 16,
                         padding: const EdgeInsets.all(8),
-                        color: cs.onPrimary,
+                        color: theme.onAccent,
                       )
                     : _brandRow(
                         context: context,
@@ -187,7 +254,7 @@ class BrandButton extends StatelessWidget {
                         expand: expand,
                         content: disabled
                             ? cs.onSurface.withValues(alpha: 0.38)
-                            : cs.onPrimary,
+                            : theme.onAccent,
                       ),
               ),
             ),
@@ -216,8 +283,9 @@ class BrandGlassButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final accent = brandBrightAccent(cs);
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final accent = theme.brightAccent;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: cs.onSurface.withValues(alpha: 0.05),
@@ -282,7 +350,11 @@ class BrandCircleButton extends StatelessWidget {
           child: SizedBox(
             width: size,
             height: size,
-            child: Icon(icon, size: size * 0.55, color: brandBrightAccent(cs)),
+            child: Icon(
+              icon,
+              size: size * 0.55,
+              color: Theme.of(context).brightAccent,
+            ),
           ),
         ),
       ),
@@ -438,12 +510,21 @@ class BrandFab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    if (isAndroidRuntime) {
+      return FloatingActionButton.extended(
+        heroTag: null,
+        onPressed: onPressed,
+        icon: icon,
+        label: label,
+      );
+    }
+    final theme = Theme.of(context);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: cs.primary,
+        color: theme.accent,
         borderRadius: BorderRadius.circular(18),
-        boxShadow: brandGlow(cs),
+        border: Border.fromBorderSide(theme.accentEdge),
+        boxShadow: brandGlow(theme.accent),
       ),
       child: Material(
         color: Colors.transparent,

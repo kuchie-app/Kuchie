@@ -42,8 +42,10 @@ import '../controller/auto_scroll_controller.dart';
 import '../controller/auto_webtoon.dart';
 import '../controller/reader_controller.dart';
 import '../controller/reader_settings_model.dart';
+import '../controller/recent_chapter_pages.dart';
 import '../utils/koreader_progress_actions.dart';
 import '../utils/last_page_swipe_utils.dart';
+import '../utils/reader_initial_page.dart';
 import '../utils/reader_mode_kind.dart';
 import 'chrome/reader_chrome.dart';
 import 'chrome/reader_page_actions_sheet.dart';
@@ -214,7 +216,9 @@ class ReaderWrapper extends HookConsumerWidget {
       localKoSyncProgressProvider(chapterId: chapter.id),
     );
     final handledSync = useRef(<int>{});
-    final conflict = chapterPages.syncConflict;
+    final recentPages = ref.watch(recentChapterPagesProvider);
+    useListenable(recentPages.arrived);
+    final conflict = chapterPages.syncConflict ?? recentPages.late[chapter.id];
     final localConflict = localSync.value?.syncConflict;
     final pulledChapter = localSync.value?.chapter;
     useEffect(() {
@@ -251,6 +255,25 @@ class ReaderWrapper extends HookConsumerWidget {
       });
       return null;
     }, [chapter.id, conflict, localConflict, pulledChapter]);
+    // Another device has read on since the chapter was left here: go there,
+    // unless the page was turned meanwhile.
+    final openedAt = useRef((chapter.id, currentIndex)).value;
+    final elsewhere = recentPages.elsewhere[chapter.id];
+    useEffect(() {
+      if (elsewhere == null) return null;
+      recentPages.elsewhere.remove(chapter.id);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted || openedAt != (chapter.id, currentIndex)) return;
+        onChanged(
+          readerInitialPageIndex(
+            chapter: elsewhere,
+            chapterPages: chapterPages,
+            openAtEnd: false,
+          ),
+        );
+      });
+      return null;
+    }, [elsewhere]);
     final nextPrevChapterPair = ref.watch(
       getNextAndPreviousChaptersProvider(
         mangaId: chapter.mangaId,
@@ -344,6 +367,8 @@ class ReaderWrapper extends HookConsumerWidget {
                   seriesMode: null,
                   genres: manga.genre,
                   sourceName: manga.source?.name,
+                  appMode: defaultReaderMode,
+                  rightToLeft: manga.readsRightToLeft,
                 ) !=
                 null;
             if (autoApplies) {
@@ -642,13 +667,19 @@ class ReaderWrapper extends HookConsumerWidget {
       return () => subscription?.cancel();
     }, [volumeTap, volumeTapInvert, visibility.value]);
 
-    return Theme(
-      data: context.theme.copyWith(
+    final pageTheme = context.theme;
+    // Copied once, not for every page turned.
+    final theme = useMemoized(
+      () => pageTheme.copyWith(
         bottomSheetTheme: const BottomSheetThemeData(
           backgroundColor: Colors.transparent,
           elevation: 0,
         ),
       ),
+      [pageTheme],
+    );
+    return Theme(
+      data: theme,
       child: Scaffold(
         backgroundColor:
             (ref.watch(readerBackgroundColorKeyProvider) ??
@@ -868,6 +899,7 @@ class ReaderWrapper extends HookConsumerWidget {
                     ref: ref,
                     mangaId: manga.id,
                     visibility: visibility,
+                    page: chapterPages.pages.elementAtOrNull(currentIndex),
                     onKoReaderSync: (push) => unawaited(
                       syncKoReaderChapter(
                         context: context,

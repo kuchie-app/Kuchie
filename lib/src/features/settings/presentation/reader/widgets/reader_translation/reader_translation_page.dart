@@ -11,6 +11,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../../utils/platform/platform_runtime.dart';
 import '../../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../../widgets/faq_card.dart';
 import '../../../../../local_collection/presentation/local_ui.dart';
@@ -122,14 +123,25 @@ class ReaderTranslationPage extends ConsumerWidget {
                 'Does Apple Translation send anything?',
                 'Apakah Apple Translation mengirim sesuatu?',
               ),
-              localText(
-                context,
-                'No, pages are read and translated on this device. The first '
-                    'time a language is needed, iOS asks to download it.',
-                'Tidak, halaman dibaca dan diterjemahkan di perangkat ini. '
-                    'Saat sebuah bahasa pertama kali dibutuhkan, iOS meminta '
-                    'izin mengunduhnya.',
-              ),
+              isAndroidRuntime
+                  ? localText(
+                      context,
+                      'Not your pages: they are read and translated on this '
+                          'device. ML Kit tells Google how well it runs, and '
+                          'downloads a language the first time it is needed.',
+                      'Bukan halamanmu: halaman dibaca dan diterjemahkan di '
+                          'perangkat ini. ML Kit melaporkan kinerjanya ke '
+                          'Google, dan mengunduh bahasa saat pertama kali '
+                          'dibutuhkan.',
+                    )
+                  : localText(
+                      context,
+                      'No, pages are read and translated on this device. The first '
+                          'time a language is needed, iOS asks to download it.',
+                      'Tidak, halaman dibaca dan diterjemahkan di perangkat ini. '
+                          'Saat sebuah bahasa pertama kali dibutuhkan, iOS meminta '
+                          'izin mengunduhnya.',
+                    ),
             ),
             (
               localText(

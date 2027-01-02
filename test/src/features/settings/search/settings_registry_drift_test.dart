@@ -97,6 +97,7 @@ import 'package:kuchie/src/graphql/__generated__/schema.graphql.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/routes/router_config.dart';
 import 'package:kuchie/src/utils/platform/platform_runtime.dart';
+import 'package:kuchie/src/utils/platform/refresh_rate.dart';
 import 'package:kuchie/src/utils/webui_meta/webui_settings.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -350,6 +351,9 @@ void main() {
       try {
         for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
           debugDefaultTargetPlatformOverride = platform;
+          // An Android phone with a fast screen has a row for it.
+          debugAndroidOverride = platform == TargetPlatform.android;
+          androidTopRefreshRate = 120;
           await pumpAndCheck(
             await _container(
               extra: [appThemeKeyProvider.overrideWith(_CustomTheme.new)],
@@ -357,20 +361,18 @@ void main() {
             const AppearanceScreen(),
             appearanceSettingsSearchEntries
                 .where(
-                  (entry) =>
-                      platform == TargetPlatform.iOS ||
-                      !const {
-                        'appIcon',
-                        'downloadIsland',
-                        'liquidGlass',
-                        'readingWidget',
-                      }.contains(entry.id),
+                  (entry) => platform == TargetPlatform.iOS
+                      ? entry.id != 'highestRefreshRate'
+                      : entry.id != 'downloadIsland' &&
+                            entry.id != 'liquidGlass',
                 )
                 .toList(),
           );
         }
       } finally {
         debugDefaultTargetPlatformOverride = originalPlatform;
+        debugAndroidOverride = null;
+        forgetRefreshRate();
       }
       tester.view.physicalSize = const Size(800, 10000);
 

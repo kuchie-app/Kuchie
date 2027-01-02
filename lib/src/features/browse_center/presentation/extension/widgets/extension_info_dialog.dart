@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../constants/app_sizes.dart';
 import '../../../../../graphql/__generated__/schema.graphql.dart';
+import '../../../../../l10n/shown_names.dart';
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/app_utils.dart';
@@ -19,7 +20,6 @@ import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../../../widgets/server_image.dart';
-import '../../../../account/data/account_providers.dart';
 import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../domain/content_rating.dart';
 import '../../../domain/extension/extension_model.dart';
@@ -169,7 +169,10 @@ class _DialogBody extends HookConsumerWidget {
               ),
               _InfoTile(
                 label: context.l10n.extensionLanguage,
-                value: extension.language?.displayName ?? extension.lang,
+                value: browseGroupName(
+                  context.l10n,
+                  extension.lang.toLowerCase(),
+                ),
               ),
               _InfoTile(
                 label: context.l10n.extensionStore,
@@ -304,7 +307,7 @@ class _DialogActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final access = ref.watch(settledAccountAccessProvider);
+    final access = ref.watch(modeAccessProvider);
     final canInstall = access.allows(Enum$UserPermission.INSTALL_EXTENSIONS);
     final canUninstall = access.allows(
       Enum$UserPermission.UNINSTALL_EXTENSIONS,
@@ -449,9 +452,9 @@ class _SourceRow extends ConsumerWidget {
                     overflow: TextOverflow.ellipsis,
                     style: context.theme.textTheme.titleSmall,
                   ),
-                  if (source.language?.displayName.isNotBlank ?? false)
+                  if (source.lang.isNotBlank)
                     Text(
-                      source.language?.displayName ?? '',
+                      browseGroupName(context.l10n, source.lang.toLowerCase()),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: context.theme.textTheme.bodySmall?.copyWith(

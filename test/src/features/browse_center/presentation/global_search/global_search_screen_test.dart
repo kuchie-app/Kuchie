@@ -19,6 +19,7 @@ import 'package:kuchie/src/features/manga_book/domain/manga/manga_model.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/routes/navigation.dart';
+import 'package:kuchie/src/utils/platform/platform_runtime.dart';
 import 'package:kuchie/src/widgets/desktop/desktop_top_bar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -48,6 +49,15 @@ class _AllScope extends GlobalSearchScope {
   GlobalSearchSourceFilter? build() => GlobalSearchSourceFilter.all;
 }
 
+/// The user keeps the search to pinned sources.
+class _SavedScope extends GlobalSearchScope {
+  @override
+  GlobalSearchSourceFilter? build() => GlobalSearchSourceFilter.pinned;
+
+  @override
+  void update(GlobalSearchSourceFilter? value) => state = value;
+}
+
 typedef _SourceResult = ({
   SourceDto source,
   Future<List<MangaDto>> Function() search,
@@ -55,7 +65,10 @@ typedef _SourceResult = ({
 
 const _query = 'Solo Leveling';
 
-GoRouter _router({required bool fromSuggestion}) => GoRouter(
+GoRouter _router({
+  required bool fromSuggestion,
+  bool everySource = false,
+}) => GoRouter(
   initialLocation: '/home',
   routes: [
     GoRoute(
@@ -67,6 +80,7 @@ GoRouter _router({required bool fromSuggestion}) => GoRouter(
               context,
               query: _query,
               fromSuggestion: fromSuggestion,
+              everySource: everySource,
             ),
             child: const Text('open search'),
           ),
@@ -89,6 +103,8 @@ GoRouter _router({required bool fromSuggestion}) => GoRouter(
                   initialQuery: state.uri.queryParameters['query'],
                   fromSuggestion:
                       state.uri.queryParameters['from-suggestion'] == 'true',
+                  everySource:
+                      state.uri.queryParameters['every-source'] == 'true',
                 ),
               ),
             ],
@@ -109,6 +125,8 @@ GoRouter _router({required bool fromSuggestion}) => GoRouter(
 Future<void> _pumpSearch(
   WidgetTester tester, {
   required List<_SourceResult> sources,
+  List<SourceDto> pinned = const [],
+  bool everySource = false,
 }) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
@@ -127,14 +145,16 @@ Future<void> _pumpSearch(
     ProviderScope(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs),
-        globalSearchScopeProvider.overrideWith(_AllScope.new),
+        globalSearchScopeProvider.overrideWith(
+          pinned.isEmpty ? _AllScope.new : _SavedScope.new,
+        ),
         sourceListProvider.overrideWith(
           (ref) async => [for (final s in sources) s.source],
         ),
         searchableSourcesProvider.overrideWith(
           (ref) => AsyncData([for (final s in sources) s.source]),
         ),
-        pinnedSourcesProvider.overrideWithValue(const []),
+        pinnedSourcesProvider.overrideWithValue(pinned),
         for (final s in sources)
           sourceQuickSearchMangaListProvider(
             s.source.id,
@@ -142,7 +162,7 @@ Future<void> _pumpSearch(
           ).overrideWith((ref) => s.search()),
       ],
       child: MaterialApp.router(
-        routerConfig: _router(fromSuggestion: false),
+        routerConfig: _router(fromSuggestion: false, everySource: everySource),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
       ),
@@ -237,4 +257,73 @@ void main() {
       expect(find.text('Alpha'), findsOneWidget);
     },
   );
+
+  testWidgets('on a narrow wide screen the field keeps a margin', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(669, 951)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    // Window buttons would follow the field on a computer.
+    debugDesktopPlatformOverride = false;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    await _pumpSearch(tester, sources: const []);
+    final field = tester.getRect(
+      find.descendant(
+        of: find.byType(DesktopTopBar),
+        matching: find.byType(TextField),
+      ),
+    );
+    expect(669 - field.right, inInclusiveRange(12, 24));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  for (final everySource in [true, false]) {
+    testWidgets(
+      everySource
+          ? 'from Sources it starts with every source, not the pinned ones'
+          : 'elsewhere it starts with the saved choice',
+      (tester) async {
+        final alpha = _source(id: '1', name: 'Alpha');
+        final beta = _source(id: '2', name: 'Beta');
+        final asked = <String>[];
+        await _pumpSearch(
+          tester,
+          pinned: [alpha],
+          everySource: everySource,
+          sources: [
+            for (final source in [alpha, beta])
+              (
+                source: source,
+                search: () async {
+                  asked.add(source.name);
+                  return <MangaDto>[];
+                },
+              ),
+          ],
+        );
+        expect(asked, everySource ? ['Alpha', 'Beta'] : ['Alpha']);
+        expect(find.text('Alpha'), findsOneWidget);
+        expect(find.text('Beta'), everySource ? findsOneWidget : findsNothing);
+        // The saved choice is only the user's to change.
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(GlobalSearchScreen)),
+        );
+        expect(
+          container.read(globalSearchScopeProvider),
+          GlobalSearchSourceFilter.pinned,
+        );
+
+        await tester.tap(find.text(everySource ? 'Pinned sources' : 'All'));
+        await tester.pumpAndSettle();
+        expect(find.text('Beta'), everySource ? findsNothing : findsOneWidget);
+        expect(
+          container.read(globalSearchScopeProvider),
+          everySource
+              ? GlobalSearchSourceFilter.pinned
+              : GlobalSearchSourceFilter.all,
+        );
+      },
+    );
+  }
 }

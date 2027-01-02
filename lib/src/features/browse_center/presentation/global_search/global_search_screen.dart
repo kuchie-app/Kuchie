@@ -14,11 +14,13 @@ import '../../../../constants/app_sizes.dart';
 import '../../../../constants/enum.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../utils/platform/platform_runtime.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
+import '../../../../widgets/ios/side_bar.dart';
 import '../../../../widgets/kuchie_character_motion.dart';
 import '../../../../widgets/search_field.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
@@ -51,17 +53,25 @@ class GlobalSearchScreen extends HookConsumerWidget {
     super.key,
     this.initialQuery,
     this.fromSuggestion = false,
+    this.everySource = false,
   });
   final String? initialQuery;
 
   /// Opens a lone exact title match directly when launched from a suggestion.
   final bool fromSuggestion;
+
+  /// Starts with every source, whatever was chosen in the filter before; a
+  /// choice made here counts again.
+  final bool everySource;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final query = useState(initialQuery?.trim());
     final queryController = useTextEditingController(text: initialQuery);
     final searchFocusNode = useFocusNode();
     useEffect(() {
+      // With something to look for already, the results count: the keyboard
+      // would cover half of them.
+      if (isMobileRuntime && initialQuery.isNotBlank) return null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (context.mounted && ModalRoute.of(context)?.isCurrent == true) {
           searchFocusNode.requestFocus();
@@ -70,8 +80,14 @@ class GlobalSearchScreen extends HookConsumerWidget {
       return null;
     }, const []);
     final hasQuery = query.value.isNotBlank;
+    final everySource = useState(this.everySource);
     final quickSearchResult = hasQuery
-        ? ref.watch(quickSearchResultsProvider(query: query.value))
+        ? ref.watch(
+            quickSearchResultsProvider(
+              query: query.value,
+              everySource: everySource.value,
+            ),
+          )
         : const AsyncData<List<QuickSearchResults>>([]);
     final onlyHasResults = ref.watch(globalSearchOnlyHasResultsProvider);
     final hasPinned = ref.watch(pinnedSourcesProvider).isNotEmpty;
@@ -88,6 +104,15 @@ class GlobalSearchScreen extends HookConsumerWidget {
     final wasTopBar = useRef(false);
 
     void cancelAutoOpen() => cancelled.value = true;
+
+    final scope = everySource.value
+        ? GlobalSearchSourceFilter.all
+        : ref.watch(globalSearchScopeProvider);
+    void chooseScope(GlobalSearchSourceFilter value) {
+      cancelAutoOpen();
+      everySource.value = false;
+      ref.read(globalSearchScopeProvider.notifier).update(value);
+    }
 
     useEffect(() {
       bool onKey(KeyEvent event) {
@@ -183,10 +208,12 @@ class GlobalSearchScreen extends HookConsumerWidget {
                 ),
                 itemCount: visible.length,
               );
-            }),
+            }, refresh: () => ref.invalidate(sourceListProvider)),
     );
     final chips = _SearchFilterChips(
       hasPinned: hasPinned,
+      scope: scope,
+      onScope: chooseScope,
       onInteract: cancelAutoOpen,
     );
     // The shell slot mounts a frame later; restore focus only if the old field held it.
@@ -204,11 +231,15 @@ class GlobalSearchScreen extends HookConsumerWidget {
         query.value = value?.trim();
       },
     );
-    final searchTitleBox = Align(
-      alignment: Alignment.centerLeft,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720),
-        child: searchField,
+    final searchTitleBox = Padding(
+      // Nothing follows the field in the bar.
+      padding: const EdgeInsetsDirectional.only(end: 16),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: searchField,
+        ),
       ),
     );
     final content = Listener(
@@ -222,28 +253,30 @@ class GlobalSearchScreen extends HookConsumerWidget {
         child: Scaffold(
           appBar: context.usesDesktopShell || glass
               ? null
-              : AppBar(
-                  leading: detailNavigationBackButton(context),
-                  title: Text(context.l10n.globalSearch),
-                  bottom: PreferredSize(
-                    preferredSize: kCalculateAppBarBottomSize([true]),
-                    child: Column(
-                      children: [
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: SizedBox(
-                            width:
-                                context.windowSizeClass >=
-                                    WindowSizeClass.expanded
-                                ? context.widthScale(scale: .5)
-                                : null,
-                            child: Padding(
-                              padding: KEdgeInsets.h16v4.size,
-                              child: searchField,
+              : SideAppBar(
+                  AppBar(
+                    leading: detailNavigationBackButton(context),
+                    title: Text(context.l10n.globalSearch),
+                    bottom: PreferredSize(
+                      preferredSize: kCalculateAppBarBottomSize([true]),
+                      child: Column(
+                        children: [
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: SizedBox(
+                              width:
+                                  context.windowSizeClass >=
+                                      WindowSizeClass.expanded
+                                  ? context.widthScale(scale: .5)
+                                  : null,
+                              child: Padding(
+                                padding: KEdgeInsets.h16v4.size,
+                                child: searchField,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -293,25 +326,41 @@ class GlobalSearchScreen extends HookConsumerWidget {
                           kAppleGlassBarInset,
                           4,
                         ),
-                        child: Row(
-                          children: [
-                            ?detailNavigationBackButton(context),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Semantics(
-                                header: true,
-                                child: Text(
-                                  context.l10n.globalSearch,
-                                  style: context.textTheme.headlineSmall
-                                      ?.copyWith(fontWeight: FontWeight.w700),
-                                ),
-                              ),
-                            ),
+                        child: SideControls(
+                          leading: detailNavigationBackButton(context),
+                          actions: [
                             _GlassSearchFilters(
                               hasPinned: hasPinned,
+                              scope: scope,
+                              onScope: chooseScope,
                               onInteract: cancelAutoOpen,
                             ),
                           ],
+                          builder: (context, back, filters) => ConstrainedBox(
+                            // As tall as with the buttons in it.
+                            constraints: const BoxConstraints(minHeight: 48),
+                            child: Row(
+                              children: [
+                                ?back,
+                                SizedBox(
+                                  width: SideControls.aside(context) ? 16 : 8,
+                                ),
+                                Expanded(
+                                  child: Semantics(
+                                    header: true,
+                                    child: Text(
+                                      context.l10n.globalSearch,
+                                      style: context.textTheme.headlineSmall
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                    ),
+                                  ),
+                                ),
+                                ...filters,
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                       Padding(
@@ -383,23 +432,21 @@ class _SearchMessage extends StatelessWidget {
 class _GlassSearchFilters extends ConsumerWidget {
   const _GlassSearchFilters({
     required this.hasPinned,
+    required this.scope,
+    required this.onScope,
     required this.onInteract,
   });
 
   final bool hasPinned;
+  final GlobalSearchSourceFilter? scope;
+  final ValueChanged<GlobalSearchSourceFilter> onScope;
   final VoidCallback onInteract;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final pinned =
-        hasPinned &&
-        ref.watch(globalSearchScopeProvider) == GlobalSearchSourceFilter.pinned;
+    final pinned = hasPinned && scope == GlobalSearchSourceFilter.pinned;
     final onlyHasResults = ref.watch(globalSearchOnlyHasResultsProvider);
     final l10n = context.l10n;
-    void updateScope(GlobalSearchSourceFilter value) {
-      onInteract();
-      ref.read(globalSearchScopeProvider.notifier).update(value);
-    }
 
     return AppleGlassToolbar(
       actions: [
@@ -423,7 +470,7 @@ class _GlassSearchFilters extends ConsumerWidget {
                 symbol: 'pin',
                 fallbackIcon: FluentIcons.pin_24_regular,
                 selected: pinned,
-                onSelected: () => updateScope(GlobalSearchSourceFilter.pinned),
+                onSelected: () => onScope(GlobalSearchSourceFilter.pinned),
               ),
             AppleGlassToolbarMenuItem(
               id: 'search-all',
@@ -431,7 +478,7 @@ class _GlassSearchFilters extends ConsumerWidget {
               symbol: 'square.stack',
               fallbackIcon: FluentIcons.checkmark_starburst_24_regular,
               selected: !pinned,
-              onSelected: () => updateScope(GlobalSearchSourceFilter.all),
+              onSelected: () => onScope(GlobalSearchSourceFilter.all),
             ),
             AppleGlassToolbarMenuItem(
               id: 'search-has-results',
@@ -469,18 +516,24 @@ class _DesktopHeader extends StatelessWidget {
       height: 72,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Row(
-          children: [
-            if (backButton != null) ...[backButton, const SizedBox(width: 20)],
-            Flexible(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 720),
-                child: searchField,
+        child: SideControls(
+          leading: backButton,
+          builder: (context, backButton, _) => Row(
+            children: [
+              if (backButton != null) ...[
+                backButton,
+                const SizedBox(width: 20),
+              ],
+              Flexible(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 720),
+                  child: searchField,
+                ),
               ),
-            ),
-            const SizedBox(width: 28),
-            chips,
-          ],
+              const SizedBox(width: 28),
+              chips,
+            ],
+          ),
         ),
       ),
     );
@@ -488,13 +541,19 @@ class _DesktopHeader extends StatelessWidget {
 }
 
 class _SearchFilterChips extends ConsumerWidget {
-  const _SearchFilterChips({required this.hasPinned, required this.onInteract});
+  const _SearchFilterChips({
+    required this.hasPinned,
+    required this.scope,
+    required this.onScope,
+    required this.onInteract,
+  });
   final bool hasPinned;
+  final GlobalSearchSourceFilter? scope;
+  final ValueChanged<GlobalSearchSourceFilter> onScope;
   final VoidCallback onInteract;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final scope = ref.watch(globalSearchScopeProvider);
     final onlyHasResults = ref.watch(globalSearchOnlyHasResultsProvider);
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -505,12 +564,7 @@ class _SearchFilterChips extends ConsumerWidget {
             avatar: const Icon(FluentIcons.pin_24_regular, size: 18),
             label: Text(context.l10n.pinnedSources),
             selected: scope == GlobalSearchSourceFilter.pinned,
-            onSelected: (_) {
-              onInteract();
-              ref
-                  .read(globalSearchScopeProvider.notifier)
-                  .update(GlobalSearchSourceFilter.pinned);
-            },
+            onSelected: (_) => onScope(GlobalSearchSourceFilter.pinned),
           ),
           const SizedBox(width: 8),
         ],
@@ -522,12 +576,7 @@ class _SearchFilterChips extends ConsumerWidget {
           ),
           label: Text(context.l10n.all),
           selected: !hasPinned || scope == GlobalSearchSourceFilter.all,
-          onSelected: (_) {
-            onInteract();
-            ref
-                .read(globalSearchScopeProvider.notifier)
-                .update(GlobalSearchSourceFilter.all);
-          },
+          onSelected: (_) => onScope(GlobalSearchSourceFilter.all),
         ),
         const SizedBox(width: 12),
         FilterChip(

@@ -11,10 +11,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../constants/db_keys.dart';
 import '../../../../../../constants/enum.dart';
+import '../../../../../../routes/navigation.dart';
 import '../../../../../../routes/router_config.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/motion/motion_tier.dart';
 import '../../../../../../widgets/desktop/desktop_page_frame.dart';
+import '../../../../../../widgets/newest_switcher_layout.dart';
 import '../../../../../library/presentation/library/controller/library_controller.dart';
 import '../../../../../local_collection/presentation/local_ui.dart';
 import '../../../../../security/security_settings_screen.dart';
@@ -22,7 +24,7 @@ import '../../../../widgets/settings_group_card/settings_group_card.dart';
 
 void openDisplayModePage(BuildContext context) => detailNavigator(
   context,
-).push(MaterialPageRoute<void>(builder: (_) => const DisplayModePage()));
+).push(AppPageRoute<void>(builder: (_) => const DisplayModePage()));
 
 /// iOS: the library's display mode as a page, with a small library that
 /// takes each shape as it is picked.
@@ -52,6 +54,7 @@ class DisplayModePage extends ConsumerWidget {
               child: ExcludeSemantics(
                 child: RepaintBoundary(
                   child: AnimatedSwitcher(
+                    layoutBuilder: newestSwitcherLayout,
                     duration: duration,
                     switchInCurve: Curves.easeOutCubic,
                     transitionBuilder: (child, animation) => FadeTransition(

@@ -9,6 +9,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../constants/enum.dart';
+import '../platform/platform_runtime.dart';
+import '../theme/android_theme.dart';
 import 'motion_tier.dart';
 
 part 'reduce_motion.g.dart';
@@ -60,7 +62,11 @@ class ReduceMotionScope extends ConsumerWidget {
     return MediaQuery(
       data: MediaQuery.of(context).copyWith(disableAnimations: reduce),
       child: Theme(
-        data: reduce ? _reducedTheme(theme) : theme,
+        data: reduce
+            ? _reducedTheme(theme)
+            : tier == MotionTier.light && isAndroidRuntime
+            ? lightAndroidTheme(theme)
+            : theme,
         child: MotionTierScope(tier: tier, child: child),
       ),
     );

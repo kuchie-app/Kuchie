@@ -142,6 +142,7 @@ class ChapterListTile extends HookConsumerWidget {
       isBookmarked: bookmarked,
       lastPageRead: chapter.user.lastPageRead.getValueOnNullOrNegative(),
       pageCount: chapter.pageCount,
+      isBook: chapter.isBook,
       isDownloaded: downloaded,
       isSelected: isSelected,
       linkLocation: reader.location,
@@ -403,9 +404,11 @@ class ChapterListTile extends HookConsumerWidget {
                         right: 0,
                         bottom: 0,
                         child: Tooltip(
-                          message: context.l10n.pageOfTotal(
-                            chapter.user.lastPageRead + 1,
-                            chapter.pageCount,
+                          message: chapterPlaceText(
+                            context.l10n,
+                            lastPageRead: chapter.user.lastPageRead,
+                            pageCount: chapter.pageCount,
+                            isBook: chapter.isBook,
                           ),
                           child: ClipRect(
                             child: LinearProgressIndicator(
@@ -484,6 +487,7 @@ class ChapterRowView extends StatelessWidget {
     this.extra,
     this.lastPageRead = 0,
     this.pageCount = 0,
+    this.isBook = false,
     this.isDownloaded = false,
     this.linkLocation,
     this.onLongPress,
@@ -514,6 +518,9 @@ class ChapterRowView extends StatelessWidget {
 
   /// Pages in the chapter, when known, for "Page 12 / 40".
   final int pageCount;
+
+  /// A book of flowing text, read by percentage.
+  final bool isBook;
 
   /// Saved (on the server or this device): adds a download-done mark.
   final bool isDownloaded;
@@ -551,9 +558,12 @@ class ChapterRowView extends StatelessWidget {
           ) !=
           null)
         TextSpan(
-          text: pageCount > 0
-              ? context.l10n.pageOfTotal(lastPageRead + 1, pageCount)
-              : context.l10n.page(lastPageRead + 1),
+          text: chapterPlaceText(
+            context.l10n,
+            lastPageRead: lastPageRead,
+            pageCount: pageCount,
+            isBook: isBook,
+          ),
           style: dim,
         ),
       if (scanlator case final scanlator? when scanlator.isNotEmpty)

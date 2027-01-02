@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reading_widget_name">Продовжити читання</string>
+    <string name="reading_widget_description">Продовжуйте з того місця, де зупинилися.</string>
+    <string name="reading_widget_empty">Прочитайте щось у Kuchie, щоб побачити це тут.</string>
+</resources>

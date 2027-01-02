@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../utils/platform/platform_runtime.dart';
 import 'remote_webview/remote_webview_server.dart';
 
 /// Which `User-Agent` extensions in the Local collection send.
@@ -186,6 +187,7 @@ class LocalNetworkSettings {
   }();
 
   /// The WebView's cookies for [site] as one `Cookie` header value, or null.
+  /// On Android extensions read the WebView's cookies themselves.
   Future<String?> siteCookies(Uri site) async {
     if (!Platform.isIOS) return null;
     try {
@@ -219,7 +221,8 @@ class LocalNetworkSettings {
   }
 
   /// Headers for every runtime request: the user agent, and, while automatic
-  /// bypass is on, the address of the hidden browser.
+  /// bypass is on, the address of the hidden browser. Android's runtime has
+  /// one of its own and only hears when to leave it closed.
   Future<Map<String, String>> runtimeHeaders() async {
     await load();
     return {
@@ -228,6 +231,7 @@ class LocalNetworkSettings {
       'Kuchie-Dns': dnsOverHttps.value.url ?? 'off',
       if (autoBypass.value && Platform.isIOS)
         ...await RemoteWebViewServer.instance.headers(),
+      if (!autoBypass.value && isAndroidRuntime) 'Kuchie-Cloudflare': 'off',
     };
   }
 }

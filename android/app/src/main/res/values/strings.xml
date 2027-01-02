@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Kuchie</string>
+    <string name="downloads_channel">Downloads</string>
+    <string name="downloads_local">Downloading to this device</string>
+    <string name="downloads_server">Server downloads</string>
+    <plurals name="downloads_remaining">
+        <item quantity="one">%d chapter left</item>
+        <item quantity="other">%d chapters left</item>
+    </plurals>
+    <string name="reading_widget_name">Continue reading</string>
+    <string name="reading_widget_description">Pick up where you left off.</string>
+    <string name="reading_widget_empty">Read something in Kuchie to see it here.</string>
+</resources>

@@ -26,14 +26,18 @@ import '../features/local_collection/data/local_library_bridge.dart';
 import '../features/manga_book/presentation/reader/crop/cropped_image_provider.dart';
 import '../features/manga_book/presentation/reader/widgets/reader_page_loader.dart';
 import '../features/offline/data/offline_image_provider.dart';
+import '../features/offline/data/server_reachability.dart';
 import '../features/settings/data/server_connection/basic_auth_credentials.dart';
 import '../features/settings/data/server_connection/server_port.dart';
 import '../features/settings/data/server_connection/server_url.dart';
+import '../features/sync/controller/server_mode.dart';
 import '../global_providers/global_providers.dart';
 import '../utils/extensions/custom_extensions.dart';
 import '../utils/hooks/debounced_hook.dart';
 import '../utils/misc/app_utils.dart';
 import '../utils/motion/reduce_motion.dart';
+import '../utils/network/graphql_errors.dart';
+import '../utils/page_decode_cap.dart';
 import '../utils/texture_limit.dart';
 import 'cover_cache/cover_cache.dart';
 import 'custom_circular_progress_indicator.dart';
@@ -58,10 +62,18 @@ Future<bool> reloadServerImage({
 }
 
 /// How each reader page that failed loads again, Server and Local alike.
-/// Back online, every failed page tries again by itself.
-final failedReaderPageReloadsProvider = Provider<Set<Future<void> Function()>>((
-  ref,
-) {
+final failedReaderPageReloadsProvider = Provider<Set<Future<void> Function()>>(
+  _reloadsOnceBack,
+);
+
+/// The same for covers, which have no Retry to tap.
+final failedCoverReloadsProvider = Provider<Set<Future<void> Function()>>(
+  _reloadsOnceBack,
+);
+
+/// What failed tries again by itself once the network, the server or Kuchie
+/// itself is back.
+Set<Future<void> Function()> _reloadsOnceBack(Ref ref) {
   final reloads = <Future<void> Function()>{};
   var offline = false;
   final subscription = Connectivity().onConnectivityChanged.listen(
@@ -74,8 +86,27 @@ final failedReaderPageReloadsProvider = Provider<Set<Future<void> Function()>>((
     onError: (Object _) {},
   );
   ref.onDispose(subscription.cancel);
+  ref.listen(serverUnreachableProvider, (was, unreachable) {
+    if (was == true && !unreachable) unawaited(_reloadAll(reloads));
+  });
+  ref.listen(serverReturnsProvider, (_, _) => unawaited(_reloadAll(reloads)));
+  Timer? woke;
+  final lifecycle = AppLifecycleListener(
+    onShow: () {
+      woke?.cancel();
+      // The network is a moment behind the screen.
+      woke = Timer(
+        const Duration(seconds: 1),
+        () => unawaited(_reloadAll(reloads)),
+      );
+    },
+  );
+  ref.onDispose(() {
+    woke?.cancel();
+    lifecycle.dispose();
+  });
   return reloads;
-});
+}
 
 Future<void> _reloadAll(Set<Future<void> Function()> reloads) async {
   await Future.wait([
@@ -190,6 +221,11 @@ bool isExternalImageUrl({
   return uri.origin != server.origin;
 }
 
+/// What stands in for the cover of a series: many documents have none, which
+/// is not an error.
+IconData noCoverIcon({required bool isDocument}) =>
+    isDocument ? FluentIcons.book_24_regular : FluentIcons.image_off_24_regular;
+
 class ServerImage extends HookConsumerWidget {
   const ServerImage({
     super.key,
@@ -206,12 +242,13 @@ class ServerImage extends HookConsumerWidget {
     this.cropBorders = false,
     this.memCacheWidth,
     this.memCacheHeight,
-    this.localDecodeBounds,
+    this.decodeCap,
     this.fallbackImageUrl,
     this.coverVersion,
     this.fallbackCoverVersion,
     this.beforeRefresh = false,
     this.showNoImage = true,
+    this.noImageIcon = FluentIcons.image_off_24_regular,
   });
 
   final String? localFilePath;
@@ -229,6 +266,9 @@ class ServerImage extends HookConsumerWidget {
 
   /// False leaves a missing image blank, for a backdrop behind the cover.
   final bool showNoImage;
+
+  /// Stands in for a missing image.
+  final IconData noImageIcon;
   final Size? size;
   final BoxFit? fit;
   final bool appendApiToUrl;
@@ -250,12 +290,18 @@ class ServerImage extends HookConsumerWidget {
   /// Display-pixel decode size (logical × DPR); one dimension preserves aspect ratio.
   final int? memCacheWidth;
   final int? memCacheHeight;
-  final Size? localDecodeBounds;
+
+  /// Limits a reader page's decoded size, unless [memCacheWidth] or
+  /// [memCacheHeight] already sets it.
+  final PageDecodeCap? decodeCap;
 
   ImageProvider _capDecode(ImageProvider base, int? width, int? height) {
-    final capped = (width == null && height == null)
-        ? base
-        : ResizeImage(base, width: width, height: height);
+    final cap = decodeCap;
+    final capped = width != null || height != null
+        ? ResizeImage(base, width: width, height: height)
+        : cap != null
+        ? CappedPageImageProvider(base, cap)
+        : base;
     return TextureLimitedImageProvider(capped);
   }
 
@@ -268,7 +314,7 @@ class ServerImage extends HookConsumerWidget {
           : const SizedBox.shrink();
     }
     final icon = Icon(
-      FluentIcons.image_off_24_regular,
+      noImageIcon,
       size: box == null ? null : math.min(24, box.shortestSide),
       color: context.theme.colorScheme.onSurfaceVariant,
     );
@@ -286,12 +332,16 @@ class ServerImage extends HookConsumerWidget {
     // Reader pages that fail (a busy source, a dropped connection) usually
     // load the next time: they try again by themselves before asking.
     final autoRetries = useState(0);
+    final askedServer = useRef(false);
     final reloads =
-        showReloadButton &&
-            imageUrl.isNotEmpty &&
+        imageUrl.isNotEmpty &&
             localFilePath == null &&
             !imageUrl.startsWith('file:')
-        ? ref.watch(failedReaderPageReloadsProvider)
+        ? ref.watch(
+            showReloadButton
+                ? failedReaderPageReloadsProvider
+                : failedCoverReloadsProvider,
+          )
         : null;
     useEffect(() {
       Future<void> retry() async {
@@ -355,9 +405,6 @@ class ServerImage extends HookConsumerWidget {
             ? Uri.parse(imageUrl).toFilePath()
             : null);
     if (localPath != null) {
-      final bounds = localDecodeBounds;
-      final width = bounds?.width.round() ?? cacheWidth;
-      final height = bounds?.height.round() ?? cacheHeight;
       if (wantCrop) {
         return renderCrop(
           CroppedImageProvider(
@@ -366,20 +413,15 @@ class ServerImage extends HookConsumerWidget {
             localPath: localPath,
             targetWidth: cacheWidth,
             targetHeight: cacheHeight,
+            decodeCap: decodeCap,
           ),
         );
       }
-      final source = offlineImageProvider(localPath);
-      final provider = bounds == null
-          ? _capDecode(source, width, height)
-          : TextureLimitedImageProvider(
-              ResizeImage(
-                source,
-                width: width,
-                height: height,
-                policy: ResizeImagePolicy.fit,
-              ),
-            );
+      final provider = _capDecode(
+        offlineImageProvider(localPath),
+        cacheWidth,
+        cacheHeight,
+      );
       if (imageBuilder != null) {
         return AppUtils.wrapOn(wrapper, imageBuilder!(context, provider));
       }
@@ -500,11 +542,27 @@ class ServerImage extends HookConsumerWidget {
     final staleKey = previousKey.value;
 
     // Delay shimmer so quick cache re-decodes do not flash a placeholder.
-    final Widget defaultIndicator = staleKey != null
+    final Widget defaultIndicator = staleKey != null && imageBuilder != null
+        ? Builder(
+            builder: (context) => imageBuilder!(
+              context,
+              _capDecode(
+                CachedNetworkImageProvider(
+                  fetchUrl,
+                  cacheKey: staleKey,
+                  cacheManager: cacheManager,
+                  headers: httpHeaders,
+                ),
+                cacheWidth,
+                cacheHeight,
+              ),
+            ),
+          )
+        : staleKey != null
         ? Image(
             image: ResizeImage.resizeIfNeeded(
-              imageBuilder == null ? cacheWidth : null,
-              imageBuilder == null ? cacheHeight : null,
+              cacheWidth,
+              cacheHeight,
               CachedNetworkImageProvider(
                 fetchUrl,
                 cacheKey: staleKey,
@@ -536,6 +594,15 @@ class ServerImage extends HookConsumerWidget {
           defaultIndicator,
     );
 
+    // Not downloading, or not any more: the same sign, in the same room.
+    Widget waiting(BuildContext context) =>
+        progressRetryBuilder?.call(
+          context,
+          DownloadProgress(fetchUrl, null, 0),
+          () => unawaited(reload.value?.call()),
+        ) ??
+        defaultIndicator;
+
     final reloadStore = ref.read(authCredentialsStoreProvider.notifier);
     final reloadEpoch = reloadStore.sessionEpoch;
     bool canReload() =>
@@ -563,8 +630,20 @@ class ServerImage extends HookConsumerWidget {
       }
     };
 
-    Widget errorWidget(BuildContext context, String error, stackTrace) {
+    Widget errorWidget(BuildContext context, String url, Object error) {
       failed.value = true;
+      // A list on screen may ask for nothing but its covers.
+      if (cover &&
+          !external &&
+          !askedServer.value &&
+          isConnectionError(error)) {
+        askedServer.value = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (context.mounted) {
+            ref.read(unansweredRequestsProvider.notifier).mark();
+          }
+        });
+      }
       // Its source is gone: the cover from before the refresh stays.
       if (refreshes > 0 &&
           !beforeRefresh &&
@@ -583,6 +662,7 @@ class ServerImage extends HookConsumerWidget {
             fallbackCoverVersion: fallbackCoverVersion,
             beforeRefresh: true,
             showNoImage: showNoImage,
+            imageBuilder: imageBuilder,
           ),
         );
       }
@@ -599,6 +679,7 @@ class ServerImage extends HookConsumerWidget {
             memCacheHeight: cacheHeight,
             beforeRefresh: beforeRefresh,
             showNoImage: showNoImage,
+            imageBuilder: imageBuilder,
           ),
         );
       }
@@ -614,6 +695,7 @@ class ServerImage extends HookConsumerWidget {
             memCacheHeight: cacheHeight,
             coverVersion: fallbackCoverVersion ?? coverVersion,
             showNoImage: showNoImage,
+            imageBuilder: imageBuilder,
           ),
         );
       }
@@ -622,6 +704,7 @@ class ServerImage extends HookConsumerWidget {
           wrapper,
           _AutoRetry(
             attempt: autoRetries.value,
+            loading: waiting(context),
             onRetry: () {
               autoRetries.value++;
               unawaited(reload.value?.call());
@@ -632,9 +715,16 @@ class ServerImage extends HookConsumerWidget {
       if (showReloadButton) {
         return AppUtils.wrapOn(
           wrapper,
-          Padding(
-            padding: KEdgeInsets.a8.size,
-            child: Center(child: const ReaderPageError()),
+          _FailedPage(
+            // A server that fell silent is asked until it answers: its pages
+            // then load by themselves.
+            onServerAnswers:
+                external || askedServer.value || !isConnectionError(error)
+                ? null
+                : () {
+                    askedServer.value = true;
+                    unawaited(reload.value?.call());
+                  },
           ),
         );
       } else {
@@ -667,13 +757,13 @@ class ServerImage extends HookConsumerWidget {
           webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
           frameBuilder: (ctx, child, frame, wasSync) =>
               frame != null ? child : defaultIndicator,
-          errorBuilder: (ctx, error, stack) => errorWidget(ctx, '', stack),
+          errorBuilder: (ctx, error, _) => errorWidget(ctx, '', error),
         ),
       );
     }
 
     if (imageBuilder != null && ref.watch(textureLimitProvider).isLoading) {
-      return AppUtils.wrapOn(wrapper, defaultIndicator);
+      return AppUtils.wrapOn(wrapper, waiting(context));
     }
 
     if (wantCrop) {
@@ -685,6 +775,7 @@ class ServerImage extends HookConsumerWidget {
           headers: httpHeaders,
           targetWidth: cacheWidth,
           targetHeight: cacheHeight,
+          decodeCap: decodeCap,
         ),
       );
     }
@@ -706,8 +797,8 @@ class ServerImage extends HookConsumerWidget {
           key: key.value,
           image: provider,
           frameBuilder: (ctx, child, frame, wasSync) =>
-              frame == null ? defaultIndicator : imageBuilder!(ctx, provider),
-          errorBuilder: (ctx, error, stack) => errorWidget(ctx, '', stack),
+              frame == null ? waiting(ctx) : imageBuilder!(ctx, provider),
+          errorBuilder: (ctx, error, _) => errorWidget(ctx, '', error),
         ),
       );
     }
@@ -934,15 +1025,47 @@ Future<String> serverPageFilePath(WidgetRef ref, String imageUrl) async {
   return file.path;
 }
 
+/// A reader page that failed for good, with its Retry.
+class _FailedPage extends HookConsumerWidget {
+  const _FailedPage({this.onServerAnswers});
+
+  /// Set when the server didn't answer: called if it does after all. While
+  /// it stays silent it is asked again, and [serverReturnsProvider] tells.
+  final VoidCallback? onServerAnswers;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    useEffect(() {
+      final answers = onServerAnswers;
+      if (answers == null) return null;
+      unawaited(
+        ref.read(serverAwayWatcherProvider).check().then((answered) {
+          if (answered && context.mounted) answers();
+        }),
+      );
+      return null;
+    }, const []);
+    return Padding(
+      padding: KEdgeInsets.a8.size,
+      child: const Center(child: ReaderPageError()),
+    );
+  }
+}
+
 /// How many times a reader page tries again by itself before it shows Reload.
 const _autoPageRetries = 3;
 
 /// The loading look while a failed reader page waits to try again: 1, 2 and
 /// 4 seconds, so a source that is briefly busy gets room to recover.
 class _AutoRetry extends HookWidget {
-  const _AutoRetry({required this.attempt, required this.onRetry});
+  const _AutoRetry({
+    required this.attempt,
+    required this.loading,
+    required this.onRetry,
+  });
 
   final int attempt;
+  final Widget loading;
   final VoidCallback onRetry;
 
   @override
@@ -951,6 +1074,6 @@ class _AutoRetry extends HookWidget {
       final timer = Timer(Duration(seconds: 1 << attempt), onRetry);
       return timer.cancel;
     }, [attempt]);
-    return const CenterKuchieShimmerIndicator();
+    return loading;
   }
 }

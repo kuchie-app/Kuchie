@@ -4,41 +4,39 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../constants/app_theme.dart';
+import '../platform/platform_runtime.dart';
+import 'android_theme.dart';
 import 'app_color_scheme.dart';
 import 'brand.dart';
+import 'custom_color.dart';
+import 'material_you.dart';
 import 'oklch_contrast.dart';
 import 'theme_tokens.dart';
 
-/// The [ColorScheme] a theme uses at [brightness]; Custom is seed-derived.
+/// The [ColorScheme] a theme uses at [brightness]; Custom has the picked
+/// colour, and Material You comes from the wallpaper, or is Kuchie's own colours on a
+/// phone without it.
 ColorScheme schemeFor(AppTheme theme, Brightness brightness, Color customSeed) {
+  if (theme == AppTheme.materialYou) {
+    return wallpaperPalettes.value?.scheme(brightness) ??
+        schemeFor(AppTheme.indigoNight, brightness, customSeed);
+  }
   if (theme != AppTheme.custom) {
     return schemeFromTokens(tokensFor(theme, brightness), brightness);
   }
-  final seeded = ColorScheme.fromSeed(
-    seedColor: customSeed,
-    brightness: brightness,
-  );
-  if (brightness == Brightness.light) return seeded;
-  return seeded.copyWith(
-    primary: solveContrast(
-      seeded.primary,
-      seeded.surface,
-      contrastRatio(seeded.onSurfaceVariant, seeded.surface),
-      lighten: true,
-    ),
-    onPrimary: const Color(0xFF0A0A12),
-  );
+  return customScheme(customSeed, brightness);
 }
 
-/// Named themes use brand tokens; Custom is seed-derived. AMOLED affects dark mode only.
+/// Named themes use brand tokens; Custom the picked colour. AMOLED affects dark mode only.
 ThemeData buildAppTheme({
   required AppTheme theme,
   required Brightness brightness,
   required Color customSeed,
   required bool amoled,
 }) {
-  final tokens = theme == AppTheme.custom ? null : tokensFor(theme, brightness);
+  final tokens = theme.hasTokens ? tokensFor(theme, brightness) : null;
   ColorScheme scheme = schemeFor(theme, brightness, customSeed);
+  if (isAndroidRuntime && tokens != null) scheme = tonalSurfaces(scheme);
 
   if (brightness == Brightness.dark && amoled) {
     scheme = applyAmoled(scheme);
@@ -46,7 +44,9 @@ ThemeData buildAppTheme({
 
   final navFill =
       tokens?.accentFill ??
-      (brightness == Brightness.dark
+      (theme == AppTheme.materialYou
+          ? null
+          : brightness == Brightness.dark
           ? solveContrast(scheme.primary, scheme.onSurface, 7, lighten: false)
           : null);
 
@@ -54,24 +54,31 @@ ThemeData buildAppTheme({
     success: brandSuccessColor(brightness),
     neutral: theme == AppTheme.mono && brightness == Brightness.light,
     navSelectedFill: navFill,
+    accent: theme == AppTheme.custom ? customSeed : null,
   );
 
   final primary = scheme.primary;
   final outline = scheme.outlineVariant;
-  final brightPrimary = brandBrightAccent(scheme);
+  final brightPrimary = brandColors.brightAccentOn(scheme);
+  final accent = brandColors.accentOn(scheme);
+  final onAccent = brandColors.onAccentOn(scheme);
+  final accentEdge = brandColors.accentEdgeOn(scheme);
 
   ButtonStyle filledLike() => ButtonStyle(
     backgroundColor: WidgetStateProperty.resolveWith(
       (s) => s.contains(WidgetState.disabled)
           ? scheme.onSurface.withValues(alpha: 0.12)
-          : primary,
+          : accent,
     ),
     foregroundColor: WidgetStateProperty.resolveWith(
       (s) => s.contains(WidgetState.disabled)
           ? scheme.onSurface.withValues(alpha: 0.38)
-          : scheme.onPrimary,
+          : onAccent,
     ),
-    shadowColor: WidgetStatePropertyAll(primary.withValues(alpha: 0.6)),
+    side: WidgetStateProperty.resolveWith(
+      (s) => s.contains(WidgetState.disabled) ? BorderSide.none : accentEdge,
+    ),
+    shadowColor: WidgetStatePropertyAll(accent.withValues(alpha: 0.6)),
     elevation: WidgetStateProperty.resolveWith(
       (s) => s.contains(WidgetState.disabled) ? 0 : 6,
     ),
@@ -80,11 +87,11 @@ ThemeData buildAppTheme({
     ),
   );
 
-  return ThemeData(
+  final shared = ThemeData(
     useMaterial3: true,
     // Apple platforms use the system font (SF Pro), as native apps and
-    // Tachimanga do; elsewhere Inter, with platform fallback for scripts it
-    // does not cover.
+    // Tachimanga do, and Android its own; elsewhere Inter, with platform
+    // fallback for scripts it does not cover.
     fontFamily: _usesSystemFont ? null : 'Inter',
     colorScheme: scheme,
     extensions: [brandColors],
@@ -237,10 +244,13 @@ ThemeData buildAppTheme({
     ),
     progressIndicatorTheme: ProgressIndicatorThemeData(color: primary),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
-      backgroundColor: primary,
-      foregroundColor: scheme.onPrimary,
+      backgroundColor: accent,
+      foregroundColor: onAccent,
       elevation: 6,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: accentEdge,
+      ),
     ),
     filledButtonTheme: FilledButtonThemeData(style: filledLike()),
     elevatedButtonTheme: ElevatedButtonThemeData(style: filledLike()),
@@ -265,6 +275,7 @@ ThemeData buildAppTheme({
       ),
     ),
   );
+  return isAndroidRuntime ? androidTheme(shared) : shared;
 }
 
 ScrollbarThemeData wideScreenScrollbarTheme(ColorScheme scheme) =>
@@ -289,5 +300,6 @@ ScrollbarThemeData wideScreenScrollbarTheme(ColorScheme scheme) =>
     );
 
 bool get _usesSystemFont =>
+    isAndroidRuntime ||
     defaultTargetPlatform == TargetPlatform.iOS ||
     defaultTargetPlatform == TargetPlatform.macOS;

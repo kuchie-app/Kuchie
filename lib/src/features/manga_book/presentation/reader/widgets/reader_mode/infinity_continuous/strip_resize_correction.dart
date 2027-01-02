@@ -30,6 +30,11 @@ class StripResizeCorrection {
   /// so listeners can tell it from a user scroll.
   final void Function(bool adjusting)? onAdjusting;
 
+  /// Set while the whole strip is laid out for a new screen size and put back
+  /// in place by its page: every page resizes then, and a shift measured
+  /// before that move must not be added after it.
+  bool paused = false;
+
   double _pending = 0;
   bool _scheduled = false;
   bool _disposed = false;
@@ -107,7 +112,7 @@ class StripResizeCorrection {
 
   /// Call when the item at [index] changed its main-axis extent by [delta].
   void onResize(int index, double delta) {
-    if (_disposed || delta.abs() < 0.5 || !shifts(index)) return;
+    if (_disposed || paused || delta.abs() < 0.5 || !shifts(index)) return;
     _pending += delta;
     if (_scheduled) return;
     _scheduled = true;

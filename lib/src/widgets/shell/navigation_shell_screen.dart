@@ -28,15 +28,19 @@ import '../../graphql/__generated__/schema.graphql.dart';
 import '../../routes/router_config.dart';
 import '../../utils/extensions/custom_extensions.dart';
 import '../../utils/misc/toast/toast.dart';
+import '../../utils/motion/motion_tier.dart';
+import '../../utils/motion/rise_in.dart';
 import '../desktop/desktop_page_frame.dart';
 import '../desktop/desktop_top_bar.dart';
 import '../emoticons.dart';
 import '../ios/apple_glass_capability.dart';
+import '../ios/side_bar.dart';
 import '../selection_action_bar.dart';
 import 'big_screen_navigation_bar.dart';
 import 'incognito_banner.dart';
 import 'nav_tabs_preference.dart';
 import 'small_screen_navigation_bar.dart';
+import 'tab_bar_shrink.dart';
 import 'top_tabs.dart';
 import 'update_progress_banner.dart';
 
@@ -171,6 +175,7 @@ class NavigationShellScreen extends HookConsumerWidget {
     // A selection bar on screen hides the phone's tab bar until it goes.
     final selecting = useValueListenable(selectionBarsShown) > 0;
     final glass = supportsAppleGlass(context);
+    final smallTabBar = useValueNotifier(false);
     final recoveryShown = ref.watch(accountStorageRecoveryProvider) != null;
     // Phones with glass show the incognito banner on top (wide screens keep it
     // at the bottom of the page).
@@ -214,8 +219,10 @@ class NavigationShellScreen extends HookConsumerWidget {
             ),
           )
         : child;
+    // An iPhone Duo has its tabs beside the page, in line with its camera.
+    final side = SideBar.maybeOf(context) != null;
     // A phone on its side has no height for a bar at the bottom as well.
-    final tabsOnTop = context.isLandscapePhone;
+    final tabsOnTop = !side && context.isLandscapePhone;
     final tabs = [
       for (final tab in phoneTabs) navTabData(tab, labels: navTabs.labels),
     ];
@@ -235,46 +242,55 @@ class NavigationShellScreen extends HookConsumerWidget {
       scaffold = Material(
         color: Theme.of(context).scaffoldBackgroundColor,
         // Without a bottom bar, protect rail/content from system navigation controls and cutouts.
-        child: SafeArea(
-          child: Column(
-            children: [
-              if (context.usesTopTabBar)
-                WideTopTabs(
-                  selectedBranch: child.currentIndex,
-                  onSelected: (branch) => switchTo(branchOrder.indexOf(branch)),
-                ),
-              if (showsMergedTopBar(context)) const DesktopTopBar(),
-              // Move the keyed body across breakpoints without remounting scroll, focus or drafts.
-              Expanded(
-                key: const ValueKey('shellBody'),
-                child: Row(
-                  children: [
-                    if (!context.usesTopTabBar)
-                      BigScreenNavigationBar(
-                        selectedIndex: child.currentIndex,
-                        onDestinationSelected: switchTo,
-                      ),
-                    // Root Scaffold for banners and snackbars: right of the rail, below the top bar.
-                    Expanded(
-                      child: Scaffold(
-                        body: Column(
-                          children: [
-                            const AccountStorageRecoveryBanner(insetTop: true),
-                            Expanded(
-                              child: DesktopPageFrame(
-                                wrapsNavigator: true,
-                                child: content,
+        child: SideFrame(
+          tabs: SideTabs.wide(
+            selectedBranch: child.currentIndex,
+            onSelected: (branch) => switchTo(branchOrder.indexOf(branch)),
+          ),
+          child: SafeArea(
+            child: Column(
+              children: [
+                if (context.usesTopTabBar && !side)
+                  WideTopTabs(
+                    selectedBranch: child.currentIndex,
+                    onSelected: (branch) =>
+                        switchTo(branchOrder.indexOf(branch)),
+                  ),
+                if (showsMergedTopBar(context)) const DesktopTopBar(),
+                // Move the keyed body across breakpoints without remounting scroll, focus or drafts.
+                Expanded(
+                  key: const ValueKey('shellBody'),
+                  child: Row(
+                    children: [
+                      if (!context.usesTopTabBar)
+                        BigScreenNavigationBar(
+                          selectedIndex: child.currentIndex,
+                          onDestinationSelected: switchTo,
+                        ),
+                      // Root Scaffold for banners and snackbars: right of the rail, below the top bar.
+                      Expanded(
+                        child: Scaffold(
+                          body: Column(
+                            children: [
+                              const AccountStorageRecoveryBanner(
+                                insetTop: true,
                               ),
-                            ),
-                            const IncognitoBanner(),
-                          ],
+                              Expanded(
+                                child: DesktopPageFrame(
+                                  wrapsNavigator: true,
+                                  child: content,
+                                ),
+                              ),
+                              const IncognitoBanner(),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       );
@@ -282,39 +298,69 @@ class NavigationShellScreen extends HookConsumerWidget {
       scaffold = Scaffold(
         extendBody: glass,
         // The sensor housing is beside the page when the phone is on its side.
-        body: SafeArea(
-          top: false,
-          bottom: false,
-          child: Column(
-            children: [
-              const AccountStorageRecoveryBanner(insetTop: true),
-              if (glass) IncognitoBanner(insetTop: !recoveryShown),
-              Expanded(
-                child: glass && !tabsOnTop && !selecting
-                    ? AppleGlassDockScope(
-                        height: NavigationBarTheme.of(context).height ?? 80,
-                        child: content,
-                      )
-                    : content,
-              ),
-              if (!glass) const IncognitoBanner(),
-            ],
+        body: SideFrame(
+          tabs: SideTabs(
+            tabs: phoneTabs,
+            selectedIndex: tabSelection,
+            onSelected: switchTo,
+            visible: !selecting,
+          ),
+          child: SafeArea(
+            top: false,
+            bottom: false,
+            child: Column(
+              children: [
+                const AccountStorageRecoveryBanner(insetTop: true),
+                if (glass) IncognitoBanner(insetTop: !recoveryShown),
+                Expanded(
+                  child: glass && !tabsOnTop && !side
+                      ? AppleGlassDockScope(
+                          height: NavigationBarTheme.of(context).height ?? 80,
+                          child: TabBarShrink(
+                            small: smallTabBar,
+                            enabled:
+                                !selecting &&
+                                context.motionTier != MotionTier.off &&
+                                !MediaQuery.accessibleNavigationOf(context),
+                            page: GoRouterState.of(context).uri,
+                            child: content,
+                          ),
+                        )
+                      : content,
+                ),
+                if (!glass) const IncognitoBanner(),
+              ],
+            ),
           ),
         ),
         floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
-        bottomNavigationBar: tabsOnTop
+        bottomNavigationBar: tabsOnTop || side
             ? null
             // Without glass the bar sat above the home indicator; keep that
             // room so the selection bar does not drop under it.
-            : selecting
-            ? (glass
-                  ? null
-                  : SizedBox(height: MediaQuery.paddingOf(context).bottom))
-            : SmallScreenNavigationBar(
-                selectedIndex: tabSelection,
-                glassLayout: glass,
-                tabs: tabs,
-                onDestinationSelected: switchTo,
+            : selecting && !glass
+            ? SizedBox(height: MediaQuery.paddingOf(context).bottom)
+            // With glass it is only not shown: the lists keep their room, and
+            // the native bar comes back without being made again.
+            : RiseIn(
+                shown: !selecting,
+                atFirst: false,
+                child: Visibility(
+                  visible: !selecting,
+                  maintainState: true,
+                  maintainAnimation: true,
+                  maintainSize: true,
+                  child: SmallScreenNavigationBar(
+                    selectedIndex: tabSelection,
+                    glassLayout: glass,
+                    tabs: tabs,
+                    small: smallTabBar,
+                    onDestinationSelected: (index) {
+                      smallTabBar.value = false;
+                      switchTo(index);
+                    },
+                  ),
+                ),
               ),
       );
     }
@@ -322,12 +368,14 @@ class NavigationShellScreen extends HookConsumerWidget {
     // go_router 14.x skips shell PopScope at branch roots; intercept the manifest-enabled legacy Back path.
     return BackButtonListener(
       onBackButtonPressed: () async {
-        if (child.currentIndex != homeBranch &&
-            !GoRouter.of(context).canPop()) {
+        final router = GoRouter.of(context);
+        if (child.currentIndex == homeBranch || router.canPop()) return false;
+        // The tab's own page comes first: it may have a selection or a search
+        // to close.
+        if (!await router.routerDelegate.popRoute()) {
           child.goBranch(homeBranch);
-          return true; // handled — do not exit
         }
-        return false;
+        return true; // handled — do not exit
       },
       child: scaffold,
     );

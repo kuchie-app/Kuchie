@@ -65,7 +65,11 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
   private let channel: FlutterMethodChannel
   private var actionIDs: [String] = []
   private var widths: [NSLayoutConstraint] = []
+  private var lyingDown: [NSLayoutConstraint] = []
+  private var standing: [NSLayoutConstraint] = []
   private var menuDefinitions: [String: NSArray] = [:]
+  private var symbols: [String: String] = [:]
+  private let divider = UIView()
 
   init(frame: CGRect, channel: FlutterMethodChannel, configuration: [String: Any]) {
     container = UIView(frame: frame)
@@ -73,11 +77,12 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
     super.init()
 
     container.isOpaque = false
+    // The buttons are 44 points high: larger text leaves room for two letters.
+    container.maximumContentSizeCategory = .extraExtraLarge
     surface.cornerConfiguration = .capsule()
     surface.translatesAutoresizingMaskIntoConstraints = false
     container.addSubview(surface)
     chrome.translatesAutoresizingMaskIntoConstraints = false
-    container.addSubview(chrome)
     stack.alignment = .center
     stack.spacing = 4
     stack.translatesAutoresizingMaskIntoConstraints = false
@@ -87,14 +92,19 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
       surface.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -2),
       surface.topAnchor.constraint(equalTo: container.topAnchor, constant: 2),
       surface.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -2),
-      chrome.leadingAnchor.constraint(equalTo: surface.leadingAnchor),
-      chrome.trailingAnchor.constraint(equalTo: surface.trailingAnchor),
-      chrome.topAnchor.constraint(equalTo: surface.topAnchor),
-      chrome.bottomAnchor.constraint(equalTo: surface.bottomAnchor),
+    ])
+    placeChrome(in: container)
+    lyingDown = [
       stack.leadingAnchor.constraint(equalTo: chrome.leadingAnchor),
       stack.trailingAnchor.constraint(equalTo: chrome.trailingAnchor),
       stack.centerYAnchor.constraint(equalTo: chrome.centerYAnchor),
-    ])
+    ]
+    // One below the other, in the strip beside the page on an iPhone Duo.
+    standing = [
+      stack.topAnchor.constraint(equalTo: chrome.topAnchor),
+      stack.centerXAnchor.constraint(equalTo: chrome.centerXAnchor),
+    ]
+    NSLayoutConstraint.activate(lyingDown)
     update(configuration)
 
     channel.setMethodCallHandler { [weak self] call, result in
@@ -117,13 +127,32 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
 
   func view() -> UIView { container }
 
+  /// Joined buttons sit inside their glass, which moves with the finger only for touches in it.
+  /// Buttons with glass of their own stay beside it.
+  private func placeChrome(in host: UIView) {
+    guard chrome.superview !== host else { return }
+    chrome.removeFromSuperview()
+    host.addSubview(chrome)
+    NSLayoutConstraint.activate([
+      chrome.leadingAnchor.constraint(equalTo: surface.leadingAnchor),
+      chrome.trailingAnchor.constraint(equalTo: surface.trailingAnchor),
+      chrome.topAnchor.constraint(equalTo: surface.topAnchor),
+      chrome.bottomAnchor.constraint(equalTo: surface.bottomAnchor),
+    ])
+  }
+
   private func update(_ configuration: [String: Any]) {
     guard let actions = configuration["actions"] as? [[String: Any]] else { return }
     let ids = actions.compactMap { $0["id"] as? String }
     guard actions.count == ids.count else { return }
     let joined = configuration["joined"] as? Bool == true && actions.count > 1
+    placeChrome(in: joined ? surface.contentView : container)
     if joined && surface.effect == nil {
-      surface.effect = UIGlassEffect(style: .regular)
+      let shade = UIColor.kuchieARGB(configuration["shade"])
+      let glass = UIGlassEffect(style: shade == nil ? .regular : .clear)
+      glass.tintColor = shade
+      glass.isInteractive = true
+      surface.effect = glass
     } else if !joined && surface.effect != nil {
       surface.effect = nil
     }
@@ -132,6 +161,15 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
       configuration["dark"] as? Bool == true ? .dark : .light
     stack.semanticContentAttribute =
       configuration["rtl"] as? Bool == true ? .forceRightToLeft : .forceLeftToRight
+
+    let upright = configuration["upright"] as? Bool == true
+    if upright != (stack.axis == .vertical) {
+      NSLayoutConstraint.deactivate(upright ? lyingDown : standing)
+      stack.axis = upright ? .vertical : .horizontal
+      NSLayoutConstraint.activate(upright ? standing : lyingDown)
+    }
+
+    let quiet = configuration["quiet"] as? Bool == true
 
     // Clear glass dimmed by this colour. Regular glass would turn light or dark with what
     // lies behind it, each button on its own.
@@ -143,7 +181,7 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
       menuDefinitions = [:]
       for id in ids {
         let button = UIButton(
-          configuration: .glass(),
+          configuration: joined ? .plain() : .glass(),
           primaryAction: UIAction { [weak self] _ in
             self?.channel.invokeMethod("press", arguments: id)
           }
@@ -160,6 +198,8 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
         ])
       }
       actionIDs = ids
+      divider.removeFromSuperview()
+      if quiet && !upright { placeDivider(rtl: configuration["rtl"] as? Bool == true) }
     }
 
     for (index, pair) in zip(stack.arrangedSubviews, actions).enumerated() {
@@ -168,7 +208,7 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
         continue
       }
       let width = (action["width"] as? NSNumber)?.doubleValue ?? 48
-      widths[index].constant = max(44, width - 4)
+      widths[index].constant = width - 4
       var style: UIButton.Configuration =
         joined ? .plain() : shade == nil ? .glass() : .prominentClearGlass()
       if let shade {
@@ -176,21 +216,46 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
         style.baseForegroundColor = .white
       }
       style.cornerStyle = .capsule
-      style.image = Self.image(symbol)
+      style.image = symbol.isEmpty ? nil : Self.image(symbol)
       let title = action["title"] as? String
-      style.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(
-        pointSize: title == nil ? 18 : 12, weight: .semibold
-      )
+      let symbolLeads = action["symbolLeading"] as? Bool == true
+      let titleLeads = action["alignTitleLeading"] as? Bool == true
+      style.preferredSymbolConfigurationForImage =
+        quiet
+        ? UIImage.SymbolConfiguration(
+          pointSize: title == nil ? 16 : 14, weight: title == nil ? .regular : .medium)
+        : UIImage.SymbolConfiguration(
+          pointSize: title == nil || symbolLeads ? Self.pointSize(symbol) : 12,
+          weight: .semibold
+        )
       style.contentInsets = .zero
       if let title {
         style.title = title
         style.titleLineBreakMode = .byTruncatingTail
         style.imagePlacement = .trailing
-        style.imagePadding = 8
-        style.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12)
+        style.imagePadding = quiet ? 7 : 8
+        style.contentInsets = NSDirectionalEdgeInsets(
+          top: 0, leading: quiet ? 15 : 12, bottom: 0, trailing: 12)
+        if symbolLeads || symbol.isEmpty {
+          // Digits of one width: a count that changes does not move its neighbours.
+          var text = AttributedString(title)
+          text.font =
+            quiet
+            ? UIFont.monospacedDigitSystemFont(ofSize: 15, weight: .medium)
+            : UIFont.monospacedDigitSystemFont(ofSize: 17, weight: .semibold)
+          // The count stays as clear as the page; only the symbols step back.
+          if quiet && action["color"] == nil { text.foregroundColor = UIColor.label }
+          style.attributedTitle = text
+        }
+        if symbolLeads {
+          style.imagePlacement = .leading
+          if titleLeads { style.contentInsets.trailing = 0 }
+        }
       }
       if joined {
-        style.baseForegroundColor = .label
+        style.baseForegroundColor =
+          shade != nil ? .white : quiet ? .label.withAlphaComponent(0.78) : .label
+        style.baseBackgroundColor = nil
       }
       // Flutter sends an opaque colour as a 64-bit number, which `as? UInt32` refuses.
       if let color = UIColor.kuchieARGB(action["color"]) {
@@ -205,8 +270,12 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
         style.baseForegroundColor = .white.withAlphaComponent(0.35)
       }
       if button.configuration != style { button.configuration = style }
-      button.contentHorizontalAlignment =
-        action["alignTitleLeading"] as? Bool == true ? .leading : .center
+      if let before = symbols.updateValue(symbol, forKey: ids[index]), before != symbol,
+        action["pops"] as? Bool == true
+      {
+        Self.pop(button)
+      }
+      button.contentHorizontalAlignment = titleLeads ? .leading : .center
       button.isEnabled = enabled || keepsColour
       if keepsColour {
         button.isUserInteractionEnabled = enabled
@@ -229,12 +298,52 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
     }
   }
 
+  /// A thin line between the first button and those after it.
+  private func placeDivider(rtl: Bool) {
+    guard stack.arrangedSubviews.count > 1, let first = stack.arrangedSubviews.first else { return }
+    divider.backgroundColor = .label.withAlphaComponent(0.16)
+    divider.isUserInteractionEnabled = false
+    divider.translatesAutoresizingMaskIntoConstraints = false
+    chrome.addSubview(divider)
+    NSLayoutConstraint.activate([
+      divider.centerXAnchor.constraint(
+        equalTo: rtl ? first.leftAnchor : first.rightAnchor, constant: rtl ? -2 : 2),
+      divider.centerYAnchor.constraint(equalTo: chrome.centerYAnchor),
+      divider.widthAnchor.constraint(equalToConstant: 1),
+      divider.heightAnchor.constraint(equalToConstant: 20),
+    ])
+  }
+
+  /// The new symbol springs up, as the heart of a series does.
+  private static func pop(_ button: UIButton) {
+    button.layoutIfNeeded()
+    let spring = CASpringAnimation(perceptualDuration: 0.3, bounce: 0.4)
+    spring.keyPath = "transform.scale"
+    spring.fromValue = 0.6
+    spring.toValue = 1
+    button.imageView?.layer.add(spring, forKey: "pop")
+  }
+
+  private static var pointSizes: [String: CGFloat] = [:]
+
+  /// 18 points, less for a symbol so wide that it would touch the edge of the glass.
+  private static func pointSize(_ symbol: String) -> CGFloat {
+    if let size = pointSizes[symbol] { return size }
+    let width =
+      image(symbol)?.applyingSymbolConfiguration(
+        UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)
+      )?.size.width ?? 0
+    let size = width > 30 ? 18 * 30 / width : 18
+    pointSizes[symbol] = size
+    return size
+  }
+
   private static var combinedImages: [String: UIImage] = [:]
 
   /// "cloud+checkmark" is a cloud with a small checkmark in it.
   private static func image(_ symbol: String) -> UIImage? {
     let names = symbol.split(separator: "+").map(String.init)
-    guard names.count == 2 else { return UIImage(systemName: symbol) }
+    guard names.count == 2 else { return AppleSymbols.image(symbol) }
     if let image = combinedImages[symbol] { return image }
     guard
       let outer = UIImage(
@@ -263,7 +372,7 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
     guard let id = item["id"] as? String, let title = item["title"] as? String else {
       return nil
     }
-    let image = (item["symbol"] as? String).flatMap { UIImage(systemName: $0) }
+    let image = (item["symbol"] as? String).flatMap(AppleSymbols.image)
     let destructive = item["destructive"] as? Bool == true
     if let definitions = item["children"] as? [[String: Any]], !definitions.isEmpty {
       var options: UIMenu.Options = destructive ? .destructive : []

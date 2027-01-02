@@ -19,9 +19,12 @@ import '../../../../widgets/local_cover_image.dart';
 import '../../../../widgets/server_image.dart';
 import '../../../../widgets/web_route_link.dart';
 import '../../../library/presentation/library/controller/source_groups.dart';
+import '../../../local_collection/data/files/files_beside_server.dart';
 import '../../../local_collection/data/local_history_bridge.dart';
 import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../local_collection/data/local_reading_stats.dart';
+import '../../../manga_book/domain/chapter/chapter_model.dart';
+import '../../../manga_book/domain/chapter/chapter_resume.dart';
 import '../../../manga_book/presentation/manga_details/controller/manga_details_controller.dart';
 import '../../../manga_book/presentation/manga_details/controller/series_chapters.dart';
 import '../../../manga_book/presentation/manga_details/widgets/chapter_context_menu.dart';
@@ -427,7 +430,12 @@ class _ProgressLine extends StatelessWidget {
         const SizedBox(width: 8),
         Flexible(
           child: Text(
-            context.l10n.pageOfTotal(historyResumePage(item), item.pageCount),
+            chapterPlaceText(
+              context.l10n,
+              lastPageRead: item.user.lastPageRead,
+              pageCount: item.pageCount,
+              isBook: item.meta.any((m) => m.key == bookChapterMetaKey),
+            ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: context.theme.textTheme.labelSmall?.copyWith(
@@ -451,12 +459,11 @@ class HistoryCover extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final pageId = ref.watch(seriesPageIdProvider(item.mangaId));
-    final localCover = ref.watch(localLibraryActiveProvider)
+    final localCover = answeredHere(ref.watch, item.mangaId)
         ? ref.watch(
-            localHistoryIndexProvider.select((index) {
-              final covers = index.value?.covers;
-              return covers?[pageId] ?? covers?[item.mangaId];
-            }),
+            localHistoryCoversProvider.select(
+              (covers) => covers?.of(pageId) ?? covers?.of(item.mangaId),
+            ),
           )
         : null;
     if (localCover == null) {
@@ -465,6 +472,7 @@ class HistoryCover extends ConsumerWidget {
         fallbackImageUrl: item.manga.thumbnailUrl,
         coverVersion: item.manga.coverVersion,
         fallbackCoverVersion: item.manga.thumbnailUrlLastFetched,
+        noImageIcon: noCoverIcon(isDocument: item.isBook),
         size: size,
       );
     }
@@ -482,7 +490,7 @@ class _PhoneTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // Local mode: this iPhone's cover and reading time.
-    final local = ref.watch(localLibraryActiveProvider)
+    final local = answeredHere(ref.watch, item.mangaId)
         ? ref.watch(localHistoryIndexProvider).value
         : null;
     final localSeries = local?.entryFor(item)?.book.id;

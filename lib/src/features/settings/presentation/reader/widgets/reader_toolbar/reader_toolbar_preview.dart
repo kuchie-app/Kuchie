@@ -11,16 +11,21 @@ import '../../../../../../utils/theme/reader_overlay_colors.dart';
 import '../../../../../../widgets/app_bottom_sheet.dart';
 import '../../../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../../../widgets/ios/apple_glass_toolbar.dart';
+import '../../../../../../widgets/ios/side_bar.dart';
+import '../../../../../../widgets/ios/side_fold.dart';
+import '../../../../../local_collection/presentation/local_ui.dart';
 import '../../../../../manga_book/presentation/reader/widgets/brand_page_seekbar.dart';
 import '../../../../../manga_book/presentation/reader/widgets/chrome/apple_glass_reader_slider.dart';
 import 'reader_toolbar_prefs.dart';
+
+part 'reader_toolbar_side_preview.dart';
 
 const kReaderToolbarSeekBarIcon = FluentIcons.options_24_regular;
 
 /// The toolbar as the reader draws it over a page: Liquid Glass where the app
 /// uses that, the full-width bar elsewhere. With [onChanged] its buttons can be
 /// dragged anywhere on it and removed, and its empty slots filled.
-class ReaderToolbarPreview extends StatefulWidget {
+class ReaderToolbarPreview extends StatelessWidget {
   const ReaderToolbarPreview({
     super.key,
     required this.layout,
@@ -34,11 +39,80 @@ class ReaderToolbarPreview extends StatefulWidget {
   final bool translation;
   final ValueChanged<ReaderToolbarLayout>? onChanged;
 
+  /// Where the reader has its buttons beside the page: the strip of an iPhone
+  /// Duo. Null on any other device, and on a Duo held upright.
+  static SideBar? sideBarOf(BuildContext context) =>
+      appleGlassEnabled(context) ? SideBar.maybeOf(context) : null;
+
   @override
-  State<ReaderToolbarPreview> createState() => _ReaderToolbarPreviewState();
+  Widget build(BuildContext context) => switch (sideBarOf(context)) {
+    final bar? => _SidePreview(
+      bar: bar,
+      layout: layout,
+      translation: translation,
+      onChanged: onChanged,
+    ),
+    null => _ToolbarBoard(
+      layout: layout,
+      translation: translation,
+      onChanged: onChanged,
+    ),
+  };
 }
 
-class _ReaderToolbarPreviewState extends State<ReaderToolbarPreview> {
+/// Asks for something to add to [layout], and answers with the new toolbar.
+Future<ReaderToolbarLayout?> _pickToolbarItem(
+  BuildContext context, {
+  required ReaderToolbarLayout layout,
+  required bool translation,
+  required ReaderToolbarLayout? withSeekBar,
+  required ReaderToolbarLayout Function(ReaderToolbarButton) withButton,
+}) => showAppBottomSheet<ReaderToolbarLayout>(
+  context: context,
+  builder: (sheet) => SafeArea(
+    top: false,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: sheet.height * .6),
+      child: ListView(
+        shrinkWrap: true,
+        children: [
+          if (withSeekBar != null)
+            ListTile(
+              leading: const Icon(kReaderToolbarSeekBarIcon),
+              title: Text(sheet.l10n.readerToolbarSeekBar),
+              onTap: () => Navigator.pop(sheet, withSeekBar),
+            ),
+          for (final button in ReaderToolbarButton.values)
+            if (!layout.contains(button) &&
+                button.availableWith(translation: translation))
+              ListTile(
+                leading: Icon(button.icon),
+                title: Text(button.toLocale(sheet)),
+                onTap: () => Navigator.pop(sheet, withButton(button)),
+              ),
+        ],
+      ),
+    ),
+  ),
+);
+
+/// The toolbar's two rows, below the page.
+class _ToolbarBoard extends StatefulWidget {
+  const _ToolbarBoard({
+    required this.layout,
+    required this.translation,
+    this.onChanged,
+  });
+
+  final ReaderToolbarLayout layout;
+  final bool translation;
+  final ValueChanged<ReaderToolbarLayout>? onChanged;
+
+  @override
+  State<_ToolbarBoard> createState() => _ToolbarBoardState();
+}
+
+class _ToolbarBoardState extends State<_ToolbarBoard> {
   static const _size = kReaderToolbarButtonSize;
 
   /// Room for the remove badges, which stick out of their buttons.
@@ -144,35 +218,12 @@ class _ReaderToolbarPreviewState extends State<ReaderToolbarPreview> {
 
   Future<void> _fill(int slot) async {
     final layout = widget.layout;
-    final withSeekBar = layout.addSeekBar(slot);
-    final next = await showAppBottomSheet<ReaderToolbarLayout>(
-      context: context,
-      builder: (sheet) => SafeArea(
-        top: false,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: sheet.height * .6),
-          child: ListView(
-            shrinkWrap: true,
-            children: [
-              if (withSeekBar != null)
-                ListTile(
-                  leading: const Icon(kReaderToolbarSeekBarIcon),
-                  title: Text(sheet.l10n.readerToolbarSeekBar),
-                  onTap: () => Navigator.pop(sheet, withSeekBar),
-                ),
-              for (final button in ReaderToolbarButton.values)
-                if (!layout.contains(button) &&
-                    button.availableWith(translation: widget.translation))
-                  ListTile(
-                    leading: Icon(button.icon),
-                    title: Text(button.toLocale(sheet)),
-                    onTap: () =>
-                        Navigator.pop(sheet, layout.place(button, slot)),
-                  ),
-            ],
-          ),
-        ),
-      ),
+    final next = await _pickToolbarItem(
+      context,
+      layout: layout,
+      translation: widget.translation,
+      withSeekBar: layout.addSeekBar(slot),
+      withButton: (button) => layout.place(button, slot),
     );
     if (next != null && mounted) widget.onChanged?.call(next);
   }
@@ -216,38 +267,19 @@ class _ReaderToolbarPreviewState extends State<ReaderToolbarPreview> {
         ? Duration.zero
         : const Duration(milliseconds: 180);
 
-    Widget draggable(
-      Object what,
-      Widget child, {
-      VoidCallback? onGrab,
-    }) => RawGestureDetector(
-      behavior: HitTestBehavior.opaque,
-      excludeFromSemantics: true,
-      gestures: {
-        // Short, yet long enough to scroll the page from here.
-        LongPressGestureRecognizer:
-            GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
-              () => LongPressGestureRecognizer(
-                duration: const Duration(milliseconds: 150),
-              ),
-              (recognizer) => recognizer
-                ..onLongPressStart = (details) {
-                  _dragged = what;
-                  if (widget.layout.seekBar case final bar?) {
-                    _grip =
-                        _columnAt(_toBoard(details.globalPosition)) -
-                        bar.start % kReaderToolbarColumns;
-                  }
-                  HapticFeedback.mediumImpact();
-                  _dragTo(details.globalPosition);
-                }
-                ..onLongPressMoveUpdate = ((details) =>
-                    _dragTo(details.globalPosition))
-                ..onLongPressEnd = ((_) => _drop())
-                ..onLongPressCancel = (() {
-                  if (_dragged == what) _drop();
-                }),
-            ),
+    Widget draggable(Object what, Widget child) => _HoldToDrag(
+      onGrab: (global) {
+        _dragged = what;
+        if (widget.layout.seekBar case final bar?) {
+          _grip =
+              _columnAt(_toBoard(global)) - bar.start % kReaderToolbarColumns;
+        }
+        HapticFeedback.mediumImpact();
+        _dragTo(global);
+      },
+      onMove: _dragTo,
+      onDrop: () {
+        if (_dragged == what) _drop();
       },
       child: child,
     );
@@ -368,25 +400,7 @@ class _ReaderToolbarPreviewState extends State<ReaderToolbarPreview> {
                 Positioned.fill(
                   child: IgnorePointer(
                     child: ExcludeSemantics(
-                      child: Center(
-                        child: glass
-                            ? AppleGlassReaderSlider(
-                                currentIndex: 2,
-                                pageCount: 12,
-                                reversed: false,
-                                shade: ReaderOverlayColors.glassShade,
-                                onChanged: (_) {},
-                                fallback: const SizedBox.shrink(),
-                              )
-                            : BrandPageSeekBar(
-                                currentValue: 2,
-                                maxValue: 12,
-                                onChanged: (_) {},
-                                capsuleColor: readerNavSurface(
-                                  context.theme.colorScheme,
-                                ),
-                              ),
-                      ),
+                      child: Center(child: _PreviewSlider(glass: glass)),
                     ),
                   ),
                 ),
@@ -482,6 +496,67 @@ class _ReaderToolbarPreviewState extends State<ReaderToolbarPreview> {
               widget.onChanged!(moved(to)),
     };
   }
+}
+
+/// Hold [child] for a moment to drag it, short enough to feel at once yet long
+/// enough to scroll the page from here.
+class _HoldToDrag extends StatelessWidget {
+  const _HoldToDrag({
+    required this.onGrab,
+    required this.onMove,
+    required this.onDrop,
+    required this.child,
+  });
+
+  final ValueChanged<Offset> onGrab;
+  final ValueChanged<Offset> onMove;
+  final VoidCallback onDrop;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => RawGestureDetector(
+    behavior: HitTestBehavior.opaque,
+    excludeFromSemantics: true,
+    gestures: {
+      LongPressGestureRecognizer:
+          GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
+            () => LongPressGestureRecognizer(
+              duration: const Duration(milliseconds: 150),
+            ),
+            (recognizer) => recognizer
+              ..onLongPressStart = ((details) => onGrab(details.globalPosition))
+              ..onLongPressMoveUpdate = ((details) =>
+                  onMove(details.globalPosition))
+              ..onLongPressEnd = ((_) => onDrop())
+              ..onLongPressCancel = onDrop,
+          ),
+    },
+    child: child,
+  );
+}
+
+/// The page slider as the reader draws it.
+class _PreviewSlider extends StatelessWidget {
+  const _PreviewSlider({required this.glass});
+
+  final bool glass;
+
+  @override
+  Widget build(BuildContext context) => glass
+      ? AppleGlassReaderSlider(
+          currentIndex: 2,
+          pageCount: 12,
+          reversed: false,
+          shade: ReaderOverlayColors.glassShade,
+          onChanged: (_) {},
+          fallback: const SizedBox.shrink(),
+        )
+      : BrandPageSeekBar(
+          currentValue: 2,
+          maxValue: 12,
+          onChanged: (_) {},
+          capsuleColor: readerNavSurface(context.theme.colorScheme),
+        );
 }
 
 /// A dashed circle that offers what can go there.

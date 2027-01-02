@@ -21,6 +21,9 @@ Future<Object?> _decodeMihonDocumentInBackground(Uint8List bytes) =>
 Future<List<String>> _verifyApkSignersInBackground(Uint8List apk) =>
     Isolate.run(() => verifyApkSigners(apk));
 
+Future<ApkManifest> _readApkManifestInBackground(Uint8List apk) =>
+    Isolate.run(() => readApkManifest(apk));
+
 final _keiyoushiIndex = Uri.parse(
   'https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json',
 );
@@ -303,9 +306,7 @@ Map<String, Object?>? _mihonLegacyPackage(
       language.length > 32) {
     return null;
   }
-  final label = name.startsWith('Tachiyomi: ')
-      ? name.substring('Tachiyomi: '.length)
-      : name;
+  final label = _extensionLabel(name);
   if (label.trim().isEmpty || label.length > 160) return null;
   return {
     'id': id,
@@ -318,6 +319,11 @@ Map<String, Object?>? _mihonLegacyPackage(
     'sources': _mihonSourceIds(value['sources']),
   };
 }
+
+/// An extension's name without the prefix its app label carries.
+String _extensionLabel(String name) => name.startsWith('Tachiyomi: ')
+    ? name.substring('Tachiyomi: '.length)
+    : name;
 
 /// Mihon loads manga extensions only; Aniyomi's anime extensions share the
 /// stores but not the API.

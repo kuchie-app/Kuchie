@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reading_widget_name">Okumaya devam et</string>
+    <string name="reading_widget_description">Kaldığın yerden devam et.</string>
+    <string name="reading_widget_empty">Burada görmek için Kuchie\'de bir şey oku.</string>
+</resources>

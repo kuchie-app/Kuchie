@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reading_widget_name">続きを読む</string>
+    <string name="reading_widget_description">前回の続きから読めます。</string>
+    <string name="reading_widget_empty">Kuchie で何か読むとここに表示されます。</string>
+</resources>

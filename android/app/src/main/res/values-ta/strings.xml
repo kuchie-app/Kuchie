@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reading_widget_name">தொடர்ந்து படி</string>
+    <string name="reading_widget_description">விட்ட இடத்திலிருந்து தொடருங்கள்.</string>
+    <string name="reading_widget_empty">இங்கே காண Kuchie-இல் ஏதாவது படியுங்கள்.</string>
+</resources>

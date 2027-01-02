@@ -12,10 +12,13 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../global_providers/global_providers.dart';
+import '../../../../../utils/device_name.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/app_bottom_sheet.dart';
 import '../../../../../widgets/compact_switch.dart';
 import '../../../../../widgets/ios/ios_settings_group_scope.dart';
+import '../../../../../widgets/panel/panel_rows.dart';
+import '../../../../../widgets/panel/panel_sheet.dart';
 import '../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
 import '../../../../settings/widgets/settings_group_card/settings_group_card.dart';
@@ -35,34 +38,43 @@ import 'page_translation_text.dart';
 /// Translate pages on or off. Off and greyed out where the device cannot
 /// translate.
 class PageTranslationSwitchTile extends ConsumerWidget {
-  const PageTranslationSwitchTile({super.key, this.showSubtitle = true});
+  const PageTranslationSwitchTile({super.key, this.panel = false});
 
-  final bool showSubtitle;
+  /// A row on the reader's panel, without the line of explanation.
+  final bool panel;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final available = ref.watch(pageTranslationPossibleProvider) ?? false;
     final enabled = ref.watch(pageTranslationEnabledProvider) ?? false;
+    final title = localText(context, 'Translate pages', 'Terjemahkan halaman');
+    final onChanged = available
+        ? (bool value) {
+            ref.read(pageTranslationEnabledProvider.notifier).update(value);
+            ref.read(pageTranslationServiceProvider).resetFailures();
+          }
+        : null;
+    if (panel) {
+      return PanelSwitchRow(
+        icon: FluentIcons.translate_24_regular,
+        title: title,
+        value: enabled && available,
+        onChanged: onChanged,
+      );
+    }
     return CompactSwitchListTile(
       controlAffinity: ListTileControlAffinity.trailing,
       secondary: const Icon(FluentIcons.translate_24_regular),
-      title: Text(localText(context, 'Translate pages', 'Terjemahkan halaman')),
-      subtitle: showSubtitle
-          ? Text(
-              localText(
-                context,
-                'Written over the page in your language',
-                'Ditulis di atas halaman dalam bahasamu',
-              ),
-            )
-          : null,
+      title: Text(title),
+      subtitle: Text(
+        localText(
+          context,
+          'Written over the page in your language',
+          'Ditulis di atas halaman dalam bahasamu',
+        ),
+      ),
       value: enabled && available,
-      onChanged: available
-          ? (value) {
-              ref.read(pageTranslationEnabledProvider.notifier).update(value);
-              ref.read(pageTranslationServiceProvider).resetFailures();
-            }
-          : null,
+      onChanged: onChanged,
     );
   }
 }
@@ -127,28 +139,34 @@ class PageCleanModelTile extends ConsumerWidget {
 
   final bool onlyWhenMissing;
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  /// Whether there is anything to say about the model.
+  static bool shown(WidgetRef ref, {bool onlyWhenMissing = false}) {
     final state = ref.watch(pageCleanModelProvider);
     // The switch above, whether pages are being translated or not.
     final on =
         (ref.watch(pageCleanEnabledProvider) ?? false) &&
         (ref.watch(pageTranslationPossibleProvider) ?? false) &&
         ref.watch(pageCleanPossibleProvider);
-    final model = ref.read(pageCleanModelProvider.notifier);
-    final kind = model.kind;
     final here =
         state == CleanModelState.ready || state == CleanModelState.downloading;
     // The reader's sheet shows only a download on its way or one that
     // failed: no model is a choice, not something missing.
-    if (state == CleanModelState.checking ||
-        !(on || here) ||
-        (onlyWhenMissing &&
+    return state != CleanModelState.checking &&
+        (on || here) &&
+        !(onlyWhenMissing &&
             (state == CleanModelState.ready ||
-                state == CleanModelState.missing))) {
+                state == CleanModelState.missing));
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!shown(ref, onlyWhenMissing: onlyWhenMissing)) {
       return const SizedBox.shrink();
     }
     final colors = context.theme.colorScheme;
+    final model = ref.read(pageCleanModelProvider.notifier);
+    final kind = model.kind;
+    final state = ref.watch(pageCleanModelProvider);
     final size = '${kind.sizeMb} MB';
     final Widget subtitle;
     final Widget trailing;
@@ -226,7 +244,7 @@ class PageCleanModelTile extends ConsumerWidget {
             'Teks di atas gambar diberi label terjemahan',
           ),
         );
-        trailing = const Icon(FluentIcons.chevron_right_24_regular);
+        trailing = const RowChevron();
     }
     final name = state == CleanModelState.missing
         ? localText(context, 'No model', 'Tanpa model')
@@ -288,7 +306,10 @@ Future<bool> _confirmDelete(BuildContext context, CleanModel model) async =>
 
 /// "Translate from" and "Translate to", each opening a list of languages.
 class PageTranslationLanguageTiles extends ConsumerWidget {
-  const PageTranslationLanguageTiles({super.key});
+  const PageTranslationLanguageTiles({super.key, this.panel = false});
+
+  /// A card on the reader's panel, together with the switch.
+  final bool panel;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -305,6 +326,29 @@ class PageTranslationLanguageTiles extends ConsumerWidget {
     final targetLabel = followsApp
         ? '$targetName · ${_appLanguageLabel(context)}'
         : targetName;
+    if (panel) {
+      return PanelCard(
+        children: [
+          const PageTranslationSwitchTile(panel: true),
+          PanelRow(
+            key: const ValueKey('translation-from'),
+            icon: FluentIcons.text_grammar_settings_24_regular,
+            title: localText(context, 'Translate from', 'Terjemahkan dari'),
+            value: sourceLabel,
+            enabled: available,
+            onTap: () => _choose(context, ref, source: true),
+          ),
+          PanelRow(
+            key: const ValueKey('translation-to'),
+            icon: FluentIcons.local_language_24_regular,
+            title: localText(context, 'Translate to', 'Terjemahkan ke'),
+            value: targetLabel,
+            enabled: available,
+            onTap: () => _choose(context, ref, source: false),
+          ),
+        ],
+      );
+    }
     // iOS Settings: plain rows with the language at the end.
     if (IOSSettingsGroupScope.of(context)) {
       return Column(
@@ -338,7 +382,7 @@ class PageTranslationLanguageTiles extends ConsumerWidget {
           leading: const Icon(FluentIcons.text_grammar_settings_24_regular),
           title: Text(localText(context, 'Translate from', 'Terjemahkan dari')),
           subtitle: Text(sourceLabel),
-          trailing: const Icon(FluentIcons.chevron_right_24_regular),
+          trailing: const RowChevron(),
           onTap: () => _choose(context, ref, source: true),
         ),
         ListTile(
@@ -347,7 +391,7 @@ class PageTranslationLanguageTiles extends ConsumerWidget {
           leading: const Icon(FluentIcons.local_language_24_regular),
           title: Text(localText(context, 'Translate to', 'Terjemahkan ke')),
           subtitle: Text(targetLabel),
-          trailing: const Icon(FluentIcons.chevron_right_24_regular),
+          trailing: const RowChevron(),
           onTap: () => _choose(context, ref, source: false),
         ),
       ],
@@ -378,77 +422,54 @@ class PageTranslationLanguageTiles extends ConsumerWidget {
         ? ref.read(pageTranslationTargetProvider)
         : ref.read(pageTranslationSourceProvider);
     // A record, so "detect" / "app language" (null) differs from a dismiss.
-    final chosen = await showAppBottomSheet<(String?,)>(
+    final chosen = await showPanelSheet<(String?,)>(
       context: context,
-      builder: (sheet) {
-        final check = Icon(
-          FluentIcons.checkmark_24_regular,
-          color: sheet.theme.colorScheme.primary,
-        );
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+      title: source
+          ? localText(context, 'Translate from', 'Terjemahkan dari')
+          : localText(context, 'Translate to', 'Terjemahkan ke'),
+      cards: (sheet) => [
+        PanelCard(
           children: [
-            AppSheetHeader(
-              title: source
-                  ? localText(sheet, 'Translate from', 'Terjemahkan dari')
-                  : localText(sheet, 'Translate to', 'Terjemahkan ke'),
-            ),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                padding: EdgeInsets.only(
-                  bottom: MediaQuery.paddingOf(sheet).bottom + 8,
-                ),
-                children: [
-                  ListTile(
-                    title: Text(
-                      source ? _detectLabel(sheet) : _appLanguageLabel(sheet),
-                    ),
-                    subtitle: Text(
-                      source
-                          ? localText(
-                              sheet,
-                              'Recommended. Each page is checked on its own.',
-                              'Disarankan. Bahasa tiap halaman dikenali '
-                                  'sendiri.',
-                            )
-                          : translationTargets[appTarget] ?? appTarget,
-                    ),
-                    trailing: current == null ? check : null,
-                    onTap: () => Navigator.pop(sheet, (null,)),
-                  ),
-                  const Divider(indent: 16, endIndent: 16),
-                  for (final MapEntry(:key, :value)
-                      in translationTargets.entries)
-                    ListTile(
-                      title: Text(value),
-                      // Translating a language into itself does nothing:
-                      // say so rather than leave the pages untouched.
-                      subtitle: key == other
-                          ? Text(
-                              source
-                                  ? localText(
-                                      sheet,
-                                      'Same as the language you translate to',
-                                      'Sama dengan bahasa tujuan',
-                                    )
-                                  : localText(
-                                      sheet,
-                                      'Same as the language you translate from',
-                                      'Sama dengan bahasa asal',
-                                    ),
-                            )
-                          : null,
-                      trailing: key == current ? check : null,
-                      onTap: () => Navigator.pop(sheet, (key,)),
-                    ),
-                ],
-              ),
+            PanelCheckRow(
+              title: source ? _detectLabel(sheet) : _appLanguageLabel(sheet),
+              subtitle: source
+                  ? localText(
+                      sheet,
+                      'Recommended. Each page is checked on its own.',
+                      'Disarankan. Bahasa tiap halaman dikenali sendiri.',
+                    )
+                  : translationTargets[appTarget] ?? appTarget,
+              chosen: current == null,
+              onTap: () => Navigator.pop(sheet, (null,)),
             ),
           ],
-        );
-      },
+        ),
+        PanelCard(
+          children: [
+            for (final MapEntry(:key, :value) in translationTargets.entries)
+              PanelCheckRow(
+                title: value,
+                // Translating a language into itself does nothing: say so
+                // rather than leave the pages untouched.
+                subtitle: key != other
+                    ? null
+                    : source
+                    ? localText(
+                        sheet,
+                        'Same as the language you translate to',
+                        'Sama dengan bahasa tujuan',
+                      )
+                    : localText(
+                        sheet,
+                        'Same as the language you translate from',
+                        'Sama dengan bahasa asal',
+                      ),
+                chosen: key == current,
+                onTap: () => Navigator.pop(sheet, (key,)),
+              ),
+          ],
+        ),
+      ],
     );
     if (chosen == null) return;
     final (code,) = chosen;
@@ -498,7 +519,7 @@ class PageTranslationEngineTiles extends ConsumerWidget {
             key: const ValueKey('translation-apple'),
             enabled: apple,
             leading: radio(appleChosen && apple, apple),
-            title: const Text('Apple Translation'),
+            title: Text(deviceText('Apple Translation')),
             subtitle: Text(
               apple || capabilities == null
                   ? localText(
@@ -584,6 +605,7 @@ Future<void> showPageTranslationSheet(
   required VoidCallback onAllSettings,
 }) => showAppBottomSheet<void>(
   context: context,
+  toBottomEdge: true,
   builder: (sheet) => _PageTranslationSheet(
     onAllSettings: () {
       Navigator.pop(sheet);
@@ -602,72 +624,66 @@ class _PageTranslationSheet extends ConsumerWidget {
     final possible = ref.watch(pageTranslationPossibleProvider);
     final active = ref.watch(pageTranslationActiveProvider);
     final showingOriginal = ref.watch(pageTranslationShowOriginalProvider);
-    return SingleChildScrollView(
-      padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppSheetHeader(
-            title: localText(context, 'Translation', 'Terjemahan'),
-          ),
-          if (possible == false)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-              child: Text(
-                localText(
-                  context,
-                  'Translating pages needs iOS 18, or Google Cloud or AI '
-                      'Translate set up in all translation settings.',
-                  'Menerjemahkan halaman butuh iOS 18, atau Google Cloud atau '
-                      'AI Translate yang diatur di semua pengaturan terjemahan.',
-                ),
-                style: TextStyle(color: context.theme.colorScheme.error),
-              ),
+    return PanelSheet(
+      title: localText(context, 'Translation', 'Terjemahan'),
+      children: [
+        if (possible == false)
+          PanelNote(
+            localText(
+              context,
+              'Translating pages needs iOS 18, or Google Cloud or AI '
+                  'Translate set up in all translation settings.',
+              'Menerjemahkan halaman butuh iOS 18, atau Google Cloud atau '
+                  'AI Translate yang diatur di semua pengaturan terjemahan.',
             ),
-          const PageTranslationSwitchTile(showSubtitle: false),
-          const PageTranslationLanguageTiles(),
-          // While reading: the drawing model's download, or that it is
-          // missing, so text over art left with a label is explained.
-          if (active) const PageCleanModelTile(onlyWhenMissing: true),
-          if (active)
-            CompactSwitchListTile(
-              key: const ValueKey('translation-show-original'),
-              controlAffinity: ListTileControlAffinity.trailing,
-              secondary: const Icon(FluentIcons.eye_24_regular),
-              title: Text(
-                localText(context, 'Show original', 'Tampilkan teks asli'),
-              ),
-              subtitle: Text(
-                localText(
+            error: true,
+          ),
+        const PageTranslationLanguageTiles(panel: true),
+        if (active)
+          PanelCard(
+            children: [
+              // While reading: the drawing model's download, or that it is
+              // missing, so text over art left with a label is explained.
+              if (PageCleanModelTile.shown(ref, onlyWhenMissing: true))
+                const PageCleanModelTile(onlyWhenMissing: true),
+              PanelSwitchRow(
+                key: const ValueKey('translation-show-original'),
+                icon: FluentIcons.eye_24_regular,
+                title: localText(
+                  context,
+                  'Show original',
+                  'Tampilkan teks asli',
+                ),
+                subtitle: localText(
                   context,
                   'Hides the translations on every page until you turn '
                       'this off. Long press a page for that page only.',
                   'Menyembunyikan terjemahan di semua halaman sampai ini '
                       'dimatikan. Tahan halaman untuk halaman itu saja.',
                 ),
+                value: showingOriginal,
+                onChanged: (_) => ref
+                    .read(pageTranslationShowOriginalProvider.notifier)
+                    .toggle(),
               ),
-              value: showingOriginal,
-              onChanged: (_) => ref
-                  .read(pageTranslationShowOriginalProvider.notifier)
-                  .toggle(),
-            ),
-          const Divider(indent: 16, endIndent: 16),
-          ListTile(
-            key: const ValueKey('translation-all-settings'),
-            leading: const Icon(FluentIcons.settings_24_regular),
-            title: Text(
-              localText(
+            ],
+          ),
+        PanelCard(
+          children: [
+            PanelRow(
+              key: const ValueKey('translation-all-settings'),
+              icon: FluentIcons.settings_24_regular,
+              title: localText(
                 context,
                 'All translation settings',
                 'Semua pengaturan terjemahan',
               ),
+              trailing: const SettingsChevron(),
+              onTap: onAllSettings,
             ),
-            trailing: const Icon(FluentIcons.chevron_right_24_regular),
-            onTap: onAllSettings,
-          ),
-        ],
-      ),
+          ],
+        ),
+      ],
     );
   }
 }

@@ -41,6 +41,8 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
     _restored = false;
     _restoring = null;
     _asked = {};
+    _found.clear();
+    ref.onDispose(_stopShowing);
     // A title without a known cover gets it once kept, as in the Library.
     ref.listen(localCoverEpochProvider, (_, _) => _fillCovers());
     return (
@@ -135,12 +137,13 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
         )).entries)
           if (value.read) key,
       };
-      final covers = {
-        for (final book in library)
-          book.id: localSeriesCoverUrl(book, catalog.keptCover),
-      };
+      final byId = {for (final book in library) book.id: book};
       List<ChapterWithMangaDto> rows(LocalMangaUpdate update) =>
-          localUpdateRows(update, registry, covers[update.seriesId]);
+          localUpdateRows(
+            update,
+            registry,
+            localSeriesCoverUrl(byId[update.seriesId]!, catalog.keptCover),
+          );
 
       // Nothing listed yet: the chapter lists kept here know the recent ones.
       if (state.items.isEmpty) {
@@ -169,6 +172,7 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
       final listedBefore = {
         for (final item in state.items) '${item.mangaId}:${item.url}',
       };
+      final counted = Stopwatch()..start();
       final result = await loadLocalUpdates(
         services.sources,
         [
@@ -182,27 +186,30 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
         ],
         baseline: _baseline,
         onProgress: (checked, total) {
-          if (!discarded) _set(progress: (checked, total));
+          // Nobody reads a count that changes more often than this.
+          if (discarded ||
+              checked > 0 &&
+                  checked < total &&
+                  counted.elapsedMilliseconds < 100) {
+            return;
+          }
+          counted.reset();
+          _set(progress: (checked, total));
         },
         onUpdate: (update) {
           if (discarded) return;
           final shown = rows(update);
-          _show(shown);
-          _save(catalog, registry);
-          final book = library.firstWhereOrNull(
-            (book) => book.id == update.seriesId,
+          _showSoon(shown);
+          _saveNowAndThen(catalog, registry);
+          _autoSaving = _autoSaving.then(
+            (_) => _autoDownload(
+              update,
+              byId[update.seriesId]!,
+              shown,
+              readChapters,
+              listedBefore,
+            ),
           );
-          if (book != null) {
-            _autoSaving = _autoSaving.then(
-              (_) => _autoDownload(
-                update,
-                book,
-                shown,
-                readChapters,
-                listedBefore,
-              ),
-            );
-          }
         },
         readChapters: readChapters,
         stopped: () => stopped,
@@ -211,8 +218,9 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
           if (discarded) return;
           details[book] = () =>
               refreshLocalDetails(services, book, source, manga);
+          // Before this title counts as asked: its chapters are not in yet.
+          if (details.length % 10 == 0) _saveNowAndThen(catalog, registry);
           _asked[book.id] = DateTime.now().millisecondsSinceEpoch;
-          if (details.length % 10 == 0) _save(catalog, registry);
         },
         skip: !skipNotStarted && !skipUnread
             ? null
@@ -227,6 +235,7 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
               },
       );
       if (discarded) return;
+      _showFound();
       // A title leaves the list when its source has nothing new anymore; one
       // that didn't answer stays.
       final listed = {for (final book in library) localLibraryId(book.id)}
@@ -260,8 +269,12 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
         unawaited(_refreshMetadata(details));
       }
     } catch (_) {
-      if (!discarded) _set(running: false, failed: state.failed + 1);
+      if (!discarded) {
+        _showFound();
+        _set(running: false, failed: state.failed + 1);
+      }
     } finally {
+      if (!discarded) _stopShowing();
       mode.close();
     }
   }
@@ -343,6 +356,31 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
     unanswered: unanswered ?? state.unanswered,
   );
 
+  /// Chapters found since the list last changed.
+  final _found = <ChapterWithMangaDto>[];
+  Timer? _showing;
+
+  /// Shows [rows], at most once a second: a large library's check can find
+  /// some many times a second, and each time the whole list is drawn again.
+  void _showSoon(List<ChapterWithMangaDto> rows) {
+    _found.addAll(rows);
+    if (_showing == null) _showFound();
+  }
+
+  void _showFound() {
+    _stopShowing();
+    if (_found.isEmpty) return;
+    final rows = [..._found];
+    _found.clear();
+    _show(rows);
+    _showing = Timer(const Duration(seconds: 1), _showFound);
+  }
+
+  void _stopShowing() {
+    _showing?.cancel();
+    _showing = null;
+  }
+
   /// Puts the titles' new chapters in the list, newest first. Chapters listed
   /// before keep the time they were found.
   void _show(List<ChapterWithMangaDto> rows) {
@@ -354,15 +392,15 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
       return;
     }
     final items = [
-      for (final row in rows) known[row.id] ?? row,
-      for (final item in state.items)
-        if (!titles.contains(item.mangaId)) item,
+      for (final item in [
+        for (final row in rows) known[row.id] ?? row,
+        for (final item in state.items)
+          if (!titles.contains(item.mangaId)) item,
+      ])
+        (at: int.parse(item.fetchedAt), item: item),
     ];
-    mergeSort(
-      items,
-      compare: (a, b) => int.parse(b.fetchedAt) - int.parse(a.fetchedAt),
-    );
-    _set(items: List.unmodifiable(items));
+    mergeSort(items, compare: (a, b) => b.at - a.at);
+    _set(items: List.unmodifiable([for (final row in items) row.item]));
   }
 
   /// Fills in the covers of rows listed before their title's cover was
@@ -384,9 +422,7 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
             );
             if (url == null) return item;
             changed = true;
-            return item.copyWith(
-              manga: item.manga.copyWith(thumbnailUrl: url),
-            );
+            return item.copyWith(manga: item.manga.copyWith(thumbnailUrl: url));
           }()
         else
           item,
@@ -401,29 +437,29 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
     final registry = ref.read(localChapterRegistryProvider);
     final services = await ref.read(localCollectionServicesProvider.future);
     final catalog = services.catalog;
+    final listed = {
+      for (final item in state.items)
+        item.id: (registry[item.id]!.seriesId, item.url),
+    };
+    final series = {for (final (id, _) in listed.values) id};
     final saved = {
       for (final book in await catalog.list())
-        book.id: {for (final chapter in book.chapters) chapter.id},
+        if (series.contains(book.id))
+          for (final chapter in book.chapters) (book.id, chapter.id),
     };
-    final marks = <String, Map<String, LocalChapterMarks>>{};
-    for (final item in state.items) {
-      final id = registry[item.id]!.seriesId;
-      marks[id] ??= await catalog.chapterMarks(id);
-    }
+    final marks = await catalog.marksOf(listed.values);
     if (!ref.mounted) return;
     // Chapters listed while that was read keep what they say.
     var changed = false;
     final items = [
       for (final item in state.items)
-        if (marks[registry[item.id]!.seriesId] case final known?)
+        if (listed[item.id] case final chapter?)
           () {
-            final mark = known[item.url];
+            final mark = marks[chapter];
             final user = item.user.copyWith(
               isRead: mark?.read ?? false,
               isBookmarked: mark?.bookmarked ?? false,
-              isDownloaded:
-                  saved[registry[item.id]!.seriesId]?.contains(item.url) ??
-                  false,
+              isDownloaded: saved.contains(chapter),
             );
             if (user == item.user) return item;
             changed = true;
@@ -435,16 +471,34 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
     if (changed) _set(items: List.unmodifiable(items));
   }
 
+  var _savedAt = DateTime(0);
+
+  /// [_save] while a check runs. What is not saved yet when Kuchie closes is
+  /// asked again.
+  void _saveNowAndThen(LocalCatalog catalog, LocalChapterRegistry registry) {
+    if (DateTime.now().difference(_savedAt).inSeconds.abs() < 5) return;
+    _showFound();
+    _save(catalog, registry);
+  }
+
+  /// Each row as it is saved, so a save writes out only the new ones.
+  static final _rowJson = Expando<String>();
+
   void _save(LocalCatalog catalog, LocalChapterRegistry registry) {
-    final json = jsonEncode({
+    _savedAt = DateTime.now();
+    final rows = [
+      for (final item in state.items)
+        _rowJson[item] ??= jsonEncode({
+          'series': registry[item.id]!.seriesId,
+          'row': item.toJson(),
+        }),
+    ].join(',');
+    final rest = jsonEncode({
       'checkedAt': state.checkedAt?.millisecondsSinceEpoch,
       'asked': _asked,
       'unanswered': state.unanswered.toList(),
-      'rows': [
-        for (final item in state.items)
-          {'series': registry[item.id]!.seriesId, 'row': item.toJson()},
-      ],
     });
+    final json = '${rest.substring(0, rest.length - 1)},"rows":[$rows]}';
     _saving = _saving.then((_) async {
       try {
         final partial = File('${catalog.updatesFile.path}.part');
@@ -477,21 +531,21 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
         for (final book in books)
           if (book.inLibrary) book.id: book,
       };
-      final seen = <String, Set<String>>{};
+      final rows = [
+        for (final entry in data['rows'] as List)
+          if (library[(entry as Map)['series']] case final book?)
+            (book: book, row: entry['row'] as Map<String, dynamic>),
+      ];
+      final marks = await catalog.marksOf([
+        for (final (:book, :row) in rows) (book.id, row['url'] as String),
+      ]);
       final items = <ChapterWithMangaDto>[];
-      for (final entry in data['rows'] as List) {
-        final book = library[(entry as Map)['series']];
-        if (book == null) continue;
-        final row = entry['row'] as Map<String, dynamic>;
+      for (final (:book, :row) in rows) {
         final chapterId = row['url'] as String;
-        final done = seen[book.id] ??= {
-          for (final chapter in book.chapters) chapter.id,
-          for (final MapEntry(:key, :value) in (await catalog.chapterMarks(
-            book.id,
-          )).entries)
-            if (value.read) key,
-        };
-        if (done.contains(chapterId)) continue;
+        if ((marks[(book.id, chapterId)]?.read ?? false) ||
+            book.chapters.any((chapter) => chapter.id == chapterId)) {
+          continue;
+        }
         registry.register((
           seriesId: book.id,
           chapterId: chapterId,
@@ -648,13 +702,14 @@ List<ChapterWithMangaDto> localUpdateRows(
 ];
 
 /// The cover the shared screens' images load: the user's or kept cover as a
-/// file, else the source's link.
+/// file, else the source's link, else an imported file's first page.
 String? localSeriesCoverUrl(
   LocalSeries book,
   File? Function(String seriesId) keptCover,
 ) {
   if (book.customCover case final custom?) return custom.uri.toString();
   if (keptCover(book.id) case final kept?) return kept.uri.toString();
+  if (book.isFile) return book.chapters.firstOrNull?.cover?.uri.toString();
   return book.source?.cover?.toString();
 }
 

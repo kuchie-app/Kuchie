@@ -8,9 +8,12 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../constants/app_theme.dart';
+import '../../../../utils/device_name.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../utils/platform/refresh_rate.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/ios/scroll_under_scaffold.dart';
+import '../../../../widgets/settings_list_view.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../app_icon/data/apple_app_icon.dart';
 import '../../../app_icon/presentation/app_icon_settings_tile.dart';
@@ -28,6 +31,7 @@ import 'widgets/grid_cover_width_slider/grid_cover_width_slider.dart';
 import 'widgets/is_true_black/is_true_black_tile.dart';
 import 'widgets/liquid_glass/liquid_glass_tile.dart';
 import 'widgets/reading_widget/reading_widget_settings_tile.dart';
+import 'widgets/refresh_rate/highest_refresh_rate_tile.dart';
 
 class AppearanceScreen extends ConsumerWidget {
   const AppearanceScreen({super.key});
@@ -44,7 +48,7 @@ class AppearanceScreen extends ConsumerWidget {
         child: Center(
           child: ConstrainedBox(
             constraints: settingsPageConstraints(context),
-            child: ListView(
+            child: SettingsListView(
               padding: settingsPagePadding(context),
               children: [
                 SettingsGroupHeading(
@@ -83,7 +87,7 @@ class AppearanceScreen extends ConsumerWidget {
                         id: 'liquidGlass',
                         child: LiquidGlassTile(),
                       ),
-                    if (AppleAppIcon.isIOS)
+                    if (AppleAppIcon.supported)
                       const SettingsHighlightTarget(
                         id: 'appIcon',
                         child: AppIconSettingsTile(),
@@ -93,7 +97,7 @@ class AppearanceScreen extends ConsumerWidget {
                         id: 'downloadIsland',
                         child: DownloadIslandSettingsTile(),
                       ),
-                    if (ReadingWidgetSettingsTile.isIOS)
+                    if (ReadingWidgetSettingsTile.supported)
                       const SettingsHighlightTarget(
                         id: 'readingWidget',
                         child: ReadingWidgetSettingsTile(),
@@ -107,6 +111,11 @@ class AppearanceScreen extends ConsumerWidget {
                         id: 'lockToPortrait',
                         child: ForcePortraitTile(),
                       ),
+                    if (canRaiseRefreshRate)
+                      const SettingsHighlightTarget(
+                        id: 'highestRefreshRate',
+                        child: HighestRefreshRateTile(),
+                      ),
                   ],
                 ),
                 SettingsGroupHeading(label: context.l10n.animations),
@@ -118,7 +127,7 @@ class AppearanceScreen extends ConsumerWidget {
                     ),
                   ],
                 ),
-                SettingsGroupFooter(context.l10n.animationsFooter),
+                SettingsGroupFooter(deviceText(context.l10n.animationsFooter)),
                 SettingsGroupHeading(label: context.l10n.coverGrid),
                 const SettingsGroupCard(
                   children: [

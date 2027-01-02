@@ -23,6 +23,11 @@ class AccountAccess {
       canEditRoles || (user?.permissions.contains(permission) ?? false),
   };
 
+  /// The server said no. Kuchie may also not know yet, as while it asks or
+  /// can't: the buttons wait then, but nothing says the account may not.
+  bool denies(Enum$UserPermission permission) =>
+      capability == AccountCapability.supported && !allows(permission);
+
   bool get canEditRoles =>
       capability == AccountCapability.supported &&
       (user?.roles.contains(Enum$UserRole.ADMIN) ?? false);

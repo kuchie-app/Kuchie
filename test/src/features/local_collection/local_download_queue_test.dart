@@ -10,6 +10,7 @@ import 'package:kuchie/src/features/local_collection/data/local_catalog.dart';
 import 'package:kuchie/src/features/local_collection/data/local_download_lifecycle.dart';
 import 'package:kuchie/src/features/local_collection/data/local_download_queue.dart';
 import 'package:kuchie/src/features/local_collection/data/local_preferences.dart';
+import 'package:kuchie/src/features/local_collection/data/local_sources.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -47,6 +48,46 @@ void main() {
       expect(restarted.value, isEmpty);
     },
   );
+
+  test('hundreds of chapters join the queue in one step', () async {
+    final root = await Directory.systemTemp.createTemp('kuchie-queue-many');
+    addTearDown(() => root.delete(recursive: true));
+    final catalog = LocalCatalog(Directory('${root.path}/catalog'));
+    addTearDown(catalog.close);
+    final file = File('${root.path}/queue.json');
+    final resolving = Completer<List<LocalSourcePage>>();
+    final queue = LocalDownloadQueue(
+      catalog,
+      file,
+      resolveRuntimeChapter: (_, _) => resolving.future,
+    );
+    LocalDownloadRequest chapter(int i) => LocalDownloadRequest(
+      seriesId: 'source:manga',
+      title: 'Manga',
+      chapterId: 'c$i',
+      chapterTitle: 'Chapter $i',
+      pages: const [],
+      runtimeChapter: (sourceId: 'source', locator: '/c$i'),
+    );
+    final lengths = <int>[];
+    queue.addListener(() => lengths.add(queue.value.length));
+    // Chosen twice, or waiting already: once in the queue.
+    final adding = queue.enqueueAll([
+      for (var i = 0; i < 250; i++) chapter(i),
+      chapter(3),
+    ]);
+    await pumpEventQueue();
+    expect(lengths.first, 250);
+    await adding;
+    expect(jsonDecode(await file.readAsString()), hasLength(250));
+    await queue.enqueueAll([chapter(7), chapter(250)]);
+    expect(queue.value, hasLength(251));
+    expect(queue.value.last.request.chapterId, 'c250');
+    expect(queue.value.first.state, LocalDownloadState.downloading);
+    await queue.pauseAll();
+    resolving.complete(const []);
+    await queue.idle;
+  });
 
   test('Mihon chapter resolves new URLs and headers after reopening', () async {
     final root = await Directory.systemTemp.createTemp('kuchie-queue-runtime');

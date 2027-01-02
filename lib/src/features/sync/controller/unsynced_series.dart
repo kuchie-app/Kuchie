@@ -23,7 +23,7 @@ enum UnsyncedReason {
   /// A request for it failed; the next cycle tries again.
   requestFailed,
 
-  /// Added since the last cycle.
+  /// Added since the last cycle, or the cycle ended before its turn.
   waiting;
 
   /// Whether another sync can fix it.
@@ -67,6 +67,9 @@ UnsyncedReason? _reason(
   }
   if (errors[series.id] == SyncSeriesError.requestFailed.name) {
     return UnsyncedReason.requestFailed;
+  }
+  if (errors[series.id] == SyncSeriesError.interrupted.name) {
+    return UnsyncedReason.waiting;
   }
   if (linked.contains(series.id)) return null;
   if (errors[series.id] == SyncSeriesError.notOnServer.name) {

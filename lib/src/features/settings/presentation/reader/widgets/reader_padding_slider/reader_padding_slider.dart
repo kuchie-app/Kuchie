@@ -4,7 +4,6 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -51,7 +50,6 @@ class ReaderSidePaddingSlider extends ConsumerWidget {
     required this.longStrip,
     required this.landscape,
     this.title,
-    this.showIcon = false,
   });
 
   final bool longStrip;
@@ -59,7 +57,6 @@ class ReaderSidePaddingSlider extends ConsumerWidget {
 
   /// Defaults to "Side padding".
   final String? title;
-  final bool showIcon;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -68,7 +65,6 @@ class ReaderSidePaddingSlider extends ConsumerWidget {
       landscape: landscape,
     );
     return SliderSettingTile(
-      icon: showIcon ? FluentIcons.auto_fit_width_24_regular : null,
       title: title ?? context.l10n.sidePadding,
       value: ref.watch(provider) ?? DBKeys.readerPadding.initial,
       getSliderLabel: (value) => '${(value * 100).round()}%',

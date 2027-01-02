@@ -6,6 +6,7 @@ import '../../../../../../constants/enum.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../../widgets/ios/apple_glass_capability.dart';
+import '../../../../../../widgets/ios/side_bar.dart';
 import '../../../../../local_collection/presentation/local_ui.dart';
 import '../../../../../manga_book/presentation/reader/translation/page_translation_settings.dart';
 import '../../../../search/settings_highlight_target.dart';
@@ -57,6 +58,7 @@ class ReaderToolbarPage extends ConsumerWidget {
     }
 
     final pick = ref.read(readerToolbarStyleKeyProvider.notifier).update;
+    final beside = ReaderToolbarPreview.sideBarOf(context) != null;
     // iOS: the toolbar first, then the styles as a check list.
     final ios = settingsUseIOSGroups(context);
     final styles = SettingsHighlightTarget(
@@ -73,7 +75,7 @@ class ReaderToolbarPage extends ConsumerWidget {
                     for (final value in ReaderToolbarStyle.values)
                       SettingsCheckRow(
                         title: value.toLocale(context),
-                        subtitle: _styleNote(context, value),
+                        subtitle: _styleNote(context, value, beside: beside),
                         selected: value == style,
                         onTap: () => pick(value),
                       ),
@@ -110,7 +112,17 @@ class ReaderToolbarPage extends ConsumerWidget {
         ),
         if (ios) ...[const SizedBox(height: 8), styles],
         if (editing) ...[
-          caption(context.l10n.readerToolbarReorder),
+          caption(
+            beside
+                ? localText(
+                    context,
+                    'Hold a button to drag it up or down, and tap + to add '
+                        'something.',
+                    'Tahan tombol untuk menggesernya naik atau turun, dan '
+                        'ketuk + untuk menambah.',
+                  )
+                : context.l10n.readerToolbarReorder,
+          ),
           SettingsGroupHeading(label: context.l10n.readerToolbarButtons),
           if (free.isEmpty) caption(context.l10n.readerToolbarFull),
           SettingsGroupCard(
@@ -150,27 +162,41 @@ class ReaderToolbarPage extends ConsumerWidget {
   }
 }
 
-String _styleNote(BuildContext context, ReaderToolbarStyle style) =>
-    switch (style) {
-      ReaderToolbarStyle.classic => localText(
-        context,
-        'Buttons on top, the page slider below.',
-        'Tombol di atas, slider halaman di bawah.',
-      ),
-      ReaderToolbarStyle.compact => localText(
-        context,
-        'One row: the slider and the main buttons.',
-        'Satu baris: slider dan tombol utama.',
-      ),
-      ReaderToolbarStyle.custom => localText(
-        context,
-        'Pick and arrange the buttons yourself.',
-        'Pilih dan atur tombolnya sendiri.',
-      ),
-    };
+/// [beside]: the reader has its buttons beside the page, on an iPhone Duo.
+String _styleNote(
+  BuildContext context,
+  ReaderToolbarStyle style, {
+  required bool beside,
+}) => switch (style) {
+  ReaderToolbarStyle.classic when beside => localText(
+    context,
+    'Buttons beside the page, the page slider below.',
+    'Tombol di samping halaman, slider halaman di bawah.',
+  ),
+  ReaderToolbarStyle.compact when beside => localText(
+    context,
+    'Only the slider and the main buttons.',
+    'Hanya slider dan tombol utama.',
+  ),
+  ReaderToolbarStyle.classic => localText(
+    context,
+    'Buttons on top, the page slider below.',
+    'Tombol di atas, slider halaman di bawah.',
+  ),
+  ReaderToolbarStyle.compact => localText(
+    context,
+    'One row: the slider and the main buttons.',
+    'Satu baris: slider dan tombol utama.',
+  ),
+  ReaderToolbarStyle.custom => localText(
+    context,
+    'Pick and arrange the buttons yourself.',
+    'Pilih dan atur tombolnya sendiri.',
+  ),
+};
 
 /// Keeps the changes made to the Custom toolbar.
-class ReaderToolbarSaveButton extends ConsumerWidget {
+class ReaderToolbarSaveButton extends ConsumerWidget implements WordedAction {
   const ReaderToolbarSaveButton({super.key});
 
   @override

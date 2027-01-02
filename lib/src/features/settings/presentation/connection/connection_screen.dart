@@ -22,6 +22,7 @@ import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/in_app_web_view.dart';
 import '../../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../../../widgets/ios/scroll_under_scaffold.dart';
+import '../../../../widgets/settings_list_view.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../account/data/account_actions.dart';
 import '../../../account/data/account_providers.dart';
@@ -107,7 +108,7 @@ class ConnectionScreen extends HookConsumerWidget {
           child: Center(
             child: ConstrainedBox(
               constraints: settingsPageConstraints(context),
-              child: ListView(
+              child: SettingsListView(
                 padding: settingsPagePadding(context),
                 children: [
                   // Keep recovery available after dismissal so offline mode can be re-enabled.

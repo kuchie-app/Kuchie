@@ -9,12 +9,9 @@ import 'package:flutter/foundation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
-import '../../../../utils/motion/reduce_motion.dart';
-import '../../../../widgets/ios/apple_glass_popup_button.dart';
+import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/selection_action_bar.dart';
-import '../../../account/data/account_providers.dart';
 import '../../domain/chapter/chapter_model.dart';
 import '../../presentation/manga_details/widgets/chapter_context_menu.dart';
 import 'chapter_bulk_actions.dart';
@@ -25,28 +22,25 @@ class MultiChaptersActionsBottomAppBar extends ConsumerWidget {
     super.key,
     required this.selectedChapters,
     required this.afterOptionSelected,
+    required this.onSelectAll,
     this.chapterList,
     this.seriesUrl,
-    this.showCount = true,
   });
 
   final ValueNotifier<Map<int, ChapterDto>> selectedChapters;
   final AsyncCallback afterOptionSelected;
+  final VoidCallback onSelectAll;
+
+  /// The series' chapters, to mark those before a chapter as read.
   final List<ChapterDto>? chapterList;
   final String? seriesUrl;
 
-  /// False where the bar on top counts and closes the selection.
-  final bool showCount;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final canDownload = ref
-        .watch(settledAccountAccessProvider)
-        .allows(Enum$UserPermission.DOWNLOAD_CHAPTERS);
-    Future<void> refresh([bool triggerAfterOption = true]) async {
-      selectedChapters.value = {};
-      if (triggerAfterOption) await afterOptionSelected();
-    }
+    final canDownload = ref.watch(canDownloadChaptersProvider);
+    void clear() => selectedChapters.value = {};
+    // The selection is gone by then; one made since stays.
+    Future<void> reload(bool _) => afterOptionSelected();
 
     final selected = selectedChapters.value.values.toList();
     final none = selected.isEmpty;
@@ -58,72 +52,33 @@ class MultiChaptersActionsBottomAppBar extends ConsumerWidget {
       ref,
       chapters: selected,
       seriesUrl: seriesUrl,
-      refresh: refresh,
+      refresh: afterOptionSelected,
+      onShown: clear,
+      onMarkPrevious: switch (chapterList) {
+        final all? when !none => () => markPreviousAsRead(
+          context: context,
+          ref: ref,
+          bulkList: all,
+          anchor: selected.last,
+          refresh: reload,
+          onShown: clear,
+        ),
+        _ => null,
+      },
     );
 
     return SelectionActionBar(
-      clearsSystemNav: true,
-      leading: [
-        if (showCount) ...[
-          IconButton(
-            tooltip: context.l10n.clearSelection,
-            icon: const Icon(FluentIcons.dismiss_24_regular),
-            onPressed: () => refresh(false),
-          ),
-          Text(
-            '${selected.length}',
-            style: context.textTheme.titleMedium,
-            semanticsLabel: context.l10n.numSelected(selected.length),
-          ),
-        ],
-      ],
+      count: selected.length,
+      onClear: clear,
+      onSelectAll: onSelectAll,
       actions: [
-        if (chapterList case final all?)
-          IconButton(
-            tooltip: context.l10n.selectAll,
-            icon: const Icon(FluentIcons.select_all_on_24_regular),
-            onPressed: () =>
-                selectedChapters.value = {for (final c in all) c.id: c},
-          ),
-        IconButton(
-          tooltip: allBookmarked
-              ? context.l10n.removeBookmark
-              : context.l10n.bookmark,
-          icon: Icon(
-            allBookmarked
-                ? FluentIcons.bookmark_24_filled
-                : FluentIcons.bookmark_24_regular,
-          ),
-          onPressed: none
-              ? null
-              : () => setChaptersBookmark(
-                  ref: ref,
-                  chapters: selected,
-                  isBookmarked: !allBookmarked,
-                  refresh: refresh,
-                ),
-        ),
-        if (chapterList case final all?)
-          IconButton(
-            tooltip: context.l10n.markPreviousAsRead,
-            icon: const Icon(FluentIcons.text_bullet_list_checkmark_20_regular),
-            onPressed: none
-                ? null
-                : () => markPreviousAsRead(
-                    context: context,
-                    ref: ref,
-                    bulkList: all,
-                    anchor: selected.last,
-                    refresh: refresh,
-                  ),
-          ),
-        IconButton(
-          tooltip: allRead
-              ? context.l10n.markAsUnread
-              : context.l10n.markAsRead,
-          icon: Icon(
-            allRead ? Icons.remove_done_rounded : Icons.done_all_rounded,
-          ),
+        AppleGlassToolbarAction(
+          id: 'selection-read',
+          symbol: allRead ? 'eye.slash' : 'eye',
+          label: allRead ? context.l10n.markAsUnread : context.l10n.markAsRead,
+          fallbackIcon: allRead
+              ? FluentIcons.eye_off_24_regular
+              : FluentIcons.eye_24_regular,
           onPressed: none
               ? null
               : () => markChaptersRead(
@@ -131,29 +86,54 @@ class MultiChaptersActionsBottomAppBar extends ConsumerWidget {
                   ref: ref,
                   chapters: selected,
                   isRead: !allRead,
-                  refresh: refresh,
+                  refresh: reload,
+                  onShown: clear,
                 ),
         ),
-        IconButton(
-          tooltip: canDownload
+        AppleGlassToolbarAction(
+          id: 'selection-bookmark',
+          symbol: allBookmarked ? 'bookmark.fill' : 'bookmark',
+          label: allBookmarked
+              ? context.l10n.removeBookmark
+              : context.l10n.bookmark,
+          fallbackIcon: allBookmarked
+              ? FluentIcons.bookmark_24_filled
+              : FluentIcons.bookmark_24_regular,
+          onPressed: none
+              ? null
+              : () => setChaptersBookmark(
+                  ref: ref,
+                  chapters: selected,
+                  isBookmarked: !allBookmarked,
+                  refresh: reload,
+                  onShown: clear,
+                ),
+        ),
+        AppleGlassToolbarAction(
+          id: 'selection-download',
+          symbol: 'arrow.down.circle',
+          label: canDownload
               ? context.l10n.download
               : context.l10n.accountPermissionDenied,
-          icon: const Icon(FluentIcons.cloud_arrow_down_24_regular),
-          onPressed: none || !canDownload
+          fallbackIcon: FluentIcons.cloud_arrow_down_24_regular,
+          onPressed: none || !canDownload || areImportedFiles(ref, selected)
               ? null
               : () => queueServerDownload(
                   context: context,
                   ref: ref,
                   chapterIds: selectedChapters.value.keys.toList(),
-                  refresh: refresh,
+                  refresh: reload,
+                  onShown: clear,
                 ),
         ),
         if (more.isNotEmpty)
-          AppleGlassPopupButton<void>(
-            tooltip: context.l10n.more,
-            icon: const Icon(FluentIcons.more_vertical_24_regular),
-            itemBuilder: (_) => more,
-            popUpAnimationStyle: context.motionStyle,
+          AppleGlassToolbarAction(
+            id: 'selection-more',
+            symbol: 'ellipsis',
+            label: context.l10n.more,
+            fallbackIcon: FluentIcons.more_vertical_24_regular,
+            onPressed: null,
+            popup: (_) => more,
           ),
       ],
     );

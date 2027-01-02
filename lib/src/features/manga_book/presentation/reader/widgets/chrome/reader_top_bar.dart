@@ -15,6 +15,7 @@ import '../../../../../../utils/theme/reader_overlay_colors.dart';
 import '../../../../../../widgets/in_app_web_view.dart';
 import '../../../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../../../widgets/ios/apple_glass_toolbar.dart';
+import '../../../../../../widgets/ios/side_bar.dart';
 import '../../../../domain/chapter/chapter_model.dart';
 import '../../../../domain/manga/manga_model.dart';
 import '../../../manga_details/widgets/chapter_context_menu.dart';
@@ -101,7 +102,11 @@ class ReaderTopBarView extends ConsumerWidget {
     this.floating = false,
     this.onOpenChapters,
     this.chapterMenu = const [],
+    this.actions = const [],
   });
+
+  /// Shown first in the menu.
+  final List<AppleGlassToolbarMenuItem> actions;
 
   final String seriesTitle;
   final String chapterTitle;
@@ -137,6 +142,7 @@ class ReaderTopBarView extends ConsumerWidget {
     // answered waits for it instead of opening the series page.
     Future<String?> chapterPage() async => await resolveWebLink?.call();
     final menu = [
+      ...actions,
       if (web != null) ...[
         AppleGlassToolbarMenuItem(
           id: 'share',
@@ -193,12 +199,13 @@ class ReaderTopBarView extends ConsumerWidget {
               ),
       );
     }
+    final corner = ReaderCornerInset.of(context);
     final systemTopInset = MediaQuery.viewPaddingOf(context).top;
     return Material(
       color: readerNavSurface(context.theme.colorScheme),
       elevation: 0,
       child: Padding(
-        padding: EdgeInsets.only(top: systemTopInset),
+        padding: corner.copyWith(top: systemTopInset),
         child: Row(
           children: [
             ReaderToolbarBack(onBack: onBack),
@@ -275,61 +282,75 @@ class FloatingReaderTopBar extends StatelessWidget {
       ),
       child: Padding(
         padding: EdgeInsets.fromLTRB(
-          14 + corner,
+          14 + corner.left,
           systemTopInset + 4,
-          14 + corner,
+          14 + corner.right,
           14,
         ),
         child: LayoutBuilder(
           builder: (context, constraints) {
             final pillWidth = (constraints.maxWidth - 108).clamp(48.0, 174.0);
-            final row = Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                ReaderToolbarBack(onBack: onBack, floating: true),
-                AppleGlassToolbarButton(
-                  id: 'reader-chapter-picker',
-                  symbol: 'chevron.down',
-                  title: chapterTitle,
-                  label: '${context.l10n.includeChapters}: $chapterTitle',
-                  width: pillWidth,
-                  dark: true,
-                  shade: ReaderOverlayColors.glassShade,
-                  onPressed: chapterMenu.isEmpty ? onOpenChapters : null,
-                  menu: chapterMenu,
-                  fallback: SizedBox(
-                    width: pillWidth,
-                    height: 48,
-                    child: TextButton(
-                      style: TextButton.styleFrom(
-                        foregroundColor: OnImage.text,
-                        backgroundColor:
-                            ReaderOverlayColors.chapterPickerButtonSurface,
-                      ),
-                      onPressed: onOpenChapters,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              chapterTitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          const Icon(
-                            FluentIcons.chevron_down_16_regular,
-                            size: 14,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+            final row = SideControls(
+              leading: ReaderToolbarBack(onBack: onBack, floating: true),
+              actions: [
                 if (menu.isNotEmpty)
                   ReaderToolbarMore(floating: true, menu: menu),
               ],
+              builder: (context, back, more) => Row(
+                mainAxisAlignment: back == null
+                    ? MainAxisAlignment.center
+                    : MainAxisAlignment.spaceBetween,
+                children: [
+                  ?back,
+                  AppleGlassToolbarButton(
+                    id: 'reader-chapter-picker',
+                    symbol: 'chevron.down',
+                    title: chapterTitle,
+                    label: '${context.l10n.includeChapters}: $chapterTitle',
+                    width: pillWidth,
+                    dark: true,
+                    shade: ReaderOverlayColors.glassShade,
+                    onPressed: chapterMenu.isEmpty ? onOpenChapters : null,
+                    menu: chapterMenu,
+                    fallback: SizedBox(
+                      width: pillWidth,
+                      height: 48,
+                      child: TextButton(
+                        style: TextButton.styleFrom(
+                          foregroundColor: OnImage.text,
+                          backgroundColor:
+                              ReaderOverlayColors.chapterPickerButtonSurface,
+                        ),
+                        onPressed: onOpenChapters,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Flexible(
+                              child: MediaQuery.withClampedTextScaling(
+                                maxScaleFactor: 1.3,
+                                child: Text(
+                                  chapterTitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            const Icon(
+                              FluentIcons.chevron_down_16_regular,
+                              size: 14,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  ...more,
+                  // A chapter without a web page has no menu; its room stays,
+                  // or the chapter button leaves the middle.
+                  if (back != null && more.isEmpty) const SizedBox(width: 48),
+                ],
+              ),
             );
             final shown = address;
             if (shown == null) return row;

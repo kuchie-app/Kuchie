@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../constants/urls.dart';
 import '../../../../graphql/__generated__/schema.graphql.dart';
+import '../../../../routes/back_order.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/launch_url_in_web.dart';
@@ -49,17 +50,7 @@ class SettingsWindow extends StatelessWidget {
 
   Widget _window(BuildContext context) {
     if (context.windowSizeClass < WindowSizeClass.expanded) {
-      // GoRouter lets this window be swiped away while only its own pages
-      // are in it. A plain page pushed here (Translation › Google Cloud, AI
-      // Translate, drawing model) does not count, so the swipe took that
-      // page and Translation away together. While the inner navigator can
-      // pop, the swipe is its page's.
-      return Builder(
-        builder: (inside) => NavigatorPopHandler(
-          onPopWithResult: (_) => _innerNavigator(inside)?.maybePop(),
-          child: child,
-        ),
-      );
+      return InnerPagesFirst(child: child);
     }
     final router = GoRouter.of(context);
     void close() {
@@ -119,29 +110,15 @@ class SettingsWindow extends StatelessWidget {
   }
 }
 
-/// The first navigator under [context]: the window's own. Looked up only
-/// when a back is asked for.
-NavigatorState? _innerNavigator(BuildContext context) {
-  NavigatorState? found;
-  void visit(Element element) {
-    if (found != null) return;
-    if (element is StatefulElement && element.state is NavigatorState) {
-      found = element.state as NavigatorState;
-      return;
-    }
-    element.visitChildren(visit);
-  }
-
-  context.visitChildElements(visit);
-  return found;
-}
-
 bool _isServerPath(String path) =>
     path.startsWith('/more/settings/server') ||
     path.startsWith('/more/account/users');
 
 class SettingsWindowPageBody extends ConsumerWidget {
-  const SettingsWindowPageBody({super.key, required this.child});
+  const SettingsWindowPageBody({super.key, this.pageKey, required this.child});
+
+  /// On the page itself, unless the window shows another one for it.
+  final Key? pageKey;
   final Widget child;
 
   @override
@@ -155,7 +132,7 @@ class SettingsWindowPageBody extends ConsumerWidget {
       }
       return const ServerOpdsScreen();
     }
-    return child;
+    return KeyedSubtree(key: pageKey, child: child);
   }
 }
 

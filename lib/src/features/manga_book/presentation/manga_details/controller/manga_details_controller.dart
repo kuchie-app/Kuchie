@@ -18,8 +18,8 @@ import '../../../../auth/data/auth_credentials_store.dart';
 import '../../../../history/presentation/history_controller.dart';
 import '../../../../library/domain/category/category_model.dart';
 import '../../../../library/presentation/library/controller/library_manga_list.dart';
+import '../../../../local_collection/data/files/files_beside_server.dart';
 import '../../../../local_collection/data/local_library_bridge.dart';
-import '../../../../local_collection/data/local_manga_book_repository.dart';
 import '../../../../offline/data/offline_download_providers.dart';
 import '../../../../offline/data/offline_read_fallback.dart';
 import '../../../../offline/data/offline_repository.dart';
@@ -40,6 +40,7 @@ import 'scanlator_dedup.dart';
 import 'scanlator_propagation.dart';
 import 'series_chapters.dart';
 import 'series_details_loading.dart';
+import 'shown_marks.dart';
 
 part 'manga_details_controller.g.dart';
 
@@ -47,6 +48,10 @@ part 'manga_details_controller.g.dart';
 class MangaWithId extends _$MangaWithId {
   // Reject replies from builds superseded by a newer read.
   int _buildId = 0;
+
+  /// Shown while it is being saved, and what to go back to if that fails.
+  LibraryPlace? _choosing;
+  LibraryPlace? _saved;
 
   @override
   Future<MangaDto?> build({required int mangaId}) async {
@@ -58,27 +63,28 @@ class MangaWithId extends _$MangaWithId {
         .listen((change) => showTrackRecords(change.records));
     ref.onDispose(trackChanges.cancel);
     // Local mode: this iPhone's catalog, no server mirror to fall back on.
-    if (ref.watch(localLibraryActiveProvider)) {
+    // So are imported files in Server mode.
+    final here = pageFillsHere(ref, mangaId);
+    if (here is bool ? here : await here) {
       final repository = ref.watch(mangaBookRepositoryProvider);
-      if (repository case final LocalMangaBookRepository local
-          when !local.hasDetails(mangaId)) {
-        local.wantDetails(mangaId);
+      final device = repository.onDevice(mangaId);
+      if (device != null && !device.hasDetails(mangaId)) {
+        device.wantDetails(mangaId);
       }
       // Opened from the Library: its copy fills the page at once.
-      if ((repository, _knownManga()) case (
-        final LocalMangaBookRepository local,
-        final known?,
-      )) {
+      if ((device, _knownManga()) case (final local?, final known?)) {
         state = AsyncData(
-          known.copyWith(thumbnailUrl: local.listedCoverUrl(mangaId)),
+          _placed(known.copyWith(thumbnailUrl: local.listedCoverUrl(mangaId))),
         );
       }
       final manga = await repository.getManga(mangaId: mangaId);
       if (!ref.mounted) return manga;
+      // The server went away and this page closes: it shows its series still,
+      // not "No manga found".
+      if (manga == null && canBeServerId(mangaId)) return state.value;
       ref.keepAlive();
       // The source's details (author, status, description) follow.
-      if (repository case final LocalMangaBookRepository local
-          when manga != null) {
+      if (device case final local? when manga != null) {
         final loading = ref.read(localDetailsLoadingProvider.notifier);
         if (local.hasDetails(mangaId)) {
           loading.finish(mangaId);
@@ -93,15 +99,17 @@ class MangaWithId extends _$MangaWithId {
           );
         }
       }
-      return manga;
+      return _placed(manga);
     }
+    // The same for a Local series once the server is back; it can't be asked.
+    if (!canBeServerId(mangaId)) return ref.mounted ? state.value : null;
     final buildId = ++_buildId;
     final sessionCurrent = watchAuthSession(ref);
     bool current() => ref.mounted && sessionCurrent();
     if (!current()) return null;
     // Opened from the Library: its copy fills the page while the server
     // answers.
-    if (_knownManga() case final known?) state = AsyncData(known);
+    if (_knownManga() case final known?) state = AsyncData(_placed(known));
     // Capture before await; the provider may be disposed while fetching.
     final sync = ref.read(offlineSyncProvider);
     // Ordered against push acks: captured before the fetch goes out.
@@ -139,7 +147,7 @@ class MangaWithId extends _$MangaWithId {
             },
       onServerAnswer: (server) {
         if (!current() || buildId != _buildId) return;
-        state = AsyncData(trackers.withOwnRecords(server));
+        state = AsyncData(_placed(trackers.withOwnRecords(server)));
         if (server.user.inLibrary) {
           unawaited(
             sync?.syncManga(server, fetchedAtGen: fetchGen) ?? Future.value(),
@@ -157,7 +165,7 @@ class MangaWithId extends _$MangaWithId {
         sync?.syncManga(manga, fetchedAtGen: fetchGen) ?? Future.value(),
       );
     }
-    return manga == null ? null : trackers.withOwnRecords(manga);
+    return manga == null ? null : _placed(trackers.withOwnRecords(manga));
   }
 
   MangaDto? _knownManga() {
@@ -165,6 +173,12 @@ class MangaWithId extends _$MangaWithId {
       return null;
     }
     // Data only: a list still reloading may be another server's.
+    if (!canBeServerId(mangaId) && !ref.read(localLibraryActiveProvider)) {
+      return ref
+          .read(importedFilesProvider)
+          .firstWhereOrNull((manga) => manga.id == mangaId)
+          ?.sourceRow;
+    }
     return switch (ref.read(libraryMangaListProvider)) {
       AsyncData(:final value?) =>
         value.firstWhereOrNull((manga) => manga.id == mangaId)?.sourceRow,
@@ -201,36 +215,96 @@ class MangaWithId extends _$MangaWithId {
     );
   }
 
-  /// Shows a library change before the server confirms it; the next refetch
-  /// replaces it with the server's answer.
-  void showInLibrary(bool inLibrary) {
+  /// The categories the series is in, or null while that isn't known.
+  Set<int>? get categories => switch ((_choosing, state.value)) {
+    (final place?, _) => place.categories,
+    (_, final manga?) => {for (final node in manga.categories.nodes) node.id},
+    _ => null,
+  };
+
+  /// Shows a library change before it is saved. Answers asked for meanwhile
+  /// don't know it yet and show it too, until [libraryPlaceSaved].
+  void showLibraryPlace(LibraryPlace place) {
     final manga = state.value;
-    if (manga == null || manga.user.inLibrary == inLibrary) return;
-    state = AsyncData(
-      manga.copyWith(user: manga.user.copyWith(inLibrary: inLibrary)),
+    if (manga == null) return;
+    _saved ??= LibraryPlace(
+      inLibrary: manga.user.inLibrary,
+      categories: categories,
+    );
+    _choosing = place;
+    state = AsyncData(_placed(manga));
+  }
+
+  /// [place] was saved, or else not and the page goes back. One chosen after
+  /// it stays shown.
+  void libraryPlaceSaved(LibraryPlace place, {required bool saved}) {
+    if (_choosing == null) return ref.invalidateSelf();
+    if (saved) _saved = place;
+    if (!identical(_choosing, place)) return;
+    final manga = state.value;
+    _choosing = _saved;
+    if (manga != null) state = AsyncData(_placed(manga));
+    _choosing = _saved = null;
+    ref.invalidateSelf();
+  }
+
+  MangaDto? _placed(MangaDto? manga) {
+    final place = _choosing;
+    if (manga == null || place == null) return manga;
+    return manga.copyWith(
+      user: manga.user.copyWith(inLibrary: place.inLibrary),
+      categories: switch (place.categories) {
+        final ids? => Fragment$MangaDto$categories(
+          nodes: [
+            for (final id in ids) Fragment$MangaDto$categories$nodes(id: id),
+          ],
+        ),
+        null => manga.categories,
+      },
     );
   }
+}
+
+/// Whether a series is in the library and in which categories, null when the
+/// server may file it by itself. Each one is a choice of its own, so never
+/// const.
+final class LibraryPlace {
+  LibraryPlace({required this.inLibrary, this.categories});
+
+  final bool inLibrary;
+  final Set<int>? categories;
 }
 
 @riverpod
 class MangaChapterList extends _$MangaChapterList {
   @override
   Future<List<ChapterDto>?> build({required int mangaId}) async {
-    // Local mode: the extension's chapters with this iPhone's marks.
-    if (ref.watch(localLibraryActiveProvider)) {
+    final shown = ref.read(shownMarksProvider.notifier);
+    final since = shown.now;
+    // Local mode: the extension's chapters with this iPhone's marks. An
+    // imported file's are here in Server mode too.
+    final here = pageFillsHere(ref, mangaId);
+    if (here is bool ? here : await here) {
       final repo = ref.watch(mangaBookRepositoryProvider);
-      final chapters = await repo.getStoredChapterList(mangaId);
-      if (ref.mounted) ref.keepAlive();
+      final chapters = shown.over(
+        await repo.getStoredChapterList(mangaId),
+        since,
+      );
+      if (!ref.mounted) return chapters;
+      if (chapters.isBlank && canBeServerId(mangaId)) {
+        return state.value ?? chapters;
+      }
+      ref.keepAlive();
       // Saved on an earlier visit: shown now, checked with the source behind
       // it, as Server mode does with its stored chapters, unless Library →
       // Automatic refresh is off; pulling down still checks.
-      if (repo is LocalMangaBookRepository &&
-          repo.showsSavedChapters(mangaId) &&
+      if ((repo.onDevice(mangaId)?.showsSavedChapters(mangaId) ?? false) &&
           ref.read(refreshChaptersFromSourceProvider).ifNull(true)) {
         unawaited(Future.microtask(_checkSavedListing));
       }
       return chapters;
     }
+    if (!canBeServerId(mangaId)) return ref.mounted ? state.value : null;
     final sessionCurrent = watchAuthSession(ref);
     bool current() => ref.mounted && sessionCurrent();
     if (!current()) return null;
@@ -305,7 +379,7 @@ class MangaChapterList extends _$MangaChapterList {
         }),
       );
     }
-    return result;
+    return shown.over(result, since);
   }
 
   /// Whether the open series page shows a series the server never fetched the
@@ -327,10 +401,14 @@ class MangaChapterList extends _$MangaChapterList {
   /// on failure the saved list stays.
   Future<void> _checkSavedListing() async {
     if (!ref.mounted) return;
+    final shown = ref.read(shownMarksProvider.notifier);
+    final since = shown.now;
     final result = await AsyncValue.guard(
       () => ref.read(mangaBookRepositoryProvider).getChapterList(mangaId),
     );
-    if (ref.mounted && result.value != null) state = result;
+    if (ref.mounted && result.value != null) {
+      state = AsyncData(shown.over(result.value, since));
+    }
   }
 
   /// Shows a chapter as saved the moment its download finishes, before the
@@ -346,8 +424,18 @@ class MangaChapterList extends _$MangaChapterList {
     ]);
   }
 
+  /// Shows [marks] on this series' chapters before they are saved.
+  void showMarks(Map<int, ChapterMarks> marks) {
+    final chapters = state.value;
+    if (chapters == null) return;
+    final next = allWithMarks(chapters, marks);
+    if (!identical(next, chapters)) state = AsyncData(next);
+  }
+
   Future<void> refresh([bool onlineFetch = false]) async {
-    if (ref.read(localLibraryActiveProvider)) {
+    final shown = ref.read(shownMarksProvider.notifier);
+    final since = shown.now;
+    if (answeredHere(ref.read, mangaId)) {
       final repo = ref.read(mangaBookRepositoryProvider);
       final before = state.value?.length;
       if (onlineFetch) {
@@ -363,8 +451,7 @@ class MangaChapterList extends _$MangaChapterList {
       final failed =
           result.hasError ||
           onlineFetch &&
-              repo is LocalMangaBookRepository &&
-              repo.chapterCheckFailed(mangaId);
+              (repo.onDevice(mangaId)?.chapterCheckFailed(mangaId) ?? false);
       if (onlineFetch) {
         _reportCheck(switch ((failed, before, now)) {
           (true, _, _) => (state: ChapterCheckState.failed, count: 0),
@@ -377,7 +464,7 @@ class MangaChapterList extends _$MangaChapterList {
       }
       // Without the source fewer chapters may be known than are shown.
       if (!result.hasError && !(failed && (now ?? 0) < (before ?? 0))) {
-        state = result;
+        state = AsyncData(shown.over(result.value, since));
       }
       return;
     }
@@ -463,7 +550,7 @@ class MangaChapterList extends _$MangaChapterList {
     }
     // Keep current chapters visible when a refresh fails.
     if (result.hasError) return;
-    state = result;
+    state = AsyncData(shown.over(result.value, since));
     final chapters = result.value;
     if (chapters != null && fromServer) {
       // Mirror genuine server lists and reconcile chapters removed on the server; never mirror catalog echoes.
@@ -534,8 +621,11 @@ class MangaPreferredScanlators extends _$MangaPreferredScanlators {
     return meta?.effectivePreferredScanlators ?? const [];
   }
 
-  /// Returns false on write failure so the dialog can remain open.
+  /// Shows [groups] at once. False when saving failed; the list then reads as
+  /// it was.
   Future<bool> setPreference(List<String> groups) async {
+    final before = state;
+    state = groups;
     final repo = ref.read(mangaBookRepositoryProvider);
     final result = await AsyncValue.guard(() async {
       await repo.patchMangaMeta(
@@ -550,7 +640,10 @@ class MangaPreferredScanlators extends _$MangaPreferredScanlators {
         value: groups.isNotEmpty ? groups.first : MangaMetaKeys.scanlator.key,
       );
     });
-    if (result.hasError) return false;
+    if (result.hasError) {
+      if (ref.mounted) state = before;
+      return false;
+    }
     try {
       if (ref.mounted) {
         state = groups;

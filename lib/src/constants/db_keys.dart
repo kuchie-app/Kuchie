@@ -27,6 +27,9 @@ enum DBKeys<T> {
   extensionLanguageFilter(["installed", "update", "en", "all"]),
   sourceLastUsed(null),
   sourceRecentIds(<String>[]),
+  // The sources' own numbers, as pinned sources are listed; the same in Local
+  // and Server mode.
+  sourcePinnedOrder(<String>[]),
   // Fresh installs are seeded dark by seedFirstRunPreferences.
   themeMode(ThemeMode.system),
   isTrueBlack(null),
@@ -180,6 +183,8 @@ enum DBKeys<T> {
   localDownloadProtectionWindow(false),
   // Applies only to phones.
   forcePortrait(false),
+  // Android only: asks for the screen's fastest rate.
+  highestRefreshRate(false),
   // '' follows the app language's own date; else an intl pattern.
   dateFormat(''),
   // Today / Yesterday / N days ago before switching to the date.
@@ -312,7 +317,15 @@ enum DBKeys<T> {
   invertedColors(false),
   // Continue reading widget.
   readingWidgetStyle(ReadingWidgetStyle.shelf),
-  readingWidgetNextChapter(true);
+  readingWidgetNextChapter(true),
+  // The text of books, in points.
+  bookFontSize(19),
+  bookFont(BookFont.book),
+  bookSpacing(BookSpacing.normal),
+  // Null follows the app: white, dark or black.
+  bookPaper(null),
+  // Scrolls through a chapter instead of turning pages.
+  bookScroll(false);
 
   const DBKeys(this.initial);
 

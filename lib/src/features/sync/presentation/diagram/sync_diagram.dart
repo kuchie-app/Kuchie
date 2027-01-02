@@ -1,6 +1,7 @@
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../utils/motion/motion_tier.dart';
 import '../../../../utils/motion/reduce_motion.dart';
 import '../../../local_collection/presentation/local_ui.dart';
 import '../../domain/diagram/sync_methods.dart';
@@ -44,15 +45,16 @@ class _SyncDiagramState extends State<SyncDiagram>
   @override
   void initState() {
     super.initState();
-    _motion = DiagramMotion(widget.scene, reduce: false)
-      ..ambient = !widget.lowPower;
+    _motion = DiagramMotion(widget.scene, reduce: false);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _reduce = context.reduceMotion;
-    _motion.reduce = _reduce;
+    _motion
+      ..reduce = _reduce
+      ..ambient = _ambient;
     _started = true;
     _schedule();
   }
@@ -61,13 +63,17 @@ class _SyncDiagramState extends State<SyncDiagram>
   void didUpdateWidget(SyncDiagram old) {
     super.didUpdateWidget(old);
     _motion.show(widget.scene);
-    _motion.ambient = !widget.lowPower;
+    _motion.ambient = _ambient;
     _schedule();
   }
 
+  /// A light device draws the quiet loop's frames for nothing; what happens,
+  /// such as a sync running, still moves there.
+  bool get _ambient => !widget.lowPower && context.motionLoops;
+
   /// Whether frames are needed at all.
   bool get _animating =>
-      !_reduce && (_motion.ambient || _motion.busy || _motion.settling);
+      !_reduce && (_motion.ambient || _motion.working || _motion.settling);
 
   void _schedule() {
     if (!_started) return;
@@ -145,6 +151,21 @@ class _Labels extends StatelessWidget {
   final SyncCopy? hubSub;
   final SyncCopy phoneSub;
 
+  /// A count gets smaller where it has to: an ellipsis would take its digits.
+  Widget _caption(String caption, TextStyle? style) =>
+      caption.contains(RegExp(r'\d'))
+      ? FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(caption, style: style, maxLines: 1),
+        )
+      : Text(
+          caption,
+          style: style,
+          textAlign: TextAlign.center,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        );
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -195,13 +216,7 @@ class _Labels extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                     if (caption != null && node.kind != NodeKind.source)
-                      Text(
-                        text(caption),
-                        style: sub,
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                      _caption(text(caption), sub),
                   ],
                 ),
               );

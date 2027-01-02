@@ -54,6 +54,22 @@ ColorScheme schemeFromTokens(ThemeTokens t, Brightness brightness) {
   );
 }
 
+/// The theme's one card colour spread into Material's steps, so on Android a
+/// menu over a card or a bar over a page reads as its own layer.
+ColorScheme tonalSurfaces(ColorScheme scheme) {
+  Color step(double amount) =>
+      Color.lerp(scheme.surfaceContainer, scheme.onSurface, amount)!;
+  return scheme.copyWith(
+    surfaceContainerLow: Color.lerp(
+      scheme.surface,
+      scheme.surfaceContainer,
+      .6,
+    ),
+    surfaceContainerHigh: step(.04),
+    surfaceContainerHighest: step(.08),
+  );
+}
+
 /// AMOLED changes dark surfaces only; accents and content colors stay unchanged.
 ColorScheme applyAmoled(ColorScheme dark) {
   return dark.copyWith(

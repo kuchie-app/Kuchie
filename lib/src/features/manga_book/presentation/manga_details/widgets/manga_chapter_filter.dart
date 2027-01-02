@@ -9,20 +9,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
-import '../../../../../widgets/compact_switch.dart';
-import '../../../../../widgets/tri_state_filter_tile.dart';
+import '../../../../../widgets/panel/panel_rows.dart';
 import '../controller/manga_details_controller.dart';
 import '../controller/scanlator_dedup.dart';
 import 'scanlator_preference_dialog.dart';
 
 class MangaChapterFilter extends ConsumerWidget {
-  const MangaChapterFilter({
-    super.key,
-    required this.mangaId,
-    this.inSheet = false,
-  });
+  const MangaChapterFilter({super.key, required this.mangaId});
+
   final int mangaId;
-  final bool inSheet;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scanlatorList = ref.watch(
@@ -34,83 +30,73 @@ class MangaChapterFilter extends ConsumerWidget {
     final showAll = ref.watch(
       mangaShowAllScanlatorVersionsProvider(mangaId: mangaId),
     );
-    return ListView(
-      padding: inSheet ? const EdgeInsets.only(top: 4, bottom: 12) : null,
+    return PanelScroll(
       children: [
-        TriStateFilterTile(
-          header: context.l10n.filterHeaderReadStatus,
-          provider: mangaChapterFilterUnreadProvider,
-          onChanged: ref.read(mangaChapterFilterUnreadProvider.notifier).update,
-          includedLabel: context.l10n.filterOptionUnread,
-          excludedLabel: context.l10n.filterOptionRead,
-        ),
-        TriStateFilterTile(
-          header: context.l10n.filterHeaderBookmarks,
-          provider: mangaChapterFilterBookmarkedProvider,
-          onChanged: ref
-              .read(mangaChapterFilterBookmarkedProvider.notifier)
-              .update,
-          includedLabel: context.l10n.filterOptionBookmarked,
-          excludedLabel: context.l10n.filterOptionNotBookmarked,
-        ),
-        TriStateFilterTile(
-          header: context.l10n.filterHeaderDownloadStatus,
-          provider: mangaChapterFilterDownloadedProvider,
-          onChanged: ref
-              .read(mangaChapterFilterDownloadedProvider.notifier)
-              .update,
-          includedLabel: context.l10n.filterOptionDownloaded,
-          excludedLabel: context.l10n.filterOptionNotDownloaded,
+        PanelCard(
+          children: [
+            PanelFilterRow(
+              title: context.l10n.filterHeaderReadStatus,
+              provider: mangaChapterFilterUnreadProvider,
+              onChanged: ref
+                  .read(mangaChapterFilterUnreadProvider.notifier)
+                  .update,
+              yes: context.l10n.filterOptionUnread,
+              no: context.l10n.filterOptionRead,
+            ),
+            PanelFilterRow(
+              title: context.l10n.filterShortBookmarked,
+              provider: mangaChapterFilterBookmarkedProvider,
+              onChanged: ref
+                  .read(mangaChapterFilterBookmarkedProvider.notifier)
+                  .update,
+            ),
+            PanelFilterRow(
+              title: context.l10n.filterShortDownloaded,
+              provider: mangaChapterFilterDownloadedProvider,
+              onChanged: ref
+                  .read(mangaChapterFilterDownloadedProvider.notifier)
+                  .update,
+            ),
+          ],
         ),
         // Unknown-inclusive: a series with one named group plus blanks still
         // needs the section, since Unknown must be rankable too.
         if (scanlatorList.length > 1) ...[
-          ListTile(
-            contentPadding: inSheet
-                ? const EdgeInsets.symmetric(horizontal: 24)
-                : null,
-            title: Text(
-              context.l10n.scanlators,
-              style: context.textTheme.labelLarge,
-            ),
-            dense: true,
-          ),
-          ListTile(
-            contentPadding: inSheet
-                ? const EdgeInsets.symmetric(horizontal: 24)
-                : null,
-            title: Text(context.l10n.preferredScanlationGroups),
-            subtitle: Text(
-              preferred.isEmpty
-                  ? context.l10n.noGroupPreference
-                  : preferred
-                        .map(
-                          (g) => g == kUnknownScanlatorGroup
-                              ? context.l10n.unknownScanlator
-                              : g,
-                        )
-                        .join(', '),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            onTap: () => showDialog(
-              context: context,
-              builder: (_) => ScanlatorPreferenceDialog(mangaId: mangaId),
-              animationStyle: context.motionStyle,
-            ),
-          ),
-          CompactSwitchListTile(
-            title: Text(context.l10n.showAllChapterVersions),
-            value: showAll,
-            onChanged: preferred.isEmpty
-                ? null
-                : ref
-                      .read(
-                        mangaShowAllScanlatorVersionsProvider(
-                          mangaId: mangaId,
-                        ).notifier,
-                      )
-                      .update,
+          PanelHeading(context.l10n.scanlators),
+          PanelCard(
+            children: [
+              PanelRow(
+                title: context.l10n.preferredScanlationGroups,
+                value: preferred.isEmpty
+                    ? context.l10n.noGroupPreference
+                    : preferred
+                          .map(
+                            (g) => g == kUnknownScanlatorGroup
+                                ? context.l10n.unknownScanlator
+                                : g,
+                          )
+                          .join(', '),
+                active: preferred.isNotEmpty,
+                onTap: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => ScanlatorPreferenceDialog(mangaId: mangaId),
+                  animationStyle: context.motionStyle,
+                ),
+              ),
+              PanelSwitchRow(
+                title: context.l10n.showAllChapterVersions,
+                value: showAll,
+                onChanged: preferred.isEmpty
+                    ? null
+                    : ref
+                          .read(
+                            mangaShowAllScanlatorVersionsProvider(
+                              mangaId: mangaId,
+                            ).notifier,
+                          )
+                          .update,
+              ),
+            ],
           ),
         ],
       ],

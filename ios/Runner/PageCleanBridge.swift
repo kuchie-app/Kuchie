@@ -728,8 +728,10 @@ final class PageCleaner {
       var mask = Mask(w: box.w, h: box.h)
       for l in input.letters.isEmpty ? [input.rect] : input.letters {
         let b = l.inflated(margin, in: page)
-        for y in max(b.y0, box.y0)..<min(b.y1, box.y1) {
-          for x in max(b.x0, box.x0)..<min(b.x1, box.x1) {
+        // Strides: a word read outside its block's box leaves nothing here,
+        // and a range from a higher to a lower number ends the app.
+        for y in stride(from: max(b.y0, box.y0), to: min(b.y1, box.y1), by: 1) {
+          for x in stride(from: max(b.x0, box.x0), to: min(b.x1, box.x1), by: 1) {
             mask.v[(y - box.y0) * box.w + (x - box.x0)] = 1
           }
         }

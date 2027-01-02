@@ -9,6 +9,8 @@ import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/motion/reduce_motion.dart';
 import '../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../widgets/ios/scroll_under_scaffold.dart';
+import '../../../widgets/settings_list_view.dart';
 import '../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../widgets/web_selection_area.dart';
 import '../../settings/widgets/settings_group_card/settings_group_card.dart';
@@ -42,9 +44,7 @@ class ManageUsersScreen extends HookConsumerWidget {
     final topBar = showsMergedTopBar(context);
     final title = Text(context.l10n.accountPermissionManageUsers);
     final scaffold = Scaffold(
-      appBar: topBar
-          ? null
-          : detailNavigationAppBar(context, title: title),
+      appBar: topBar ? null : detailNavigationAppBar(context, title: title),
       body: WebSelectionArea(
         child: !access.canManageUsers
             ? Center(child: Text(context.l10n.accountSettingsUnavailable))
@@ -113,95 +113,97 @@ class ManageUsersScreen extends HookConsumerWidget {
                       ),
                       const SizedBox(height: 16),
                       Expanded(
-                        child: users!.showUiWhenData(
-                          context,
-                          (data) => RefreshIndicator(
-                            onRefresh: refresh,
-                            child: ListView(
-                              padding: settingsPagePadding(context),
-                              physics: const AlwaysScrollableScrollPhysics(),
-                              children: [
-                                SettingsGroupCard(
-                                  children: [
-                                    if (data.nodes.isEmpty)
-                                      ListTile(
-                                        title: Text(
-                                          context.l10n.accountNoUsers,
-                                        ),
-                                      )
-                                    else
-                                      ...data.nodes.map((user) {
-                                        Future<void> editUser() async {
-                                          await showDialog<void>(
-                                            context: context,
-                                            builder: (_) => EditAccountDialog(
-                                              user: user,
-                                            ),
-                                            animationStyle:
-                                                context.motionStyle,
-                                          );
-                                          if (context.mounted) {
-                                            ref.invalidate(
-                                              accountUsersProvider,
-                                            );
-                                          }
-                                        }
-                                        return ListTile(
-                                          title: Text(user.username),
-                                          subtitle: Text(
-                                            '${user.roles.map((role) => switch (role) {
-                                              Enum$UserRole.ADMIN => context.l10n.accountRoleAdmin,
-                                              Enum$UserRole.USER => context.l10n.accountRoleUser,
-                                              Enum$UserRole.VISITOR => context.l10n.accountRoleVisitor,
-                                              Enum$UserRole.$unknown => context.l10n.accountRoleUnknown,
-                                            }).join(', ')} · ${context.l10n.accountPermissionsSummary(accountPermissionLabels(context).keys.where(AccountAccess(capability: AccountCapability.supported, user: user).allows).length, accountPermissionLabels(context).length)}',
-                                          ),
-                                          trailing: IconButton(
-                                            tooltip: context.l10n.edit,
-                                            icon: const Icon(
-                                              FluentIcons.edit_24_regular,
-                                            ),
-                                            onPressed: editUser,
-                                          ),
-                                          onTap: editUser,
-                                        );
-                                      }),
-                                  ],
-                                ),
-                                if (cursors.value.length > 1 ||
-                                    (data.pageInfo.hasNextPage &&
-                                        data.pageInfo.endCursor != null))
-                                  Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceEvenly,
+                        child: ListTopFade(
+                          child: users!.showUiWhenData(
+                            context,
+                            (data) => RefreshIndicator(
+                              onRefresh: refresh,
+                              child: SettingsListView(
+                                padding: settingsPagePadding(context),
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                children: [
+                                  SettingsGroupCard(
                                     children: [
-                                      if (cursors.value.length > 1)
-                                        TextButton(
-                                          onPressed: () => cursors.value =
-                                              cursors.value.sublist(
-                                                0,
-                                                cursors.value.length - 1,
-                                              ),
-                                          child: Text(
-                                            context.l10n.accountPreviousPage,
+                                      if (data.nodes.isEmpty)
+                                        ListTile(
+                                          title: Text(
+                                            context.l10n.accountNoUsers,
                                           ),
-                                        ),
-                                      if (data.pageInfo.hasNextPage &&
-                                          data.pageInfo.endCursor != null)
-                                        TextButton(
-                                          onPressed: () => cursors.value = [
-                                            ...cursors.value,
-                                            data.pageInfo.endCursor,
-                                          ],
-                                          child: Text(context.l10n.next),
-                                        ),
+                                        )
+                                      else
+                                        ...data.nodes.map((user) {
+                                          Future<void> editUser() async {
+                                            await showDialog<void>(
+                                              context: context,
+                                              builder: (_) =>
+                                                  EditAccountDialog(user: user),
+                                              animationStyle:
+                                                  context.motionStyle,
+                                            );
+                                            if (context.mounted) {
+                                              ref.invalidate(
+                                                accountUsersProvider,
+                                              );
+                                            }
+                                          }
+
+                                          return ListTile(
+                                            title: Text(user.username),
+                                            subtitle: Text(
+                                              '${user.roles.map((role) => switch (role) {
+                                                Enum$UserRole.ADMIN => context.l10n.accountRoleAdmin,
+                                                Enum$UserRole.USER => context.l10n.accountRoleUser,
+                                                Enum$UserRole.VISITOR => context.l10n.accountRoleVisitor,
+                                                Enum$UserRole.$unknown => context.l10n.accountRoleUnknown,
+                                              }).join(', ')} · ${context.l10n.accountPermissionsSummary(accountPermissionLabels(context).keys.where(AccountAccess(capability: AccountCapability.supported, user: user).allows).length, accountPermissionLabels(context).length)}',
+                                            ),
+                                            trailing: IconButton(
+                                              tooltip: context.l10n.edit,
+                                              icon: const Icon(
+                                                FluentIcons.edit_24_regular,
+                                              ),
+                                              onPressed: editUser,
+                                            ),
+                                            onTap: editUser,
+                                          );
+                                        }),
                                     ],
                                   ),
-                              ],
+                                  if (cursors.value.length > 1 ||
+                                      (data.pageInfo.hasNextPage &&
+                                          data.pageInfo.endCursor != null))
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceEvenly,
+                                      children: [
+                                        if (cursors.value.length > 1)
+                                          TextButton(
+                                            onPressed: () => cursors.value =
+                                                cursors.value.sublist(
+                                                  0,
+                                                  cursors.value.length - 1,
+                                                ),
+                                            child: Text(
+                                              context.l10n.accountPreviousPage,
+                                            ),
+                                          ),
+                                        if (data.pageInfo.hasNextPage &&
+                                            data.pageInfo.endCursor != null)
+                                          TextButton(
+                                            onPressed: () => cursors.value = [
+                                              ...cursors.value,
+                                              data.pageInfo.endCursor,
+                                            ],
+                                            child: Text(context.l10n.next),
+                                          ),
+                                      ],
+                                    ),
+                                ],
+                              ),
                             ),
+                            refresh: () =>
+                                ref.invalidate(accountUsersProvider(page)),
                           ),
-                          refresh: () =>
-                              ref.invalidate(accountUsersProvider(page)),
                         ),
                       ),
                     ],

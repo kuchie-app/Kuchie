@@ -52,6 +52,19 @@ void main() {
   final asura = _src(id: '3', name: 'Asura Scans', pinned: true);
   final sources = [mangaDex, asura];
 
+  test('the last used source is known on the server and here', () {
+    final here = _src(id: 'pkg.dex:1', name: 'MangaDex');
+    for (final (source, used) in [
+      (mangaDex, 'pkg.dex:1'),
+      (here, '1'),
+      (here, 'pkg.dex:1'),
+    ]) {
+      expect(groupSourcesByLanguage([source], used)['lastUsed'], [source]);
+    }
+    expect(groupSourcesByLanguage([here], '11')['lastUsed'], isNull);
+    expect(groupSourcesByLanguage([here], null)['lastUsed'], isNull);
+  });
+
   test('pinned and hidden meta parse only when the value is "true"', () {
     expect(asura.isPinned, isTrue);
     expect(mangaDex.isPinned, isFalse);

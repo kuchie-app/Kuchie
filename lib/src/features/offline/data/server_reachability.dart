@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../utils/crash/diagnostics.dart';
@@ -29,6 +30,19 @@ class ServerUnreachable extends _$ServerUnreachable {
     );
   }
 }
+
+/// Goes up when a request to the server got no answer. One alone may only
+/// have been slow: whoever listens asks the server before deciding anything.
+class UnansweredRequests extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void mark() => state++;
+}
+
+final unansweredRequestsProvider = NotifierProvider<UnansweredRequests, int>(
+  UnansweredRequests.new,
+);
 
 /// Session-only network bypass, cleared by restart or manual refresh.
 @Riverpod(keepAlive: true)

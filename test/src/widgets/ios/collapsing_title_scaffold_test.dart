@@ -33,6 +33,82 @@ void main() {
     expect(field.width, 402 - 32, reason: 'not a short field in the middle');
   });
 
+  for (final glass in [true, false]) {
+    testWidgets(
+      'scrolling fades the small title in and leaves the bar as it is '
+      '(glass $glass)',
+      (tester) async {
+        tester.view.physicalSize = const Size(402, 874);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final scroll = ScrollController();
+        addTearDown(scroll.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: AppleGlassScope(
+              available: glass,
+              child: CollapsingTitleScaffold(
+                title: 'Local source',
+                pinned: const PreferredSize(
+                  preferredSize: Size.fromHeight(48),
+                  child: SizedBox(height: 48),
+                ),
+                onRefresh: () async {},
+                actions: const [Icon(Icons.search)],
+                body: ListView(
+                  controller: scroll,
+                  children: const [SizedBox(height: 4000)],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final bar = find.byType(AppBar);
+        double title() => tester
+            .widget<Opacity>(
+              find
+                  .ancestor(
+                    of: find.descendant(
+                      of: bar,
+                      matching: find.text('Local source'),
+                    ),
+                    matching: find.byType(Opacity),
+                  )
+                  .first,
+            )
+            .opacity;
+        double shade() {
+          final box = tester.widget<DecoratedBox>(
+            find.descendant(of: bar, matching: find.byType(DecoratedBox)).first,
+          );
+          final decoration = box.decoration as BoxDecoration;
+          return (decoration.color ?? decoration.gradient!.colors.first).a;
+        }
+
+        final atRest = tester.widget<AppBar>(bar);
+        expect(title(), 0);
+        expect(shade(), 0);
+
+        scroll.jumpTo(40);
+        await tester.pump();
+        final halfway = shade();
+        expect(halfway, greaterThan(0));
+
+        scroll.jumpTo(600);
+        await tester.pump();
+        expect(title(), 1);
+        expect(shade(), greaterThan(halfway));
+        expect(shade(), closeTo(glass ? .35 : 1, .01));
+        expect(
+          identical(tester.widget<AppBar>(bar), atRest),
+          isTrue,
+          reason: 'building the bar in every frame made scrolling heavy',
+        );
+      },
+    );
+  }
+
   testWidgets('the blur under the bar fades out instead of a hard edge', (
     tester,
   ) async {

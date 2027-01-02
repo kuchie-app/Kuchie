@@ -16,6 +16,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../constants/db_keys.dart';
 import '../../../../constants/endpoints.dart';
 import '../../../../graphql/__generated__/schema.graphql.dart';
+import '../../../../l10n/shown_names.dart';
 import '../../../../utils/crash/crash_log.dart';
 import '../../../../utils/crash/diagnostics.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
@@ -534,8 +535,8 @@ class DownloadTaskHandler extends TaskHandler {
     });
     // The plugin replaces notification content wholesale; include the icon on every update.
     FlutterForegroundTask.updateService(
-      notificationTitle: 'Downloading chapters',
-      notificationText: 'Downloading — $_done/$_total',
+      notificationTitle: phoneTexts().downloading,
+      notificationText: '$_done/$_total',
       notificationIcon: const NotificationIcon(
         metaDataName: kNotificationIconMetaData,
       ),

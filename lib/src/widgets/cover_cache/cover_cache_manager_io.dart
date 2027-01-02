@@ -15,7 +15,8 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../utils/avif/avif_file_io.dart';
-import 'cover_cache.dart' show coverVersionMark;
+import '../../utils/network/timeout_http_client.dart';
+import 'cover_cache.dart' show coverCacheClears, coverVersionMark;
 
 export '../../utils/avif/avif_header.dart' show isAvifHeader;
 
@@ -98,12 +99,26 @@ Future<FileInfo> _transcodeAvifInfo(FileInfo info) async {
   return info;
 }
 
+/// The package's own client waits forever: ten downloads cut off while the
+/// phone slept held up every cover and page after them. A source behind the
+/// server can take long to answer, so the limits are wide.
+HttpFileService _imageDownloads() => HttpFileService(
+  httpClient: TimeoutHttpClient(
+    const Duration(seconds: 90),
+    stallTimeout: const Duration(seconds: 45),
+  ),
+);
+
 CacheManager createServerPageCacheManager() {
-  if (!io.Platform.isLinux) return DefaultCacheManager();
   final manager = _serverPageCacheManager;
   if (manager != null) return manager;
-  final config = Config(DefaultCacheManager.key);
-  return _serverPageCacheManager = _ServerPageCacheManager(config);
+  final config = Config(
+    DefaultCacheManager.key,
+    fileService: _imageDownloads(),
+  );
+  return _serverPageCacheManager = io.Platform.isLinux
+      ? _TranscodingPageCacheManager(config)
+      : _ServerPageCacheManager(config);
 }
 
 CacheManager? _serverPageCacheManager;
@@ -159,12 +174,24 @@ CacheManager createCoverCacheManager({String? serverOrigin}) =>
         stalePeriod: const Duration(days: 90),
         maxNrOfCacheObjects: 5000,
         fileSystem: _AppSupportFileSystem('kuchieCovers'),
+        fileService: _imageDownloads(),
       ),
     );
 
 class _CoverCacheManager extends CacheManager
     with _AvifTranscodingCacheManager {
   _CoverCacheManager(super.config);
+
+  @override
+  Future<void> emptyCache() async {
+    coverCacheClears++;
+    try {
+      await super.emptyCache();
+    } finally {
+      // One that came in meanwhile may be gone as well.
+      coverCacheClears++;
+    }
+  }
 
   @override
   Stream<FileResponse> getFileStream(
@@ -222,9 +249,13 @@ class _CoverCacheManager extends CacheManager
 @visibleForTesting
 CacheManager coverCacheManagerWith(Config config) => _CoverCacheManager(config);
 
-class _ServerPageCacheManager extends CacheManager
-    with _AvifTranscodingCacheManager {
+class _ServerPageCacheManager extends CacheManager with ImageCacheManager {
   _ServerPageCacheManager(super.config);
+}
+
+class _TranscodingPageCacheManager extends CacheManager
+    with _AvifTranscodingCacheManager {
+  _TranscodingPageCacheManager(super.config);
 }
 
 /// Package IOFileSystem layout rooted in durable application-support.

@@ -23,6 +23,7 @@ import '../../global_providers/global_providers.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../utils/extensions/custom_extensions.dart';
 import '../../utils/motion/reduce_motion.dart';
+import '../newest_switcher_layout.dart';
 import 'update_banner_state.dart';
 
 /// Lays [pill] over the bottom of [child], centred just above the tab bar.
@@ -176,6 +177,7 @@ class UpdateProgressBanner extends HookConsumerWidget {
           );
     if (context.reduceMotion) return pill;
     return AnimatedSwitcher(
+      layoutBuilder: newestSwitcherLayout,
       duration: const Duration(milliseconds: 220),
       switchInCurve: Curves.easeOut,
       switchOutCurve: Curves.easeIn,

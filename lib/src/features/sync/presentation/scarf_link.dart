@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../utils/device_name.dart';
+import '../../../utils/motion/motion_tier.dart';
 import '../../../utils/motion/reduce_motion.dart';
 
 /// The iPhone and the server tied by Kuchie's bookmark scarf. While
@@ -55,7 +56,7 @@ class _ScarfLinkState extends State<ScarfLink> with TickerProviderStateMixin {
   void _run() {
     final animate =
         widget.working &&
-        !context.reduceMotion &&
+        context.motionLoops &&
         TickerMode.valuesOf(context).enabled;
     if (animate && !_loop.isAnimating) {
       _loop.repeat();

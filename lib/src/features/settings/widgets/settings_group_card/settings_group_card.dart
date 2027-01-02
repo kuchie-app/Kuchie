@@ -11,6 +11,8 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../utils/platform/platform_runtime.dart';
+import '../../../../utils/text_width.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../search/settings_highlight_target.dart';
@@ -21,17 +23,43 @@ import '../../search/settings_highlight_target.dart';
 bool settingsUseIOSGroups(BuildContext context) =>
     !kIsWeb && Theme.of(context).platform == TargetPlatform.iOS;
 
-/// iOS Settings' row icon: a white glyph on a coloured rounded square.
+/// Android lists draw as Android 16's own Settings does: every row a tile of
+/// its own, close together, with only the group's outer corners fully round.
+bool get settingsUseAndroidGroups => isAndroidRuntime;
+
+/// A row's coloured icon: on iOS a white glyph on a rounded square, on
+/// Android a deep glyph on a soft circle of the same colour.
 class SettingsIconTile extends StatelessWidget {
   const SettingsIconTile({super.key, required this.icon, required this.color});
 
-  static const size = 30.0;
+  static double get size => settingsUseAndroidGroups ? 40 : 30;
 
   final IconData icon;
   final Color color;
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) {
+    if (settingsUseAndroidGroups) {
+      final dark = Theme.of(context).brightness == Brightness.dark;
+      return Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: Color.lerp(color, dark ? Colors.black : Colors.white, .72),
+        ),
+        alignment: Alignment.center,
+        child: Icon(
+          icon,
+          size: 22,
+          color: Color.lerp(color, dark ? Colors.white : Colors.black, .5),
+        ),
+      );
+    }
+    return _square();
+  }
+
+  Widget _square() => Container(
     width: size,
     height: size,
     decoration: BoxDecoration(
@@ -67,12 +95,35 @@ abstract final class SettingsArt {
   static const bubble = Color(0xFFFFFFFF);
 }
 
-/// The chevron of a row that opens a page: small and grey on iOS.
+/// The chevron of a row with its own icon or colour off iOS. On iOS it is
+/// the one every row has, and on Android left out, as [SettingsChevron] is.
+class RowChevron extends StatelessWidget {
+  const RowChevron({
+    super.key,
+    this.icon = FluentIcons.chevron_right_24_regular,
+    this.color,
+  });
+
+  final IconData icon;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => settingsUseAndroidGroups
+      ? const SizedBox.shrink()
+      : settingsUseIOSGroups(context)
+      ? const SettingsChevron()
+      : Icon(icon, color: color);
+}
+
+/// The chevron of a row that opens a page: small and grey on iOS, and left
+/// out on Android, whose own lists have none.
 class SettingsChevron extends StatelessWidget {
   const SettingsChevron({super.key});
 
   @override
-  Widget build(BuildContext context) => settingsUseIOSGroups(context)
+  Widget build(BuildContext context) => settingsUseAndroidGroups
+      ? const SizedBox.shrink()
+      : settingsUseIOSGroups(context)
       ? Icon(
           FluentIcons.chevron_right_16_regular,
           size: 18,
@@ -91,10 +142,14 @@ class SettingsValue extends StatelessWidget {
     super.key,
     this.menu = false,
     this.maxWidth = 170,
+    this.style,
   });
 
   final String value;
   final bool menu;
+
+  /// Grey unless given, such as for a filter that is on.
+  final TextStyle? style;
 
   /// The widest the text gets; see [fitting].
   final double maxWidth;
@@ -102,6 +157,43 @@ class SettingsValue extends StatelessWidget {
   /// At most 170, and under half of a narrow row (the iPad's More list), so
   /// the row's title keeps room and never wraps a letter per line.
   static double fitting(double rowWidth) => math.min(170, rowWidth * .4);
+
+  /// Whether the longest word of [title] fits beside [value] in a row whose
+  /// text starts at [textStart]. Where it doesn't, the value goes under the
+  /// title instead of breaking the word.
+  static bool fitsBeside(
+    BuildContext context, {
+    required String title,
+    required String value,
+    required double rowWidth,
+    required double textStart,
+  }) {
+    final theme = Theme.of(context);
+    final word = measureText(
+      context,
+      title,
+      theme.listTileTheme.titleTextStyle ?? theme.textTheme.bodyLarge,
+    ).word;
+    final shown = measureText(
+      context,
+      value,
+      theme.textTheme.labelSmall?.copyWith(fontSize: size),
+    ).line;
+    const gap = 16;
+    const end = 24;
+    return textStart +
+            word +
+            gap +
+            math.min(fitting(rowWidth), shown) +
+            arrow +
+            end <=
+        rowWidth;
+  }
+
+  static const size = 16.0;
+
+  /// The arrow after the value, with the gap before it.
+  static const arrow = 24.0;
 
   @override
   Widget build(BuildContext context) {
@@ -115,17 +207,30 @@ class SettingsValue extends StatelessWidget {
             value,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: grey, fontSize: 16),
+            style: style ?? TextStyle(color: grey, fontSize: size),
           ),
         ),
         const SizedBox(width: 6),
-        if (menu)
-          Icon(FluentIcons.chevron_up_down_16_regular, size: 16, color: grey)
-        else
-          const SettingsChevron(),
+        SettingsValueArrow(menu: menu),
       ],
     );
   }
+}
+
+/// The end of a row with a value: a chevron, or ⌃⌄ for a menu in place.
+class SettingsValueArrow extends StatelessWidget {
+  const SettingsValueArrow({super.key, this.menu = false});
+
+  final bool menu;
+
+  @override
+  Widget build(BuildContext context) => menu
+      ? Icon(
+          FluentIcons.chevron_up_down_16_regular,
+          size: 16,
+          color: context.theme.colorScheme.onSurfaceVariant,
+        )
+      : const SettingsChevron();
 }
 
 /// A row that shows its current choice: under the title, or on iOS grey at
@@ -149,16 +254,35 @@ class SettingsChoiceTile extends StatelessWidget {
     final value = this.value;
     if (IOSSettingsGroupScope.of(context)) {
       return LayoutBuilder(
-        builder: (context, constraints) => ListTile(
-          title: Text(title),
-          trailing: value == null
-              ? const SettingsChevron()
-              : SettingsValue(
-                  value,
-                  maxWidth: SettingsValue.fitting(constraints.maxWidth),
-                ),
-          onTap: onTap,
-        ),
+        builder: (context, constraints) {
+          final beside =
+              value != null &&
+              SettingsValue.fitsBeside(
+                context,
+                title: title,
+                value: value,
+                rowWidth: constraints.maxWidth,
+                textStart: 16,
+              );
+          return ListTile(
+            title: Text(title),
+            subtitle: value == null || beside
+                ? null
+                : Text(
+                    value,
+                    style: TextStyle(
+                      color: context.theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+            trailing: beside
+                ? SettingsValue(
+                    value,
+                    maxWidth: SettingsValue.fitting(constraints.maxWidth),
+                  )
+                : const SettingsChevron(),
+            onTap: onTap,
+          );
+        },
       );
     }
     return ListTile(
@@ -236,6 +360,10 @@ class SettingsTextFieldRow extends StatelessWidget {
     this.minLines,
     this.maxLines = 1,
     this.enabled = true,
+    this.focusNode,
+    this.autofocus = false,
+    this.autofillHints = const [],
+    this.textInputAction,
   });
 
   final TextEditingController controller;
@@ -250,6 +378,12 @@ class SettingsTextFieldRow extends StatelessWidget {
   final int? minLines;
   final int? maxLines;
   final bool enabled;
+  final FocusNode? focusNode;
+  final bool autofocus;
+
+  /// What the phone's password manager may fill in here.
+  final Iterable<String> autofillHints;
+  final TextInputAction? textInputAction;
 
   @override
   Widget build(BuildContext context) {
@@ -258,6 +392,14 @@ class SettingsTextFieldRow extends StatelessWidget {
       key: fieldKey,
       controller: controller,
       enabled: enabled,
+      focusNode: focusNode,
+      autofocus: autofocus,
+      autofillHints: autofillHints,
+      textInputAction: textInputAction,
+      // iOS's smart punctuation turns ' " and -- into other marks, which a
+      // password or key doesn't have.
+      smartQuotesType: SmartQuotesType.disabled,
+      smartDashesType: SmartDashesType.disabled,
       obscureText: obscure,
       keyboardType: keyboardType,
       autocorrect: false,
@@ -406,6 +548,12 @@ abstract interface class SettingsTintedRow {
   Color? get tint;
 }
 
+/// A row whose text starts past something of its own at the edge, such as a
+/// small icon.
+abstract interface class SettingsIndentedRow {
+  double get textStart;
+}
+
 class SettingsGroupRow extends StatelessWidget implements SettingsTintedRow {
   const SettingsGroupRow({
     super.key,
@@ -440,6 +588,7 @@ class SettingsGroupRow extends StatelessWidget implements SettingsTintedRow {
 
   /// Where the text starts, so the line above the next row starts there too.
   static double textStart(BuildContext context, Widget row) => switch (row) {
+    SettingsIndentedRow(:final textStart) => textStart,
     SettingsHighlightTarget(:final child) => textStart(context, child),
     SettingsTintedRow(tint: _?) when settingsUseIOSGroups(context) =>
       16 + SettingsIconTile.size + 14,
@@ -453,20 +602,32 @@ class SettingsGroupRow extends StatelessWidget implements SettingsTintedRow {
 
   @override
   Widget build(BuildContext context) {
-    if (value != null) {
-      return LayoutBuilder(
-        builder: (context, constraints) =>
-            _tile(context, SettingsValue.fitting(constraints.maxWidth)),
-      );
-    }
-    return _tile(context, 170);
+    final value = this.value;
+    if (value == null) return _tile(context, 170);
+    return LayoutBuilder(
+      builder: (context, constraints) => _tile(
+        context,
+        SettingsValue.fitting(constraints.maxWidth),
+        beside: SettingsValue.fitsBeside(
+          context,
+          title: title,
+          value: value,
+          rowWidth: constraints.maxWidth,
+          textStart: textStart(context, this),
+        ),
+      ),
+    );
   }
 
-  Widget _tile(BuildContext context, double valueWidth) {
+  Widget _tile(BuildContext context, double valueWidth, {bool beside = true}) {
     final tint = this.tint;
     final icon = this.icon;
     final colors = context.theme.colorScheme;
-    final value = this.value;
+    // Android keeps a row's value under its title.
+    final below =
+        (settingsUseAndroidGroups || !beside) && this.subtitle == null;
+    final value = below ? null : this.value;
+    final subtitle = below ? this.value : this.subtitle;
     return ListTile(
       // iOS inner pages: only a coloured tile is drawn.
       leading:
@@ -481,15 +642,17 @@ class SettingsGroupRow extends StatelessWidget implements SettingsTintedRow {
       subtitle: subtitle == null
           ? null
           : Text(
-              subtitle!,
+              subtitle,
               style: settingsUseIOSGroups(context)
                   ? TextStyle(color: colors.onSurfaceVariant)
                   : null,
             ),
       // A value brings its own chevron (or ⌃⌄) after it.
-      trailing: value == null
+      trailing: value != null
+          ? SettingsValue(value, menu: menu, maxWidth: valueWidth)
+          : beside || settingsUseAndroidGroups
           ? trailing
-          : SettingsValue(value, menu: menu, maxWidth: valueWidth),
+          : trailing ?? SettingsValueArrow(menu: menu),
       selected: selected,
       selectedColor: colors.primary,
       selectedTileColor: colors.primary.withValues(alpha: .14),
@@ -544,21 +707,76 @@ class SettingsImageRow extends StatelessWidget {
 }
 
 class SettingsGroupCard extends StatelessWidget {
-  const SettingsGroupCard({super.key, required this.children, this.inset});
+  const SettingsGroupCard({
+    super.key,
+    required this.children,
+    this.inset,
+    this.radius = 26,
+    this.goesOn = false,
+    this.carriesOn = false,
+  });
+
+  /// The group's [rows] in cards of 30 that read as one, for a list that can
+  /// hold thousands: the page then builds only those in view.
+  static List<Widget> parts(List<Widget> rows) => [
+    for (var i = 0; i < rows.length; i += 30)
+      SettingsGroupCard(
+        carriesOn: i > 0,
+        goesOn: i + 30 < rows.length,
+        children: rows.sublist(i, math.min(i + 30, rows.length)),
+      ),
+  ];
 
   final List<Widget> children;
+
+  /// More of the group follows in the next card.
+  final bool goesOn;
+
+  /// The group began in the card before.
+  final bool carriesOn;
 
   /// Room at each side. Null is a settings page's own; a page that already has
   /// side margins passes 0.
   final double? inset;
 
+  /// How round the group is on iOS.
+  final double radius;
+
   @override
   Widget build(BuildContext context) {
     final ios = settingsUseIOSGroups(context);
     final theme = context.theme;
+    if (settingsUseAndroidGroups) {
+      return Padding(
+        padding: switch (inset) {
+          final inset? => EdgeInsets.symmetric(horizontal: inset),
+          null => const EdgeInsets.symmetric(
+            horizontal: 16,
+          ).onDesktopPageLine(context),
+        },
+        child: Column(
+          spacing: 2,
+          children: [
+            if (carriesOn) const SizedBox.shrink(),
+            for (final (i, child) in children.indexed)
+              Material(
+                color: theme.colorScheme.surfaceContainer,
+                clipBehavior: Clip.antiAlias,
+                borderRadius: BorderRadius.vertical(
+                  top: Radius.circular(i == 0 && !carriesOn ? 20 : 4),
+                  bottom: Radius.circular(
+                    i == children.length - 1 && !goesOn ? 20 : 4,
+                  ),
+                ),
+                child: child,
+              ),
+          ],
+        ),
+      );
+    }
     final rows = <Widget>[];
     for (var i = 0; i < children.length; i++) {
-      if (i > 0) {
+      if (i > 0 || carriesOn) {
         rows.add(
           ios
               ? Divider(
@@ -584,7 +802,12 @@ class SettingsGroupCard extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         // iOS groups: rounder, and no outline.
         shape: ios
-            ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(26))
+            ? RoundedRectangleBorder(
+                borderRadius: BorderRadius.vertical(
+                  top: Radius.circular(carriesOn ? 0 : radius),
+                  bottom: Radius.circular(goesOn ? 0 : radius),
+                ),
+              )
             : null,
         child: ios
             // iOS: a grey press that fades on release, no ripple.
@@ -619,6 +842,27 @@ class SettingsGroupHeading extends StatelessWidget {
   Widget build(BuildContext context) {
     final ios = settingsUseIOSGroups(context);
     final colors = context.theme.colorScheme;
+    if (settingsUseAndroidGroups) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(
+          32,
+          first ? 8 : 24,
+          16,
+          8,
+        ).onDesktopPageLine(context, top: first),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: colors.primary,
+            ),
+          ),
+        ),
+      );
+    }
     return Padding(
       padding: EdgeInsets.fromLTRB(
         ios ? 32 : 28,

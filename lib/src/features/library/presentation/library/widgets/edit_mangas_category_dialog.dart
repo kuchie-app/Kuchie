@@ -4,12 +4,15 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../constants/app_sizes.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../utils/misc/readable_error.dart';
 import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../local_collection/data/local_collection_providers.dart';
@@ -22,14 +25,49 @@ import '../controller/library_manga_list.dart';
 
 /// Mixed categories stay unchanged unless tapped; a tap adds all unless already all-in.
 
+/// Pops true once saved, so the caller keeps its selection on Cancel.
 class EditMangasCategoryDialog extends HookConsumerWidget {
   const EditMangasCategoryDialog({super.key, required this.mangas});
   final List<MangaDto> mangas;
 
+  /// Goes on after the dialog has closed.
+  Future<void> _save(
+    ProviderContainer container, {
+    required List<int> addTo,
+    required List<int> removeFrom,
+  }) async {
+    final toast = container.read(toastProvider);
+    final ids = [for (final m in mangas) m.id];
+    try {
+      if (container.read(localLibraryActiveProvider)) {
+        // Local mode: this iPhone's catalog.
+        await updateLocalSeriesCategories(
+          await container.read(localCollectionServicesProvider.future),
+          await container.read(localLibraryIndexProvider.future),
+          ids,
+          addTo: addTo,
+          removeFrom: removeFrom,
+        );
+        container.read(localLibraryActionsProvider).changed?.call();
+        container.invalidate(localLibraryIndexProvider);
+      } else {
+        await container
+            .read(mangaBookRepositoryProvider)
+            .updateMangasCategories(ids, addTo: addTo, removeFrom: removeFrom);
+      }
+    } catch (e) {
+      toast?.showServerError(e);
+      return;
+    }
+    container.invalidate(libraryMangaListProvider);
+    container.invalidate(categoryControllerProvider);
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final defaultId = ref.watch(settledDefaultCategoryIdProvider);
-    final categories = (ref.watch(categoryControllerProvider).value ?? const [])
+    final known = ref.watch(categoryControllerProvider);
+    final categories = (known.value ?? const [])
         .where((c) => defaultId != null && c.id != defaultId)
         .toList();
 
@@ -49,7 +87,7 @@ class EditMangasCategoryDialog extends HookConsumerWidget {
       return null;
     }, [initial]);
 
-    Future<void> apply() async {
+    void apply() {
       final addTo = <int>[];
       final removeFrom = <int>[];
       for (final c in categories) {
@@ -61,39 +99,16 @@ class EditMangasCategoryDialog extends HookConsumerWidget {
           removeFrom.add(c.id);
         }
       }
-      if (addTo.isEmpty && removeFrom.isEmpty) {
-        if (context.mounted) Navigator.pop(context);
-        return;
-      }
-      final toast = ref.read(toastProvider);
-      try {
-        if (ref.read(localLibraryActiveProvider)) {
-          // Local mode: this iPhone's catalog.
-          await updateLocalSeriesCategories(
-            await ref.read(localCollectionServicesProvider.future),
-            await ref.read(localLibraryIndexProvider.future),
-            [for (final m in mangas) m.id],
+      if (addTo.isNotEmpty || removeFrom.isNotEmpty) {
+        unawaited(
+          _save(
+            ProviderScope.containerOf(context, listen: false),
             addTo: addTo,
             removeFrom: removeFrom,
-          );
-          ref.read(localLibraryActionsProvider).changed?.call();
-          ref.invalidate(localLibraryIndexProvider);
-        } else {
-          await ref
-              .read(mangaBookRepositoryProvider)
-              .updateMangasCategories(
-                [for (final m in mangas) m.id],
-                addTo: addTo,
-                removeFrom: removeFrom,
-              );
-        }
-      } catch (e) {
-        toast?.showServerError(e);
-        return; // keep the dialog open so the user can retry
+          ),
+        );
       }
-      ref.invalidate(libraryMangaListProvider);
-      ref.invalidate(categoryControllerProvider);
-      if (context.mounted) Navigator.pop(context);
+      Navigator.pop(context, true);
     }
 
     return AdaptiveAppAlert(
@@ -101,14 +116,26 @@ class EditMangasCategoryDialog extends HookConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(context.l10n.editCategory),
-          Text('${mangas.length} series', style: context.textTheme.bodySmall),
+          Text(
+            context.l10n.migrationSeriesCount(mangas.length),
+            style: context.textTheme.bodySmall,
+          ),
         ],
       ),
       contentPadding: KEdgeInsets.h8v16.size,
       content: categories.isEmpty
           ? Padding(
               padding: KEdgeInsets.h16.size,
-              child: Text(context.l10n.noCategoriesFoundAlt),
+              child: known.isLoading && !known.hasValue
+                  ? const Center(
+                      heightFactor: 1,
+                      child: CircularProgressIndicator(),
+                    )
+                  : Text(
+                      known.hasValue
+                          ? context.l10n.noCategoriesFoundAlt
+                          : readableError(context, known.error),
+                    ),
             )
           : ConstrainedBox(
               constraints: BoxConstraints(maxHeight: context.height * .6),

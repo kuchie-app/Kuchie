@@ -14,6 +14,7 @@ import '../../../../widgets/compact_switch.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/ios/scroll_under_scaffold.dart';
+import '../../../../widgets/settings_list_view.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../notifications/controller/notification_settings_providers.dart';
 import '../../../notifications/controller/notifications_controller.dart';
@@ -49,7 +50,7 @@ class NotificationsSettingsScreen extends HookConsumerWidget {
         child: Center(
           child: ConstrainedBox(
             constraints: settingsPageConstraints(context),
-            child: ListView(
+            child: SettingsListView(
               padding: settingsPagePadding(context),
               children: [
                 SettingsGroupHeading(

@@ -6,6 +6,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -369,12 +370,16 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
       ],
     );
 
-    // With translation on, the pages ahead (Reader › Load pages ahead) are
-    // read and translated before they are reached, as in long strip.
+    // The pages ahead (Reader › Load pages ahead) are fetched, and with
+    // translation on translated, before they are reached, as in long strip.
     final translating = ref.watch(pageTranslationActiveProvider);
     final pagesAhead =
         ref.watch(readerPagesAheadProvider) ?? DBKeys.readerPagesAhead.initial;
     final preparedPages = useRef(<String, VoidCallback>{});
+    final ahead = useRef((pages: const <String>[], translating: false));
+    final fetchedPages = useRef(<String>{});
+    final failedPages = useRef(<String>{});
+    final fetchingAhead = useRef(false);
     useEffect(
       () => () {
         for (final cancel in preparedPages.value.values) {
@@ -383,46 +388,74 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
       },
       const [],
     );
+    Future<void> fetchAhead() async {
+      if (fetchingAhead.value) return;
+      fetchingAhead.value = true;
+      try {
+        // One at a time, nearest first; a page turn changes what is next.
+        while (context.mounted) {
+          final state = WidgetsBinding.instance.lifecycleState;
+          if (state != null && state != AppLifecycleState.resumed) break;
+          final (:pages, :translating) = ahead.value;
+          final url = pages
+              .where(
+                (url) =>
+                    !failedPages.value.contains(url) &&
+                    !(translating
+                        ? preparedPages.value.containsKey(url)
+                        : fetchedPages.value.contains(url)),
+              )
+              .firstOrNull;
+          if (url == null) break;
+          try {
+            final file = await serverPageFilePath(ref, url);
+            fetchedPages.value.add(url);
+            final now = ahead.value;
+            if (!context.mounted || !now.translating) continue;
+            final distance = now.pages.indexOf(url);
+            if (distance < 0) continue;
+            preparedPages.value[url] = prepareTranslatedPage(
+              context,
+              ref,
+              imageUrl: url,
+              file: file,
+              ahead: distance,
+            );
+          } catch (_) {
+            // It loads, or can be retried, when it is reached.
+            failedPages.value.add(url);
+          }
+        }
+      } finally {
+        fetchingAhead.value = false;
+      }
+    }
+
     useEffect(
       () {
-        final pages = translating
-            ? loadedById(currentVisibleChapter.value.id)?.pages.pages
-            : null;
-        final rel = currentChapterPageIndex.value;
-        final wanted = <String, int>{
-          if (pages != null)
-            for (var i = rel; i < pages.length && i <= rel + pagesAhead; i++)
-              pages[i]: i - rel,
-        };
+        if (kIsWeb) return null;
+        final loaded = loadedChapters.value;
+        final at = loaded.indexWhere(
+          (c) => c.chapterId == currentVisibleChapter.value.id,
+        );
+        ahead.value = (
+          pages: at < 0
+              ? const []
+              : loaded
+                    .skip(at)
+                    .expand((chapter) => chapter.pages.pages)
+                    .skip(currentChapterPageIndex.value)
+                    .take(pagesAhead + 1)
+                    .toList(),
+          translating: translating,
+        );
+        failedPages.value.clear();
         preparedPages.value.removeWhere((url, cancel) {
-          if (wanted.containsKey(url)) return false;
+          if (translating && ahead.value.pages.contains(url)) return false;
           cancel();
           return true;
         });
-        for (final MapEntry(key: url, value: ahead) in wanted.entries) {
-          if (preparedPages.value.containsKey(url)) continue;
-          // Held until the file is there; a page dropped meanwhile is skipped.
-          preparedPages.value[url] = () {};
-          unawaited(
-            serverPageFilePath(ref, url)
-                .then((file) {
-                  if (!context.mounted ||
-                      !preparedPages.value.containsKey(url)) {
-                    return;
-                  }
-                  preparedPages.value[url] = prepareTranslatedPage(
-                    context,
-                    ref,
-                    imageUrl: url,
-                    file: file,
-                    ahead: ahead,
-                  );
-                })
-                .catchError((Object _) {
-                  preparedPages.value.remove(url);
-                }),
-          );
-        }
+        unawaited(fetchAhead());
         return null;
       },
       [

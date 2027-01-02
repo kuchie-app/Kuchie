@@ -29,46 +29,24 @@ class HistoryRepository {
   /// Newest read chapter per manga from one bounded window; live per-manga dedup cannot paginate safely.
   Future<List<HistoryItemDto>> getReadingHistory({
     int maxChapters = 2000,
-    String? searchQuery,
-    DateTime? fromDate,
-    DateTime? toDate,
   }) async {
     final filter = Input$ChapterFilterInput(
-      lastReadAt: Input$LongFilterInput(
-        isNull: false,
-        greaterThan:
-            "0", // Ensure lastReadAt is actually set to a real timestamp
-      ),
-      or: [
-        Input$ChapterFilterInput(
-          isRead: Input$BooleanFilterInput(equalTo: true),
-        ),
-        Input$ChapterFilterInput(
-          lastPageRead: Input$IntFilterInput(greaterThan: 0),
-        ),
-      ],
+      // Without a time it was only marked as read, never opened.
+      lastReadAt: Input$LongFilterInput(isNull: false, greaterThan: '0'),
+      // Beside other conditions the server takes [or] as "any of all these",
+      // and every chapter ever marked as read came along; inside [and] it
+      // stands on its own.
       and: [
-        if (fromDate != null)
-          Input$ChapterFilterInput(
-            lastReadAt: Input$LongFilterInput(
-              greaterThanOrEqualTo: fromDate.millisecondsSinceEpoch.toString(),
+        Input$ChapterFilterInput(
+          or: [
+            Input$ChapterFilterInput(
+              isRead: Input$BooleanFilterInput(equalTo: true),
             ),
-          ),
-        if (toDate != null)
-          Input$ChapterFilterInput(
-            lastReadAt: Input$LongFilterInput(
-              lessThanOrEqualTo: toDate.millisecondsSinceEpoch.toString(),
+            Input$ChapterFilterInput(
+              lastPageRead: Input$IntFilterInput(greaterThan: 0),
             ),
-          ),
-        if (searchQuery.isNotBlank)
-          Input$ChapterFilterInput(
-            or: [
-              Input$ChapterFilterInput(
-                name: Input$StringFilterInput(includesInsensitive: searchQuery),
-              ),
-              // Chapter filters cannot search manga titles; title matching happens in the UI.
-            ],
-          ),
+          ],
+        ),
       ],
     );
 
@@ -99,7 +77,6 @@ class HistoryRepository {
     final seen = <int>{};
     final items = <HistoryItemDto>[];
     for (final chapter in chapters?.nodes ?? const <HistoryItemDto>[]) {
-      if (!chapter.user.isRead && chapter.user.lastPageRead <= 0) continue;
       if (_forgotten.covers(chapter.mangaId, chapter.readAt)) continue;
       // The first chapter per manga wins because server order is newest-first.
       if (seen.add(chapter.mangaId)) items.add(chapter);

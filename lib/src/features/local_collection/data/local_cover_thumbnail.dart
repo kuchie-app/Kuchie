@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import '../../../utils/platform/platform_runtime.dart';
+
 const _channel = MethodChannel('kuchie/cover_thumbnail');
 
 /// The longest side a kept cover needs: lists and History draw covers well
@@ -11,10 +13,10 @@ const keptCoverMaxPixels = 600;
 /// Covers smaller than this are left alone; shrinking them saves little.
 const _worthShrinking = 150 * 1024;
 
-/// Rewrites [file] at [keptCoverMaxPixels] on iOS, where ImageIO does it off
-/// the UI thread. True when the file got smaller.
+/// Rewrites [file] at [keptCoverMaxPixels] in native code, off the UI
+/// thread. True when the file got smaller.
 Future<bool> shrinkCoverFile(File file) async {
-  if (!Platform.isIOS) return false;
+  if (!isMobileRuntime) return false;
   try {
     if (await file.length() < _worthShrinking) return false;
     return await _channel.invokeMethod<bool>('shrink', {
@@ -33,7 +35,7 @@ Future<int> shrinkCoverFolder(
   Directory folder, {
   bool Function()? stopped,
 }) async {
-  if (!Platform.isIOS || !await folder.exists()) return 0;
+  if (!isMobileRuntime || !await folder.exists()) return 0;
   var shrunk = 0;
   await for (final entry in folder.list()) {
     if (stopped?.call() ?? false) break;

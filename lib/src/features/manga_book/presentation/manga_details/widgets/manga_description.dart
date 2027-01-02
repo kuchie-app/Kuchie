@@ -4,9 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
 import 'dart:math' as math;
-
-import 'dart:ui' show ImageFilter;
 
 import 'package:collection/collection.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
@@ -22,10 +21,12 @@ import '../../../../../routes/navigation.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/launch_url_in_web.dart';
 import '../../../../../utils/misc/toast/toast.dart';
+import '../../../../../utils/motion/pop_on_change.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../utils/source_page_url.dart';
 import '../../../../../utils/theme/brand.dart';
 import '../../../../../widgets/app_bottom_sheet.dart';
+import '../../../../../widgets/blurred_cover.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/in_app_web_view.dart';
 import '../../../../../widgets/ios/apple_glass_capability.dart';
@@ -35,8 +36,7 @@ import '../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../../widgets/server_image.dart';
 import '../../../../library/presentation/library/controller/library_manga_list.dart';
 import '../../../../library/presentation/library/controller/source_groups.dart';
-import '../../../../local_collection/data/local_library_bridge.dart';
-import '../../../../local_collection/data/local_manga_book_repository.dart';
+import '../../../../local_collection/data/files/files_beside_server.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
 import '../../../../settings/presentation/appearance/widgets/manga_thumbnail_backdrop/manga_thumbnail_backdrop_tile.dart';
 import '../../../../tracking/presentation/hub/track_sheet.dart';
@@ -176,7 +176,7 @@ class MangaDescription extends HookConsumerWidget {
         sourcePageUrl(realUrl: realUrl, url: manga.url, homeUrl: homeUrl) ??
         homeUrl ??
         // Local ids mean nothing to a server.
-        (ref.read(localLibraryActiveProvider)
+        (answeredHere(ref.read, manga.id)
             ? null
             : serverMangaWebUrl(ref, manga.id));
     await openInAppWebView(context, url ?? '', toast: ref.read(toastProvider));
@@ -187,8 +187,8 @@ class MangaDescription extends HookConsumerWidget {
   static Future<String?> _askSeriesPage(WidgetRef ref, int mangaId) async {
     final repository = ref.read(mangaBookRepositoryProvider);
     try {
-      if (repository is LocalMangaBookRepository) {
-        final page = await repository
+      if (repository.onDevice(mangaId) case final device?) {
+        final page = await device
             .webPage(mangaId)
             .timeout(const Duration(seconds: 5));
         return page?.toString();
@@ -277,23 +277,40 @@ class MangaDescription extends HookConsumerWidget {
       () => GlobalKey<PopupMenuButtonState<String>>(),
     );
     final webSources = webViewSources(ref, manga.id);
-    // Shown on the button while categories load or a change is saved.
+    // Shown on the button when what the tap opens isn't loaded yet.
     final libraryBusy = useState(false);
+    final libraryTapped = useRef(false);
+    // Since the tap that adds the series; null when the page only hears that
+    // it was added.
+    final addTapped = useRef<Stopwatch?>(null);
     Future<void> toggleLibrary() async {
-      if (libraryBusy.value) return;
-      libraryBusy.value = true;
-      final val = await AsyncValue.guard(() async {
-        if (inLibrary) {
-          await editLibraryCategories();
-        } else {
-          await addMangaToLibrary();
+      if (libraryTapped.value) return;
+      libraryTapped.value = true;
+      addTapped.value = inLibrary ? null : (Stopwatch()..start());
+      final loading = Timer(const Duration(milliseconds: 200), () {
+        if (context.mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
+          libraryBusy.value = true;
         }
-        await refresh();
       });
+      final val = await AsyncValue.guard(
+        inLibrary ? editLibraryCategories : addMangaToLibrary,
+      );
+      loading.cancel();
+      libraryTapped.value = false;
       if (!context.mounted) return;
       libraryBusy.value = false;
       val.showToastOnError(ref.read(toastProvider));
     }
+
+    // The heart's. Nobody chooses a category sooner than this, and that
+    // choice covers the button until it has closed.
+    final libraryBurst = switch (addTapped.value) {
+      final tapped? when inLibrary =>
+        tapped.elapsedMilliseconds > 300
+            ? const Duration(milliseconds: 260)
+            : Duration.zero,
+      _ => null,
+    };
 
     final prediction = ref.watch(mangaNextUpdateProvider(mangaId: manga.id));
     final soonDays = manga.status == Enum$MangaStatus.COMPLETED
@@ -365,7 +382,7 @@ class MangaDescription extends HookConsumerWidget {
               notes: twoColumn ? notes : null,
               onEditNotes: !twoColumn && inLibrary
                   ? () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
+                      TypingPageRoute<void>(
                         builder: (_) => MangaNotesScreen(
                           mangaId: manga.id,
                           seriesTitle: manga.title,
@@ -414,6 +431,16 @@ class MangaDescription extends HookConsumerWidget {
       fit: BoxFit.cover,
       showNoImage: false,
     );
+    final blurredBackdrop = ServerImage(
+      imageUrl: manga.displayCoverUrl,
+      fallbackImageUrl: manga.thumbnailUrl,
+      coverVersion: manga.coverVersion,
+      fallbackCoverVersion: manga.thumbnailUrlLastFetched,
+      memCacheWidth: BlurredCover.decodeWidth,
+      imageBuilder: (context, image) =>
+          BlurredCover(image: image, grey: BrandColors.of(context).neutral),
+      showNoImage: false,
+    );
     final lightHero =
         compactGlass && showBackdrop && manga.displayCoverUrl.isNotBlank;
 
@@ -424,24 +451,30 @@ class MangaDescription extends HookConsumerWidget {
         : sourceId.isBlank
         ? null
         : () => openSeriesSource(context, ref, manga);
-    final compactCoverHeader = Padding(
-      padding: EdgeInsets.only(
-        top: MediaQuery.paddingOf(context).top + 8,
-      ).onDesktopPageLine(context, top: true),
-      child: DesktopBoxBleed(
-        start: kListTilePadding + kMangaCoverCardInset / 2,
-        top: kListTilePadding + kMangaCoverCardInset / 2,
-        child: MangaCoverDescriptiveListTile(
-          manga: manga,
-          showBadges: false,
-          onCoverPressed: (cover) =>
-              openCoverViewer(context, manga, from: cover),
-          onTitleClicked: (query) => openGlobalSearch(context, query: query),
-          belowStatus: soonWidget,
-          // Long titles stop at two lines; a tap still copies all of it.
-          titleMaxLines: 2,
-          onSourcePressed: openSource,
-          sourceNameOverride: sourceCountLabel(context, ref, manga.id),
+    // The cover runs to both edges; what is written on it, and all below it,
+    // stays clear of what the phone keeps at the side of the screen.
+    Widget clear(Widget child) =>
+        SafeArea(top: false, bottom: false, child: child);
+    final compactCoverHeader = clear(
+      Padding(
+        padding: EdgeInsets.only(
+          top: MediaQuery.paddingOf(context).top + 8,
+        ).onDesktopPageLine(context, top: true),
+        child: DesktopBoxBleed(
+          start: kListTilePadding + kMangaCoverCardInset / 2,
+          top: kListTilePadding + kMangaCoverCardInset / 2,
+          child: MangaCoverDescriptiveListTile(
+            manga: manga,
+            showBadges: false,
+            onCoverPressed: (cover) =>
+                openCoverViewer(context, manga, from: cover),
+            onTitleClicked: (query) => openGlobalSearch(context, query: query),
+            belowStatus: soonWidget,
+            // Long titles stop at two lines; a tap still copies all of it.
+            titleMaxLines: 2,
+            onSourcePressed: openSource,
+            sourceNameOverride: sourceCountLabel(context, ref, manga.id),
+          ),
         ),
       ),
     );
@@ -453,11 +486,14 @@ class MangaDescription extends HookConsumerWidget {
         if (context.isLandscapePhone)
           compactCoverHeader
         else if (!showBackdrop)
-          SeriesHeader(
-            manga: manga,
-            onSourcePressed: openSource,
-            belowStatus: soonWidget,
-            onLibraryPressed: toggleLibrary,
+          clear(
+            SeriesHeader(
+              manga: manga,
+              onSourcePressed: openSource,
+              belowStatus: soonWidget,
+              libraryBurst: libraryBurst,
+              onLibraryPressed: toggleLibrary,
+            ),
           )
         else if (lightHero)
           MangaCoverHero(backdrop: coverBackdrop, child: compactCoverHeader)
@@ -465,47 +501,7 @@ class MangaDescription extends HookConsumerWidget {
           Stack(
             children: [
               if (manga.displayCoverUrl.isNotBlank)
-                Positioned.fill(
-                  // Blurred once and cached: scrolling the page moves the
-                  // layer instead of blurring the cover again every frame.
-                  child: RepaintBoundary(
-                    child: ClipRect(
-                      child: ImageFiltered(
-                        imageFilter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                        child: ColorFiltered(
-                          colorFilter: BrandColors.of(context).neutral
-                              ? const ColorFilter.matrix(<double>[
-                                  0.2126,
-                                  0.7152,
-                                  0.0722,
-                                  0,
-                                  0,
-                                  0.2126,
-                                  0.7152,
-                                  0.0722,
-                                  0,
-                                  0,
-                                  0.2126,
-                                  0.7152,
-                                  0.0722,
-                                  0,
-                                  0,
-                                  0,
-                                  0,
-                                  0,
-                                  1,
-                                  0,
-                                ])
-                              : const ColorFilter.mode(
-                                  Colors.transparent,
-                                  BlendMode.dst,
-                                ),
-                          child: coverBackdrop,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+                Positioned.fill(child: blurredBackdrop),
               if (showBackdrop)
                 Positioned.fill(
                   child: DecoratedBox(
@@ -542,190 +538,219 @@ class MangaDescription extends HookConsumerWidget {
                   manga: manga,
                   onSourcePressed: openSource,
                   belowStatus: soonWidget,
+                  libraryBurst: libraryBurst,
                   onLibraryPressed: toggleLibrary,
                 )
               else
                 compactCoverHeader,
             ],
           ),
-        Builder(
-          builder: (context) {
-            return Padding(
-              padding:
-                  (twoColumn
-                          ? const EdgeInsets.fromLTRB(16, 4, 16, 4)
-                          : const EdgeInsets.symmetric(
-                              horizontal: 4,
-                              vertical: 8,
-                            ))
-                      .onDesktopPageLine(context),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (twoColumn) ...[
-                    Divider(height: 1, color: cs.outlineVariant),
-                    const SizedBox(height: 6),
-                  ],
-                  Row(
-                    children: [
-                      // Phones: Add to library, Tracking, Web View, the same
-                      // three as on-device series.
-                      if (!twoColumn)
-                        Expanded(
-                          child: MangaActionButton(
-                            active: inLibrary,
-                            icon: libraryBusy.value
-                                ? const SizedBox.square(
-                                    dimension: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : Icon(
-                                    inLibrary
-                                        ? FluentIcons.heart_24_filled
-                                        : FluentIcons.heart_24_regular,
-                                  ),
-                            label: inLibrary
-                                ? context.l10n.inLibrary
-                                : context.l10n.addToLibrary,
-                            horizontal: compactGlass,
-                            onPressed: toggleLibrary,
-                          ),
-                        ),
-                      Expanded(
-                        child: MangaActionButton(
-                          active: manga.trackRecords.nodes.isNotEmpty,
-                          icon: const Icon(FluentIcons.arrow_sync_24_regular),
-                          label: context.l10n.tracking,
-                          horizontal: compactGlass,
-                          onPressed: () => showTrackSheet(
-                            context,
-                            manga.id,
-                            mangaTitle: manga.title,
-                          ),
-                        ),
+        clear(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Builder(
+                builder: (context) {
+                  final tracking = MangaActionButton(
+                    active: manga.trackRecords.nodes.isNotEmpty,
+                    icon: const Icon(FluentIcons.arrow_sync_24_regular),
+                    label: context.l10n.tracking,
+                    horizontal: compactGlass,
+                    onPressed: () => showTrackSheet(
+                      context,
+                      manga.id,
+                      mangaTitle: manga.title,
+                    ),
+                  );
+                  // Phones: Add to library, Tracking, Web View, the same three as
+                  // on-device series.
+                  final phoneActions = [
+                    MangaActionButton(
+                      active: inLibrary,
+                      icon: PopOnChange(
+                        value: libraryBusy.value ? null : inLibrary,
+                        burst: libraryBurst != null,
+                        burstAfter: libraryBurst ?? Duration.zero,
+                        child: libraryBusy.value
+                            ? const SizedBox.square(
+                                dimension: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Icon(
+                                inLibrary
+                                    ? FluentIcons.heart_24_filled
+                                    : FluentIcons.heart_24_regular,
+                              ),
                       ),
-                      if (!twoColumn)
-                        Expanded(
-                          child: _WebViewButton(
-                            manga: manga,
-                            horizontal: compactGlass,
-                          ),
-                        ),
-                      if (twoColumn && !manga.isLocalSource)
-                        Expanded(
-                          child: ChapterDownloadPresetsButton(
-                            actionRow: true,
-                            chapterList: ref.watch(
-                              mangaChapterListForBulkActionsProvider(
-                                mangaId: manga.id,
-                              ),
-                            ),
-                            refresh: (_) => refresh(),
-                          ),
-                        ),
-                      if (twoColumn)
-                        Expanded(
-                          child: AppleGlassPopupButton<String>(
-                            key: moreKey,
-                            tooltip: context.l10n.more,
-                            popUpAnimationStyle: context.motionStyle,
-                            onSelected: (value) async {
-                              switch (value) {
-                                case 'categories':
-                                  showDialog<void>(
-                                    context: context,
-                                    builder: (_) => EditMangaCategoryDialog(
-                                      mangaId: manga.id,
+                      label: inLibrary
+                          ? context.l10n.inLibrary
+                          : context.l10n.addToLibrary,
+                      horizontal: compactGlass,
+                      onPressed: toggleLibrary,
+                    ),
+                    tracking,
+                    // A file came from no site.
+                    if (!isImportedFile(ref.watch, manga.id))
+                      _WebViewButton(manga: manga, horizontal: compactGlass),
+                  ];
+                  return Padding(
+                    padding:
+                        (twoColumn
+                                ? const EdgeInsets.fromLTRB(16, 4, 16, 4)
+                                : EdgeInsets.symmetric(
+                                    // The icons and names, not the room around
+                                    // them, line up with the text below.
+                                    horizontal: compactGlass
+                                        ? 16 - MangaActionLine.buttonPadding
+                                        : 4,
+                                    vertical: 8,
+                                  ))
+                            .onDesktopPageLine(context),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (twoColumn) ...[
+                          Divider(height: 1, color: cs.outlineVariant),
+                          const SizedBox(height: 6),
+                        ],
+                        if (compactGlass)
+                          MangaActionLine(children: phoneActions)
+                        else
+                          Row(
+                            children: [
+                              for (final action
+                                  in twoColumn ? [tracking] : phoneActions)
+                                Expanded(child: action),
+                              if (twoColumn && !manga.isLocalSource)
+                                Expanded(
+                                  child: ChapterDownloadPresetsButton(
+                                    actionRow: true,
+                                    chapterList: ref.watch(
+                                      mangaChapterListForBulkActionsProvider(
+                                        mangaId: manga.id,
+                                      ),
                                     ),
-                                    animationStyle: context.motionStyle,
-                                  );
-                                case 'migrate':
-                                  await onMigrate();
-                                case 'web':
-                                  await openWebView(context, ref, manga);
-                                case _ when value.startsWith('web:'):
-                                  await openWebView(
-                                    context,
-                                    ref,
-                                    manga,
-                                    source: int.parse(value.substring(4)),
-                                  );
-                              }
-                            },
-                            itemBuilder: (context) => [
-                              PopupMenuItem(
-                                value: 'categories',
-                                child: ChapterMenuRow(
-                                  icon: FluentIcons.tag_24_regular,
-                                  label: context.l10n.categories,
-                                ),
-                              ),
-                              PopupMenuItem(
-                                value: 'migrate',
-                                child: ChapterMenuRow(
-                                  icon: FluentIcons.arrow_swap_24_regular,
-                                  label: context.l10n.migrate,
-                                ),
-                              ),
-                              if (webSources.isEmpty)
-                                PopupMenuItem(
-                                  value: 'web',
-                                  child: ChapterMenuRow(
-                                    icon: FluentIcons.globe_24_regular,
-                                    label: context.l10n.webView,
+                                    refresh: (_) => refresh(),
                                   ),
                                 ),
-                              for (final source in webSources)
-                                PopupMenuItem(
-                                  value: 'web:${source.mangaId}',
-                                  child: ChapterMenuRow(
-                                    icon: FluentIcons.globe_24_regular,
-                                    label:
-                                        '${context.l10n.webView} · '
-                                        '${webViewSourceLabel(webSources, source)}',
+                              if (twoColumn)
+                                Expanded(
+                                  child: AppleGlassPopupButton<String>(
+                                    key: moreKey,
+                                    tooltip: context.l10n.more,
+                                    popUpAnimationStyle: context.motionStyle,
+                                    onSelected: (value) async {
+                                      switch (value) {
+                                        case 'categories':
+                                          showDialog<void>(
+                                            context: context,
+                                            builder: (_) =>
+                                                EditMangaCategoryDialog(
+                                                  mangaId: manga.id,
+                                                ),
+                                            animationStyle: context.motionStyle,
+                                          );
+                                        case 'migrate':
+                                          await onMigrate();
+                                        case 'web':
+                                          await openWebView(
+                                            context,
+                                            ref,
+                                            manga,
+                                          );
+                                        case _ when value.startsWith('web:'):
+                                          await openWebView(
+                                            context,
+                                            ref,
+                                            manga,
+                                            source: int.parse(
+                                              value.substring(4),
+                                            ),
+                                          );
+                                      }
+                                    },
+                                    itemBuilder: (context) => [
+                                      PopupMenuItem(
+                                        value: 'categories',
+                                        child: ChapterMenuRow(
+                                          icon: FluentIcons.tag_24_regular,
+                                          label: context.l10n.categories,
+                                        ),
+                                      ),
+                                      PopupMenuItem(
+                                        value: 'migrate',
+                                        child: ChapterMenuRow(
+                                          icon:
+                                              FluentIcons.arrow_swap_24_regular,
+                                          label: context.l10n.migrate,
+                                        ),
+                                      ),
+                                      if (webSources.isEmpty &&
+                                          !isImportedFile(ref.read, manga.id))
+                                        PopupMenuItem(
+                                          value: 'web',
+                                          child: ChapterMenuRow(
+                                            icon: FluentIcons.globe_24_regular,
+                                            label: context.l10n.webView,
+                                          ),
+                                        ),
+                                      for (final source in webSources)
+                                        PopupMenuItem(
+                                          value: 'web:${source.mangaId}',
+                                          child: ChapterMenuRow(
+                                            icon: FluentIcons.globe_24_regular,
+                                            label:
+                                                '${context.l10n.webView} · '
+                                                '${webViewSourceLabel(webSources, source)}',
+                                          ),
+                                        ),
+                                    ],
+                                    child: MangaActionButton(
+                                      icon: const Icon(
+                                        FluentIcons.more_horizontal_24_regular,
+                                      ),
+                                      label: context.l10n.more,
+                                      onPressed: () => moreKey.currentState
+                                          ?.showButtonMenu(),
+                                    ),
                                   ),
                                 ),
                             ],
-                            child: MangaActionButton(
-                              icon: const Icon(
-                                FluentIcons.more_horizontal_24_regular,
-                              ),
-                              label: context.l10n.more,
-                              onPressed: () =>
-                                  moreKey.currentState?.showButtonMenu(),
-                            ),
                           ),
-                        ),
-                    ],
-                  ),
-                ],
+                      ],
+                    ),
+                  );
+                },
               ),
-            );
-          },
-        ),
-        if (expansion == null)
-          descriptionSection(expanded, true)
-        else
-          Stack(
-            children: [
-              Offstage(
-                child: SizedBox(
-                  key: expansion!.fullContentKey,
-                  width: double.infinity,
-                  child: descriptionSection(true, false),
+              if (expansion == null)
+                descriptionSection(expanded, true)
+              else
+                Stack(
+                  children: [
+                    Offstage(
+                      child: SizedBox(
+                        key: expansion!.fullContentKey,
+                        width: double.infinity,
+                        child: descriptionSection(true, false),
+                      ),
+                    ),
+                    SizedBox(
+                      key: expansion!.visibleContentKey,
+                      width: double.infinity,
+                      child: descriptionSection(
+                        expanded,
+                        !expansion!.isAutomatic,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              SizedBox(
-                key: expansion!.visibleContentKey,
-                width: double.infinity,
-                child: descriptionSection(expanded, !expansion!.isAutomatic),
-              ),
+              if (!twoColumn)
+                _ServerPersonalSection(manga: manga, notes: notes ?? ''),
             ],
           ),
-        if (!twoColumn)
-          _ServerPersonalSection(manga: manga, notes: notes ?? ''),
+        ),
       ],
     );
   }
@@ -746,7 +771,7 @@ class _ServerPersonalSection extends ConsumerWidget {
       onRate: (next) => ref.read(rating.notifier).update(next),
       notes: notes,
       onEditNotes: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(
+        TypingPageRoute<void>(
           builder: (_) => MangaNotesScreen(
             mangaId: manga.id,
             seriesTitle: manga.title,

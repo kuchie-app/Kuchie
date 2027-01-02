@@ -40,7 +40,8 @@ private final class AppleGlassSearchView: NSObject, FlutterPlatformView, UITextF
   private let channel: FlutterMethodChannel
   private let host: SearchHost
   private let field = UISearchTextField()
-  private let prompt = UIButton(configuration: .glass())
+  /// The button that opens the search elsewhere, in place of the field.
+  private let prompt: UIButton?
   private var lastInput: Input?
   private var applyingUpdate = false
 
@@ -54,10 +55,10 @@ private final class AppleGlassSearchView: NSObject, FlutterPlatformView, UITextF
   init(frame: CGRect, channel: FlutterMethodChannel, arguments: [String: Any]) {
     self.channel = channel
     self.host = SearchHost(frame: frame)
+    let entry = arguments["entry"] as? Bool == true
+    prompt = entry ? UIButton(configuration: .glass()) : nil
     super.init()
 
-    let glass = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
-    glass.cornerConfiguration = .capsule()
     field.background = UIImage()
     field.backgroundColor = .clear
     field.borderStyle = .none
@@ -69,11 +70,12 @@ private final class AppleGlassSearchView: NSObject, FlutterPlatformView, UITextF
     field.smartQuotesType = .no
     field.smartDashesType = .no
     field.adjustsFontForContentSizeCategory = true
+    // Larger still, the magnifier runs into the words.
+    field.maximumContentSizeCategory = .accessibilityMedium
     field.font = .preferredFont(forTextStyle: .body)
     field.clearButtonMode = .always
     field.delegate = self
     field.addTarget(self, action: #selector(emitInput), for: .editingChanged)
-    prompt.addTarget(self, action: #selector(openPrompt), for: .touchUpInside)
 
     func install(_ view: UIView, in parent: UIView, horizontal: CGFloat = 0) {
       view.translatesAutoresizingMaskIntoConstraints = false
@@ -85,13 +87,14 @@ private final class AppleGlassSearchView: NSObject, FlutterPlatformView, UITextF
         view.bottomAnchor.constraint(equalTo: parent.bottomAnchor),
       ])
     }
-    install(glass, in: host)
-    install(field, in: glass.contentView, horizontal: 12)
-    install(prompt, in: host)
-    let entry = arguments["entry"] as? Bool == true
-    glass.isHidden = entry
-    prompt.isHidden = !entry
-    if !entry {
+    if let prompt {
+      prompt.addTarget(self, action: #selector(openPrompt), for: .touchUpInside)
+      install(prompt, in: host)
+    } else {
+      let glass = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
+      glass.cornerConfiguration = .capsule()
+      install(glass, in: host)
+      install(field, in: glass.contentView, horizontal: 12)
       host.whenAttached = { [weak self] in self?.applyFocus() }
     }
     update(arguments)
@@ -141,7 +144,7 @@ private final class AppleGlassSearchView: NSObject, FlutterPlatformView, UITextF
     field.placeholder = placeholder
     field.accessibilityLabel = label
     let text = config["text"] as? String ?? ""
-    if !prompt.isHidden {
+    if let prompt {
       let displayTitle = text.isEmpty ? placeholder : text
       if prompt.configuration?.title != displayTitle {
         var configuration = UIButton.Configuration.glass()

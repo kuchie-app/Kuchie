@@ -6,7 +6,8 @@
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show Factory, listEquals;
+import 'package:flutter/foundation.dart'
+    show Factory, ValueListenable, listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -27,7 +28,11 @@ class AppleLiquidGlassTabBar extends StatelessWidget {
     required this.downloadsPaused,
     required this.extensionUpdates,
     required this.onDestinationSelected,
+    this.small,
   });
+
+  /// Draws the bar small, with every tab still on it.
+  final ValueListenable<bool>? small;
 
   final List<NavigationBarData> tabs;
   final int selectedIndex;
@@ -55,6 +60,7 @@ class AppleLiquidGlassTabBar extends StatelessWidget {
     direction: Directionality.of(context),
     reduceMotion: MediaQuery.disableAnimationsOf(context),
     onDestinationSelected: onDestinationSelected,
+    small: small,
   );
 }
 
@@ -67,8 +73,10 @@ class _NativeTabBar extends StatefulWidget {
     required this.direction,
     required this.reduceMotion,
     required this.onDestinationSelected,
+    required this.small,
   });
 
+  final ValueListenable<bool>? small;
   final List<_Tab> tabs;
   final int selectedIndex;
   final bool dark;
@@ -122,7 +130,18 @@ class _NativeTabBarState extends State<_NativeTabBar> {
       });
     // Creation is asynchronous; the route or badges may already have changed.
     _updateNative();
+    if (widget.small?.value ?? false) _resize();
   }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.small?.addListener(_resize);
+  }
+
+  void _resize() => unawaited(
+    _channel?.invokeMethod<void>('small', widget.small?.value ?? false),
+  );
 
   void _updateNative() =>
       unawaited(_channel?.invokeMethod<void>('update', widget.configuration));
@@ -130,6 +149,11 @@ class _NativeTabBarState extends State<_NativeTabBar> {
   @override
   void didUpdateWidget(_NativeTabBar oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.small != widget.small) {
+      oldWidget.small?.removeListener(_resize);
+      widget.small?.addListener(_resize);
+      _resize();
+    }
     if (oldWidget.selectedIndex != widget.selectedIndex ||
         oldWidget.dark != widget.dark ||
         oldWidget.tint != widget.tint ||
@@ -142,6 +166,7 @@ class _NativeTabBarState extends State<_NativeTabBar> {
 
   @override
   void dispose() {
+    widget.small?.removeListener(_resize);
     _channel?.setMethodCallHandler(null);
     super.dispose();
   }

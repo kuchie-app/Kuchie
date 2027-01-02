@@ -3,12 +3,16 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/sync/controller/connect_analysis.dart';
 import 'package:kuchie/src/features/sync/controller/extension_sync.dart';
 import 'package:kuchie/src/features/sync/controller/server_mirror.dart';
+import 'package:kuchie/src/features/sync/controller/server_mode.dart';
+import 'package:kuchie/src/features/sync/controller/sync_controller.dart';
 import 'package:kuchie/src/features/sync/controller/sync_engine.dart';
 import 'package:kuchie/src/features/sync/controller/sync_engine_provider.dart';
 import 'package:kuchie/src/features/sync/controller/sync_library_sizes.dart';
+import 'package:kuchie/src/features/sync/controller/sync_scheduler.dart';
 import 'package:kuchie/src/features/sync/data/suwayomi/suwayomi_identity.dart';
 import 'package:kuchie/src/features/sync/data/suwayomi/suwayomi_library_reader.dart';
 import 'package:kuchie/src/features/sync/data/sync_state_store.dart';
+import 'package:kuchie/src/features/sync/domain/sync_status.dart';
 import 'package:kuchie/src/features/sync/presentation/suwayomi_connect_flow.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
@@ -48,6 +52,19 @@ class _FakeMirror extends Fake implements ServerMirror {
 
   @override
   Future<void> start() async => started++;
+}
+
+class _Watcher extends Fake implements ServerAwayWatcher {
+  _Watcher({this.answers = true});
+
+  final bool answers;
+  var checks = 0;
+
+  @override
+  Future<bool> check() async {
+    checks++;
+    return answers;
+  }
 }
 
 LocalSeriesRef _local(String id, {String? source = 'p:1'}) => LocalSeriesRef(
@@ -333,6 +350,7 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     final engine = _RecordingEngine(SyncStateStore(prefs));
     final mirror = _FakeMirror();
+    final watcher = _Watcher();
     final analysis = _analyze([], [_remote(1, 'a'), _remote(2, 'b')]);
     await tester.pumpWidget(
       ProviderScope(
@@ -341,6 +359,7 @@ void main() {
           connectAnalysisProvider.overrideWith((ref) async => analysis),
           syncEngineProvider.overrideWithValue(engine),
           serverMirrorProvider.overrideWithValue(mirror),
+          serverAwayWatcherProvider.overrideWithValue(watcher),
           extensionSuggestionsProvider.overrideWith((ref) async => null),
           syncLibrarySizesProvider.overrideWith(
             (ref) async => (library: 1, server: 1),
@@ -388,5 +407,63 @@ void main() {
     await tester.tap(find.text('Open the server library'));
     await tester.pump();
     expect(store.serverUi, isTrue);
+    // It may have gone silent while the library was being copied.
+    expect(watcher.checks, 1);
+  });
+
+  testWidgets('a server that went silent during the copy opens what is on '
+      'this iPhone, not an error', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    SharedPreferences.setMockInitialValues({'onboardingComplete': true});
+    final prefs = await SharedPreferences.getInstance();
+    final engine = _RecordingEngine(SyncStateStore(prefs));
+    final watcher = _Watcher(answers: false);
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        connectAnalysisProvider.overrideWith(
+          (ref) async => _analyze([], [_remote(1, 'a')]),
+        ),
+        syncEngineProvider.overrideWithValue(engine),
+        syncSchedulerProvider.overrideWithValue(
+          SyncScheduler(engine: engine, serverAnswers: watcher.check),
+        ),
+        serverMirrorProvider.overrideWithValue(_FakeMirror()),
+        serverAwayWatcherProvider.overrideWithValue(watcher),
+        extensionSuggestionsProvider.overrideWith((ref) async => null),
+        syncLibrarySizesProvider.overrideWith(
+          (ref) async => (library: 1, server: 1),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    final shown = <bool>[];
+    container.listen(serverModeProvider, (_, next) => shown.add(next));
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const SuwayomiConnectFlow(skipServerStep: true),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.ensureVisible(find.text('Start sync'));
+    await tester.tap(find.text('Start sync'));
+    await tester.pump();
+    await tester.pump();
+    container.read(syncControllerProvider);
+    engine.onStatus!(const SyncWaitingForServer());
+    await tester.ensureVisible(find.text('Open the server library'));
+    await tester.tap(find.text('Open the server library'));
+    await tester.pump();
+    final mode = container.read(serverModeProvider.notifier);
+    expect((mode.wanted, mode.away), (true, true));
+    expect(shown, isEmpty);
+    // Asked at once, and by itself from then on.
+    expect(watcher.checks, 1);
   });
 }

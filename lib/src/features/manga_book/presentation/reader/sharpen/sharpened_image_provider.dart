@@ -8,7 +8,7 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/painting.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../../../../constants/enum.dart';
 import '../../../../../utils/texture_limit.dart';
@@ -68,6 +68,17 @@ void rememberPageSize(Object? key, Size size) {
 @visibleForTesting
 void forgetSeenPageSizes() => _seenSizes.clear();
 
+/// Sharpened pages, by image key, that show as they are because the device
+/// could not sharpen them.
+final _notSharpened = <Object>{};
+
+/// Whether [page] was meant to be sharpened but shows as it is.
+bool couldNotSharpen(ImageProvider page, BuildContext context) =>
+    _notSharpened.isNotEmpty &&
+    _notSharpened.contains(
+      pageKeyNow(page, createLocalImageConfiguration(context)),
+    );
+
 /// Decodes [inner] as it would on its own, then runs the page through one
 /// GPU pass of an unsharp mask. Done once per page; the result is what the
 /// image cache keeps, so scrolling costs nothing extra.
@@ -99,7 +110,10 @@ class SharpenedImageProvider extends ImageProvider<SharpenedImageKey> {
         ? cache.putIfAbsent(key.inner, () => inner.loadImage(key.inner, decode))
         : null;
     return OneFrameImageStreamCompleter(
-      _load(shared ?? inner.loadImage(key.inner, decode), key.inner, shared),
+      evictOnError(
+        key,
+        _load(shared ?? inner.loadImage(key.inner, decode), key, shared),
+      ),
       informationCollector: () => <DiagnosticsNode>[
         DiagnosticsProperty<ImageProvider>('Sharpened provider', inner),
       ],
@@ -108,7 +122,7 @@ class SharpenedImageProvider extends ImageProvider<SharpenedImageKey> {
 
   Future<ImageInfo> _load(
     ImageStreamCompleter source,
-    Object innerKey,
+    SharpenedImageKey key,
     ImageStreamCompleter? shared,
   ) async {
     final info = await _firstFrame(source);
@@ -116,12 +130,17 @@ class SharpenedImageProvider extends ImageProvider<SharpenedImageKey> {
       final cache = PaintingBinding.instance.imageCache;
       // Nothing else shows the original any more: the sharpened page takes
       // its place instead of being kept beside it.
-      if (!cache.statusForKey(innerKey).live) {
-        cache.evict(innerKey, includeLive: false);
+      if (!cache.statusForKey(key.inner).live) {
+        cache.evict(key.inner, includeLive: false);
       }
     }
     final sharpened = await sharpenImage(info.image, amount);
-    if (sharpened == null) return info;
+    if (sharpened == null) {
+      if (_notSharpened.length >= _seenLimit) _notSharpened.clear();
+      _notSharpened.add(key);
+      return info;
+    }
+    _notSharpened.remove(key);
     info.dispose();
     return ImageInfo(image: sharpened, scale: info.scale);
   }
@@ -155,6 +174,15 @@ class SharpenedImageKey {
   @override
   int get hashCode => Object.hash(inner, amount);
 }
+
+/// [image], with [key] taken out of the image cache when it fails. The cache
+/// would keep the failure otherwise, and the picture would stay broken when
+/// it comes back on screen.
+Future<ImageInfo> evictOnError(Object key, Future<ImageInfo> image) =>
+    image.onError((error, stack) {
+      scheduleMicrotask(() => PaintingBinding.instance.imageCache.evict(key));
+      return Future<ImageInfo>.error(error!, stack);
+    });
 
 Future<ImageInfo> _firstFrame(ImageStreamCompleter source) {
   final done = Completer<ImageInfo>();

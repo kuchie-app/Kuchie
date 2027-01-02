@@ -23,6 +23,7 @@ import 'package:kuchie/src/features/manga_book/presentation/manga_details/contro
 import 'package:kuchie/src/features/manga_book/presentation/manga_details/manga_details_screen.dart';
 import 'package:kuchie/src/features/manga_book/presentation/manga_details/widgets/big_screen_manga_details.dart';
 import 'package:kuchie/src/features/manga_book/presentation/manga_details/widgets/chapter_list_tile.dart';
+import 'package:kuchie/src/features/manga_book/presentation/manga_details/widgets/manga_chapter_organizer.dart';
 import 'package:kuchie/src/features/manga_book/presentation/manga_details/widgets/small_screen_manga_details.dart';
 import 'package:kuchie/src/features/offline/data/offline_repository.dart';
 import 'package:kuchie/src/features/tracking/data/tracker_repository.dart';
@@ -31,8 +32,12 @@ import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/utils/misc/toast/toast.dart';
 import 'package:kuchie/src/utils/theme/brand.dart';
 import 'package:kuchie/src/widgets/desktop/desktop_top_bar.dart';
+import 'package:kuchie/src/widgets/ios/apple_glass_capability.dart';
+import 'package:kuchie/src/widgets/selection_action_bar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../../../../helpers/iphone_duo.dart';
 
 ChapterDto _chapter({
   required int id,
@@ -284,6 +289,7 @@ Future<void> _pumpDesktop(
   Size size = const Size(1400, 980),
   List<Override> overrides = const [],
   List<ChapterDto>? chapters,
+  bool glass = false,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -293,7 +299,10 @@ Future<void> _pumpDesktop(
   SharedPreferences.setMockInitialValues({});
   final preferences = await SharedPreferences.getInstance();
   await tester.pumpWidget(
-    _app(preferences, overrides: overrides, chapters: chapters),
+    AppleGlassScope(
+      available: glass,
+      child: _app(preferences, overrides: overrides, chapters: chapters),
+    ),
   );
   await tester.pumpAndSettle();
 }
@@ -329,7 +338,238 @@ Future<void> _selectRange(WidgetTester tester, String from, String to) async {
   await tester.pumpAndSettle();
 }
 
+/// The chapter whose row is the first one wholly in view.
+int _topChapter(WidgetTester tester) {
+  final rows = [
+    for (final element in find.byType(ChapterListTile).evaluate())
+      (
+        id: (element.widget as ChapterListTile).chapter.id,
+        top: (element.renderObject! as RenderBox).localToGlobal(Offset.zero).dy,
+      ),
+  ]..sort((a, b) => a.top.compareTo(b.top));
+  // Rows under the bar do not count.
+  final bar = kToolbarHeight + tester.view.padding.top;
+  return rows.firstWhere((row) => row.top >= bar - 1).id;
+}
+
+Future<void> _fold(WidgetTester tester, Size size) async {
+  tester.view.physicalSize = size;
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  testWidgets('Folding and unfolding keep the chapter that was on top', (
+    tester,
+  ) async {
+    const closed = Size(411, 900);
+    const open = Size(852, 883);
+    await _pumpDesktop(
+      tester,
+      size: closed,
+      chapters: [for (var id = 1; id <= 80; id++) _chapter(id: id)],
+    );
+    final page = find
+        .descendant(
+          of: find.byType(SmallScreenMangaDetails),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.drag(page, const Offset(0, -2600));
+    await tester.pumpAndSettle();
+    final top = _topChapter(tester);
+    expect(top, greaterThan(15));
+
+    await _fold(tester, open);
+    expect(find.byType(BigScreenMangaDetails), findsOneWidget);
+    expect(_topChapter(tester), closeTo(top, 1));
+
+    await _fold(tester, closed);
+    expect(find.byType(SmallScreenMangaDetails), findsOneWidget);
+    expect(_topChapter(tester), closeTo(top, 1));
+
+    // On its side the phone has two columns of its own.
+    await _fold(tester, const Size(900, 411));
+    expect(_topChapter(tester), closeTo(top, 1));
+    await _fold(tester, closed);
+    expect(_topChapter(tester), closeTo(top, 1));
+  });
+
+  testWidgets('Folding and turning an iPhone Duo keep the chapter on top and '
+      'an open filter sheet', (tester) async {
+    addTearDown(tester.view.reset);
+    DuoPose.closed.apply(tester);
+    await _pumpDesktop(
+      tester,
+      size: DuoPose.closed.size,
+      chapters: [for (var id = 1; id <= 80; id++) _chapter(id: id)],
+    );
+    await tester.drag(
+      find
+          .descendant(
+            of: find.byType(MangaDetailsScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+      const Offset(0, -2600),
+    );
+    await tester.pumpAndSettle();
+    final top = _topChapter(tester);
+    expect(top, greaterThan(15));
+    for (final pose in DuoPose.trip) {
+      pose.apply(tester);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: pose.name);
+      expect(_topChapter(tester), closeTo(top, 1), reason: pose.name);
+    }
+
+    await tester.tap(find.byIcon(FluentIcons.filter_24_regular).hitTestable());
+    await tester.pumpAndSettle();
+    for (final pose in [DuoPose.closed, ...DuoPose.trip]) {
+      pose.apply(tester);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: pose.name);
+      final sheet = find.byType(MangaChapterOrganizer);
+      expect(sheet, findsOneWidget, reason: pose.name);
+      final texts = find
+          .descendant(of: sheet, matching: find.byType(Text))
+          .hitTestable();
+      expect(texts, findsAtLeastNWidgets(3), reason: pose.name);
+      for (final text in texts.evaluate()) {
+        final box = text.renderObject! as RenderBox;
+        final at = box.localToGlobal(Offset.zero) & box.size;
+        expect(at.left, greaterThanOrEqualTo(pose.free.left - .1));
+        expect(at.right, lessThanOrEqualTo(pose.free.right + .1));
+      }
+    }
+
+    // Unfolded with the sheet open, the page's title and buttons are in
+    // the top bar again once the sheet is closed.
+    DuoPose.open.apply(tester);
+    await tester.pumpAndSettle();
+    await tester.tapAt(DuoPose.open.free.topLeft + const Offset(4, 4));
+    await tester.pumpAndSettle();
+    expect(find.byType(MangaChapterOrganizer), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(DesktopTopBar),
+        matching: find.text('Test series'),
+      ),
+      findsOneWidget,
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  testWidgets('Folding under the reader keeps the chapter for the way back', (
+    tester,
+  ) async {
+    await _pumpDesktop(
+      tester,
+      size: const Size(411, 900),
+      chapters: [for (var id = 1; id <= 80; id++) _chapter(id: id)],
+    );
+    await tester.drag(
+      find
+          .descendant(
+            of: find.byType(SmallScreenMangaDetails),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+      const Offset(0, -2600),
+    );
+    await tester.pumpAndSettle();
+    final top = _topChapter(tester);
+
+    // Any opaque page on top, as the reader is, leaves this one without a size.
+    final navigator = Navigator.of(
+      tester.element(find.byType(MangaDetailsScreen)),
+    );
+    navigator.push(
+      MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('r'))),
+    );
+    await tester.pumpAndSettle();
+    await _fold(tester, const Size(852, 883));
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(BigScreenMangaDetails), findsOneWidget);
+    expect(_topChapter(tester), closeTo(top, 1));
+  });
+
+  testWidgets('Folding a page that was not scrolled leaves it at the top', (
+    tester,
+  ) async {
+    await _pumpDesktop(
+      tester,
+      size: const Size(411, 900),
+      chapters: [for (var id = 1; id <= 80; id++) _chapter(id: id)],
+    );
+    await _fold(tester, const Size(852, 883));
+    expect(find.text('Chapter 1'), findsOneWidget);
+    await _fold(tester, const Size(411, 900));
+    final page = tester.state<ScrollableState>(
+      find
+          .descendant(
+            of: find.byType(SmallScreenMangaDetails),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(page.position.pixels, 0);
+  });
+
+  // A closed iPhone Duo keeps its camera and the status bar in 84 points at
+  // the right, from the top down.
+  for (final glass in [true, false]) {
+    testWidgets('On a closed iPhone Duo only the cover runs under the camera, '
+        'glass: $glass', (tester) async {
+      const strip = FakeViewPadding(right: 84, bottom: 34);
+      tester.view
+        ..padding = strip
+        ..viewPadding = strip;
+      addTearDown(tester.view.reset);
+      await _pumpDesktop(
+        tester,
+        size: const Size(466, 678),
+        chapters: [for (var id = 1; id <= 40; id++) _chapter(id: id)],
+        glass: glass,
+      );
+
+      void expectClear() {
+        final parts = find
+            .descendant(
+              of: find.byType(MangaDetailsScreen),
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is Text ||
+                    widget is Icon ||
+                    widget is ButtonStyleButton ||
+                    widget is FloatingActionButton,
+              ),
+            )
+            .hitTestable();
+        expect(parts, findsAtLeastNWidgets(8));
+        for (final element in parts.evaluate()) {
+          final box = element.renderObject! as RenderBox;
+          final right = box.localToGlobal(box.size.topRight(Offset.zero)).dx;
+          expect(
+            right,
+            lessThanOrEqualTo(466 - 84),
+            reason: '${element.widget}',
+          );
+        }
+      }
+
+      expectClear();
+      await tester.drag(
+        find.byType(CustomScrollView).first,
+        const Offset(0, -900),
+      );
+      await tester.pumpAndSettle();
+      expectClear();
+      await tester.longPress(find.byType(ChapterListTile).hitTestable().at(1));
+      await tester.pumpAndSettle();
+      expectClear();
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+  }
+
   testWidgets('Series page follows the window size classes', (tester) async {
     await _pumpDesktop(tester, size: const Size(839, 900));
     expect(find.byType(SmallScreenMangaDetails), findsOneWidget);
@@ -358,7 +598,7 @@ void main() {
     await tester.tapAt(const Offset(1, 1));
     await tester.pumpAndSettle();
 
-    // Long-press starts a selection; the bar swaps to the selection toolbar.
+    // Long-press starts a selection, with its bar below the chapters.
     await tester.scrollUntilVisible(
       find.text('Chapter 2'),
       300,
@@ -374,24 +614,27 @@ void main() {
     await tester.pumpAndSettle();
     await tester.longPress(find.text('Chapter 2'));
     await tester.pumpAndSettle();
-    // The bar below the chapters has it; the top bar counts and closes.
-    final selectAll = find.byIcon(FluentIcons.select_all_on_24_regular);
-    expect(selectAll, findsOneWidget);
-    await tester.tap(selectAll);
-    await tester.pumpAndSettle();
+    // The bar below counts and closes; the top bar keeps the page's title
+    // and has the tools for picking.
+    final bar = find.byType(SelectionActionBar);
+    expect(find.descendant(of: bar, matching: find.text('1')), findsOneWidget);
     expect(
-      find.descendant(of: topBar, matching: find.text('6 selected')),
+      find.descendant(of: topBar, matching: find.byTooltip('Invert selection')),
       findsOneWidget,
     );
-    // Close the selection so the two-column checks below start clean.
     await tester.tap(
       find.descendant(
-        of: topBar,
-        matching: find.byIcon(FluentIcons.dismiss_24_regular),
+        of: bar,
+        matching: find.byIcon(FluentIcons.select_all_on_24_regular),
       ),
     );
     await tester.pumpAndSettle();
-    expect(selectAll, findsNothing);
+    expect(find.descendant(of: bar, matching: find.text('6')), findsOneWidget);
+    // Close the selection so the two-column checks below start clean.
+    await tester.tap(find.byTooltip('Clear selection'));
+    await tester.pumpAndSettle();
+    expect(bar, findsNothing);
+    expect(find.byTooltip('Invert selection'), findsNothing);
 
     tester.view.physicalSize = const Size(840, 900);
     await tester.pumpAndSettle();
@@ -460,16 +703,19 @@ void main() {
     toast.undo!();
     await tester.pumpAndSettle();
 
-    final restored = {for (final c in book.putCalls) c.id: c.patch};
-    expect(restored.keys, containsAll([2, 3, 4]));
+    // Each goes back to its own place, those alike in one request.
+    final restored = {
+      for (final batch in book.batches.skip(1))
+        for (final id in batch.ids) id: batch.patch,
+    };
+    expect(restored.keys, unorderedEquals([2, 3, 4]));
     expect(restored[2]!.isRead, isFalse);
     expect(restored[2]!.lastPageRead, 4);
     expect(restored[3]!.isRead, isFalse);
     expect(restored[3]!.lastPageRead, 5);
     expect(restored[4]!.isRead, isFalse);
     expect(restored[4]!.lastPageRead, 0);
-    // A restore, not another inverted bulk write.
-    expect(book.batches, hasLength(1));
+    expect(book.putCalls, isEmpty);
     expect(tester.takeException(), isNull);
   });
 }

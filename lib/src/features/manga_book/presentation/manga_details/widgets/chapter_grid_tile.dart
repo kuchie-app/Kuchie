@@ -52,6 +52,7 @@ class ChapterGridTile extends StatelessWidget {
       isDownloaded: chapter.user.isDownloaded.ifNull(),
       lastPageRead: lastPage,
       pageCount: chapter.pageCount,
+      isBook: chapter.isBook,
       isSelected: isSelected,
       onSecondaryTapDown: (position) {
         if (onSecondaryTapAt != null) {
@@ -94,6 +95,7 @@ class ChapterGridTileView extends StatelessWidget {
     required this.isDownloaded,
     required this.lastPageRead,
     this.pageCount = 0,
+    this.isBook = false,
     required this.isSelected,
     required this.onTap,
     required this.onLongPress,
@@ -112,6 +114,9 @@ class ChapterGridTileView extends StatelessWidget {
 
   /// Pages in the chapter, when known; 0 when not.
   final int pageCount;
+
+  /// A book of flowing text, read by percentage.
+  final bool isBook;
   final bool isSelected;
   final VoidCallback onTap;
 
@@ -193,7 +198,13 @@ class ChapterGridTileView extends StatelessWidget {
             Positioned(
               bottom: 3,
               child: Text(
-                context.l10n.page(lastPageRead + 1),
+                chapterPlaceText(
+                  context.l10n,
+                  lastPageRead: lastPageRead,
+                  // Only the page fits.
+                  pageCount: 0,
+                  isBook: isBook,
+                ),
                 style: TextStyle(
                   color: isRead ? cs.outline : cs.primary,
                   fontSize: 8,

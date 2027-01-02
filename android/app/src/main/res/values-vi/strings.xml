@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reading_widget_name">Đọc tiếp</string>
+    <string name="reading_widget_description">Tiếp tục từ chỗ bạn đã dừng.</string>
+    <string name="reading_widget_empty">Đọc gì đó trong Kuchie để thấy ở đây.</string>
+</resources>

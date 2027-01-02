@@ -9,6 +9,7 @@ import 'dart:math';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 
+import '../utils/platform/platform_runtime.dart';
 import 'db_keys.dart';
 
 const kAppBarBottomHeight = 46.0;
@@ -19,7 +20,10 @@ Size kCalculateAppBarBottomSize(List<bool> checks) {
       .map((e) => e ? 1 : 0)
       .toList()
       .fold(0, (v1, v2) => v1 + v2);
-  return Size.fromHeight(kAppBarBottomHeight * multiplier);
+  // Android's search field keeps a 48 px touch target, with 4 px around it.
+  return Size.fromHeight(
+    (isAndroidRuntime ? 56.0 : kAppBarBottomHeight) * multiplier,
+  );
 }
 
 enum KEdgeInsets {

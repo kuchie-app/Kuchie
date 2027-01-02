@@ -16,6 +16,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../../constants/enum.dart';
 import '../../../../../../utils/crash/diagnostics.dart';
 import '../../../../../../utils/motion/reduce_motion.dart';
+import '../../../../../../utils/page_decode_cap.dart';
 import '../../utils/tap_zones.dart';
 import '../reader_hold_gesture_detector.dart';
 import '../reader_page_loader.dart';
@@ -125,7 +126,6 @@ class PagedReaderViewport extends StatefulWidget {
     required this.navigateToPan,
     this.preparePage,
     this.retryCount,
-    this.constrainLocalDecode = false,
     this.onIdle,
     this.onReachedStartEdge,
     this.onReachedEndEdge,
@@ -166,7 +166,6 @@ class PagedReaderViewport extends StatefulWidget {
   final PageSharpen sharpen;
   final Future<File> Function(String uri)? preparePage;
   final ValueListenable<int>? retryCount;
-  final bool constrainLocalDecode;
 
   /// Chapter-scoped: two chapters may each have a wide page at raw index zero.
   final void Function(int chapterId, int raw, bool isWide) onPageWide;
@@ -374,6 +373,27 @@ class _PagedReaderViewportState extends State<PagedReaderViewport>
     super.dispose();
   }
 
+  /// The page last read on its own, from before a wider screen paired it.
+  ({int chapterId, PageUnit unit})? _readAlone;
+
+  /// Where that page is alone again after [pair], once the screen is narrow.
+  /// The first page of the pair would be a step back from its second.
+  int _backToReadAlone(SpreadDisplay pair) {
+    final read = _readAlone;
+    if (read == null ||
+        read.chapterId != pair.chapterId ||
+        (read.unit != pair.entry.first && read.unit != pair.entry.second)) {
+      return -1;
+    }
+    final target = widget.window.chapterUnitToDisplay(
+      read.chapterId,
+      read.unit,
+    );
+    if (target < 0) return -1;
+    final item = widget.window.items[target];
+    return item is SpreadDisplay && item.entry.second == null ? target : -1;
+  }
+
   void _reanchor(PagedDisplayWindow oldWindow, {bool anchorLast = false}) {
     _abandonMotion('reanchor');
 
@@ -382,10 +402,19 @@ class _PagedReaderViewportState extends State<PagedReaderViewport>
         : null;
     var target = -1;
     if (item is SpreadDisplay) {
-      target = widget.window.chapterUnitToDisplay(
-        item.chapterId,
-        anchorLast ? (item.entry.second ?? item.entry.first) : item.entry.first,
-      );
+      if (item.entry.second == null) {
+        _readAlone = (chapterId: item.chapterId, unit: item.entry.first);
+      } else {
+        target = _backToReadAlone(item);
+      }
+      if (target < 0) {
+        target = widget.window.chapterUnitToDisplay(
+          item.chapterId,
+          anchorLast
+              ? (item.entry.second ?? item.entry.first)
+              : item.entry.first,
+        );
+      }
     } else if (item is TransitionDisplay) {
       // A transition is content too: rebuilding spread mappings (e.g. when a
       // wide page is decoded) must not turn the notice into the next page.
@@ -1362,29 +1391,12 @@ class _PagedReaderViewportState extends State<PagedReaderViewport>
             sharpen: widget.sharpen,
             preparePage: widget.preparePage,
             retryCount: widget.retryCount,
-            localDecodeSize: _decodeBounds(context, spread.entry.isPair),
+            decodeCap: widget.pagesAtNaturalSize
+                ? null
+                : PageDecodeCap.of(context),
           ),
         ),
       ),
-    );
-  }
-
-  Size? _decodeBounds(BuildContext context, bool pair) {
-    if (!widget.constrainLocalDecode || widget.pagesAtNaturalSize) return null;
-    final dpr = MediaQuery.devicePixelRatioOf(context);
-    if (_viewportSize.isEmpty) return null;
-    // Leave headroom for zoom without holding source-resolution scans on both sides.
-    final scale = dpr * 1.5;
-    final width = pair && !widget.cropBorders
-        ? _viewportSize.width / 2
-        : _viewportSize.width;
-    final height = _viewportSize.height;
-    final extent = widget.rotateWide
-        ? Size.square(math.max(width, height))
-        : Size(width, height);
-    return Size(
-      math.max(1, extent.width * scale),
-      math.max(1, extent.height * scale),
     );
   }
 

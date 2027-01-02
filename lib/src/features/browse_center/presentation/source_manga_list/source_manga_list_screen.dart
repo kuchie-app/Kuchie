@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -15,6 +17,7 @@ import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/hooks/paging_controller_hook.dart';
 import '../../../../utils/motion/after_transition.dart';
+import '../../../../utils/platform/platform_runtime.dart';
 import '../../../../utils/webui_meta/webui_settings.dart';
 import '../../../../widgets/app_bottom_sheet.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
@@ -25,17 +28,21 @@ import '../../../../widgets/ios/apple_glass_segments.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/ios/apple_page_title.dart';
 import '../../../../widgets/ios/collapsing_title_scaffold.dart';
+import '../../../../widgets/ios/side_bar.dart';
 import '../../../../widgets/search_field.dart';
 import '../../../../widgets/server_image.dart';
+import '../../../../widgets/settling_loading_view.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../library/presentation/library/widgets/desktop_library_panels.dart';
 import '../../../library/presentation/library/widgets/desktop_library_toolbar.dart';
 import '../../../manga_book/domain/manga/manga_model.dart';
+import '../../../sync/controller/sync_settling.dart';
 import '../../data/source_repository/source_repository.dart';
 import '../../domain/filter/filter_model.dart';
 import '../../domain/source/source_model.dart';
 import '../source/controller/source_controller.dart';
 import '../source/widgets/source_context_menu.dart';
+import '../source_preference/controller/source_preference_controller.dart';
 import 'controller/source_manga_controller.dart';
 import 'source_page_sequence.dart';
 import 'widgets/desktop_source_display_panel.dart';
@@ -139,11 +146,11 @@ class SourceMangaListScreen extends HookConsumerWidget {
     final appliedFilterNotifier = ref.watch(
       appliedSourceFilterProvider(sourceId).notifier,
     );
-    final liveAppliedFilter = useRef(appliedFilter);
-    liveAppliedFilter.value = appliedFilter;
-    final filterList = ref
-        .watch(baseSourceMangaFilterListProvider(sourceId))
-        .value;
+    final filtersProvider = baseSourceMangaFilterListProvider(sourceId);
+    final filterList = ref.watch(filtersProvider).value;
+    ref.listen(filtersProvider, (_, next) {
+      if (next.value case final filters?) appliedFilterNotifier.follow(filters);
+    });
     final source = ref.watch(sourceProvider(sourceId));
 
     final query = useState(initialQuery);
@@ -157,6 +164,8 @@ class SourceMangaListScreen extends HookConsumerWidget {
     // A search made here keeps its field open; a filter alone doesn't.
     final showSearch = useState(initialQuery.isNotBlank);
     final sourcePages = useMemoized(() => SourcePageSequence<MangaDto>());
+    // Counts first pages asked for: a new one ends the wait for the last.
+    final asked = useRef(0);
     final controller = useServerPagingController<MangaDto>(
       firstPageKey: 1,
       // Read per request because endpoint switches dispose the previous client.
@@ -166,8 +175,8 @@ class SourceMangaListScreen extends HookConsumerWidget {
           webUiBoolProvider('hideLibraryEntries'),
         );
         final currentQuery = query.value;
-        final currentFilter = liveAppliedFilter.value;
-        return sourcePages.fetch(
+        final currentFilter = ref.read(appliedSourceFilterProvider(sourceId));
+        Future<ServerPage<MangaDto>> fetch() => sourcePages.fetch(
           pageKey,
           (sourcePage) => _fetchPage(
             repository,
@@ -177,6 +186,19 @@ class SourceMangaListScreen extends HookConsumerWidget {
             filter: currentFilter,
           ),
         );
+        if (pageKey != 1) return fetch();
+        final request = ++asked.value;
+        final page = await untilReady(
+          fetch,
+          syncing: () => context.mounted && ref.read(syncSettlingProvider),
+          wanted: () => context.mounted && request == asked.value,
+        );
+        // The filters were asked for too early as well.
+        final filters = baseSourceMangaFilterListProvider(sourceId);
+        if (context.mounted && ref.read(filters).hasError) {
+          ref.invalidate(filters);
+        }
+        return page;
       },
     );
     void refresh() {
@@ -184,6 +206,9 @@ class SourceMangaListScreen extends HookConsumerWidget {
       controller.refresh();
     }
 
+    // A phone that folds or turns has another page around the list, which
+    // keeps its place and what is selected in it.
+    final displayKey = useMemoized(GlobalKey.new);
     final filterButtonKey = useMemoized(GlobalKey.new);
     final displayButtonKey = useMemoized(GlobalKey.new);
     final switcherButtonKey = useMemoized(GlobalKey.new);
@@ -205,6 +230,44 @@ class SourceMangaListScreen extends HookConsumerWidget {
       refresh();
       return null;
     }, [hideLibraryEntries]);
+
+    // A source's settings decide what it lists, so it loads again after a
+    // change: once, when the reader is back from them.
+    final inSettings = useRef(false);
+    final changedThere = useRef(false);
+    void reload() {
+      changedThere.value = false;
+      // ignore: unused_result
+      ref.refresh(filtersProvider);
+      refresh();
+    }
+
+    ref.listen(sourcePreferenceChangesProvider(sourceId), (_, _) {
+      if (inSettings.value) {
+        changedThere.value = true;
+      } else {
+        reload();
+      }
+    });
+    // Over the source, so back returns to it.
+    Future<void> openSettings() async {
+      inSettings.value = true;
+      await SourcePreferenceRoute(sourceId: sourceId).push<void>(context);
+      inSettings.value = false;
+      if (context.mounted && changedThere.value) reload();
+    }
+
+    void resetFilters() {
+      if (!context.mounted) return;
+      appliedFilterNotifier.reset();
+      // As Mihon's Reset: many extensions read genres from their site after
+      // the first request and list them from the next. Before the series, as
+      // an extension answers one request at a time and those wait for the site.
+      // ignore: unused_result
+      ref.refresh(filtersProvider);
+      refresh();
+    }
+
     return source.showUiWhenData(
       context,
       (data) {
@@ -283,7 +346,6 @@ class SourceMangaListScreen extends HookConsumerWidget {
             context: context,
             builder: (sheetContext) => SourceMangaFilter(
               inSheet: true,
-              filters: filters.toList(),
               sourceId: sourceId,
               appliedChanges: appliedFilter,
               currentQuery: () => searchDraft.value,
@@ -293,10 +355,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
                 appliedFilterNotifier.apply(changes);
                 openType(SourceType.SEARCH, withQuery: savedQuery);
               },
-              onReset: () {
-                appliedFilterNotifier.reset();
-                refresh();
-              },
+              onReset: resetFilters,
               onSubmitted: (value) {
                 Navigator.pop(sheetContext);
                 if (!context.mounted) return;
@@ -318,7 +377,9 @@ class SourceMangaListScreen extends HookConsumerWidget {
 
         final glassActions = <Widget>[
           Padding(
-            padding: const EdgeInsetsDirectional.only(end: 12),
+            padding: EdgeInsetsDirectional.only(
+              end: SideControls.aside(context) ? 0 : 12,
+            ),
             child: AppleGlassToolbar(
               joined: true,
               actions: [
@@ -350,9 +411,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
                         title: context.l10n.settings,
                         symbol: 'gearshape',
                         fallbackIcon: FluentIcons.settings_24_regular,
-                        onSelected: () => SourcePreferenceRoute(
-                          sourceId: sourceId,
-                        ).go(context),
+                        onSelected: openSettings,
                       ),
                     if (data?.homeUrl.isNotBlank == true)
                       AppleGlassToolbarMenuItem(
@@ -389,8 +448,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
               ),
               if ((data?.isConfigurable).ifNull())
                 PopupMenuItem<void>(
-                  onTap: () =>
-                      SourcePreferenceRoute(sourceId: sourceId).go(context),
+                  onTap: openSettings,
                   child: Text(context.l10n.settings),
                 ),
               if (data?.homeUrl.isNotBlank ?? false)
@@ -460,42 +518,49 @@ class SourceMangaListScreen extends HookConsumerWidget {
         final toolbarBottom = Column(
           children: [
             if (!glass) ...[
-              Row(
-                children: [
-                  SourceTypeSelectableChip(
-                    value: SourceType.POPULAR,
-                    groupValue: sourceType,
-                    onSelected: (val) {
-                      if (sourceType == SourceType.POPULAR) return;
-                      SourceTypeRoute(
-                        sourceId: sourceId,
-                        sourceType: SourceType.POPULAR,
-                      ).go(context);
-                    },
+              // Longer words than a small phone's width scroll.
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      SourceTypeSelectableChip(
+                        value: SourceType.POPULAR,
+                        groupValue: sourceType,
+                        onSelected: (val) {
+                          if (sourceType == SourceType.POPULAR) return;
+                          SourceTypeRoute(
+                            sourceId: sourceId,
+                            sourceType: SourceType.POPULAR,
+                          ).go(context);
+                        },
+                      ),
+                      if ((data?.supportsLatest).ifNull())
+                        SourceTypeSelectableChip(
+                          value: SourceType.LATEST,
+                          groupValue: sourceType,
+                          onSelected: (val) {
+                            if (sourceType == SourceType.LATEST) return;
+                            SourceTypeRoute(
+                              sourceId: sourceId,
+                              sourceType: SourceType.LATEST,
+                            ).go(context);
+                          },
+                        ),
+                      Builder(
+                        builder: (context) => SourceTypeSelectableChip(
+                          value: SourceType.SEARCH,
+                          groupValue: sourceType,
+                          onSelected: (val) => SourceTypeRoute(
+                            sourceId: sourceId,
+                            sourceType: SourceType.SEARCH,
+                          ).go(context),
+                        ),
+                      ),
+                    ],
                   ),
-                  if ((data?.supportsLatest).ifNull())
-                    SourceTypeSelectableChip(
-                      value: SourceType.LATEST,
-                      groupValue: sourceType,
-                      onSelected: (val) {
-                        if (sourceType == SourceType.LATEST) return;
-                        SourceTypeRoute(
-                          sourceId: sourceId,
-                          sourceType: SourceType.LATEST,
-                        ).go(context);
-                      },
-                    ),
-                  Builder(
-                    builder: (context) => SourceTypeSelectableChip(
-                      value: SourceType.SEARCH,
-                      groupValue: sourceType,
-                      onSelected: (val) => SourceTypeRoute(
-                        sourceId: sourceId,
-                        sourceType: SourceType.SEARCH,
-                      ).go(context),
-                    ),
-                  ),
-                ],
+                ),
               ),
               const Divider(height: 0),
             ],
@@ -514,7 +579,8 @@ class SourceMangaListScreen extends HookConsumerWidget {
                     child: SearchField(
                       key: ValueKey(activeSearch),
                       initialText: activeSearch,
-                      autofocus: glass,
+                      autofocus:
+                          glass || isAndroidRuntime && activeSearch.isBlank,
                       focusNode: glass ? searchFocus : null,
                       labelText: glass
                           ? context.l10n.searchSourceHint(sourceName)
@@ -523,6 +589,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
                       onClose: glass
                           ? clearSearch
                           : () => showSearch.value = (false),
+                      closesOnBack: sourceType != SourceType.SEARCH,
                       onSubmitted: (val) {
                         if (glass && val.isBlank) {
                           clearSearch();
@@ -546,6 +613,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
         );
         Widget displayView({required double topPadding}) =>
             SourceMangaDisplayView(
+              key: displayKey,
               sourceId: sourceId,
               sourceType: sourceType,
               controller: controller,
@@ -586,7 +654,6 @@ class SourceMangaListScreen extends HookConsumerWidget {
               panelWidth: 720,
               panelHeight: 600,
               child: DesktopSourceFilterPanel(
-                filters: filters.toList(),
                 sourceId: sourceId,
                 appliedChanges: appliedFilter,
                 currentQuery: () => searchDraft.value,
@@ -603,10 +670,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
                     ).go(context);
                   }
                 },
-                onReset: () {
-                  appliedFilterNotifier.reset();
-                  refresh();
-                },
+                onReset: resetFilters,
                 onSubmitted: (value) {
                   appliedFilterNotifier.apply(value ?? const []);
                   if (sourceType == SourceType.SEARCH) {
@@ -779,8 +843,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
               if ((data?.isConfigurable).ifNull())
                 IconButton(
                   tooltip: context.l10n.settings,
-                  onPressed: () =>
-                      SourcePreferenceRoute(sourceId: sourceId).go(context),
+                  onPressed: openSettings,
                   icon: const Icon(FluentIcons.settings_24_regular),
                 ),
             ];
@@ -864,11 +927,14 @@ class SourceMangaListScreen extends HookConsumerWidget {
                         actionCount: slotActionCount,
                       )
                     : _sourceSwitcherNameMaxWidth;
+                final aside = SideControls.aside(context);
                 return desktopToolbarRow(
+                  // The source's name has no room beside the page.
+                  back: aside ? backButton : null,
                   leading: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (backButton != null)
+                      if (backButton != null && !aside)
                         SizedBox.square(
                           dimension: kDesktopToolbarIconButtonExtent,
                           child: backButton,
@@ -908,6 +974,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
                     focusNode: searchFocus,
                     onChanged: (value) => searchDraft.value = value,
                     onClose: clearSearch,
+                    closesOnBack: sourceType != SourceType.SEARCH,
                     onSubmitted: (val) {
                       if (val.isBlank) {
                         clearSearch();
@@ -930,19 +997,24 @@ class SourceMangaListScreen extends HookConsumerWidget {
         final scaffold = Scaffold(
           appBar: topBar
               ? null
-              : AppBar(
-                  leading: backButton,
-                  title: glass ? null : title,
-                  actions: glass ? glassActions : actions,
-                  bottom: glass
-                      ? null
-                      : PreferredSize(
-                          preferredSize: kCalculateAppBarBottomSize([
-                            true,
-                            showSearch.value,
-                          ]),
-                          child: toolbarBottom,
-                        ),
+              : SideAppBar(
+                  AppBar(
+                    leading: backButton,
+                    title: glass ? null : title,
+                    actions: glass ? glassActions : actions,
+                    bottom: glass
+                        ? null
+                        : PreferredSize(
+                            // Android's chips keep a 48 px touch target.
+                            preferredSize: isAndroidRuntime
+                                ? Size.fromHeight(showSearch.value ? 120 : 64)
+                                : kCalculateAppBarBottomSize([
+                                    true,
+                                    showSearch.value,
+                                  ]),
+                            child: toolbarBottom,
+                          ),
+                  ),
                 ),
           // Edge-drag conflicts with the system back gesture.
           endDrawerEnableOpenDragGesture: false,
@@ -952,7 +1024,6 @@ class SourceMangaListScreen extends HookConsumerWidget {
                   shape: const RoundedRectangleBorder(),
                   child: Builder(
                     builder: (context) => SourceMangaFilter(
-                      filters: filterList.toList(),
                       sourceId: sourceId,
                       appliedChanges: appliedFilter,
                       currentQuery: () => searchDraft.value,
@@ -971,10 +1042,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
                           ).go(context);
                         }
                       },
-                      onReset: () {
-                        appliedFilterNotifier.reset();
-                        refresh();
-                      },
+                      onReset: resetFilters,
                       onSubmitted: (value) {
                         Navigator.pop(context);
                         appliedFilterNotifier.apply(value ?? const []);
@@ -1046,7 +1114,6 @@ class SourceMangaListScreen extends HookConsumerWidget {
                             context: context,
                             builder: (context) => SourceMangaFilter(
                               inSheet: true,
-                              filters: filterList.toList(),
                               sourceId: sourceId,
                               appliedChanges: appliedFilter,
                               currentQuery: () => searchDraft.value,
@@ -1065,10 +1132,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
                                   ).go(context);
                                 }
                               },
-                              onReset: () {
-                                appliedFilterNotifier.reset();
-                                refresh();
-                              },
+                              onReset: resetFilters,
                               onSubmitted: (value) {
                                 Navigator.pop(context);
                                 appliedFilterNotifier.apply(value ?? const []);
@@ -1095,7 +1159,9 @@ class SourceMangaListScreen extends HookConsumerWidget {
         final backButton = detailNavigationBackButton(context);
         final title = Text(context.l10n.source);
         final scaffold = Scaffold(
-          appBar: topBar ? null : AppBar(leading: backButton, title: title),
+          appBar: topBar
+              ? null
+              : SideAppBar(AppBar(leading: backButton, title: title)),
           body: body,
         );
         return titleTopBarSlot(

@@ -21,7 +21,9 @@ import '../../../../../../constants/enum.dart';
 import '../../../../../../routes/router_config.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/misc/toast/toast.dart';
+import '../../../../../../utils/motion/pop_on_change.dart';
 import '../../../../../../utils/motion/reduce_motion.dart';
+import '../../../../../../utils/platform/platform_runtime.dart';
 import '../../../../../../utils/theme/brand.dart';
 import '../../../../../../utils/theme/reader_overlay_colors.dart';
 import '../../../../../../widgets/app_bottom_sheet.dart';
@@ -29,13 +31,15 @@ import '../../../../../../widgets/in_app_web_view.dart';
 import '../../../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../../../widgets/ios/apple_glass_surface.dart';
 import '../../../../../../widgets/ios/apple_glass_toolbar.dart';
+import '../../../../../../widgets/ios/side_bar.dart';
+import '../../../../../../widgets/panel/panel_rows.dart';
+import '../../../../../../widgets/panel/panel_sheet.dart';
 import '../../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../../../widgets/popup_widgets/radio_list_popup.dart';
 import '../../../../../settings/presentation/reader/reader_settings_screen.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_left_handed_seekbar_tile/reader_left_handed_seekbar_tile.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_orientation/reader_orientation.dart';
-import '../../../../../settings/presentation/reader/widgets/reader_padding_slider/reader_padding_slider.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_paged_prefs/reader_paged_prefs.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_tap_zones/reader_tap_zones_editor.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_toolbar/reader_toolbar_prefs.dart';
@@ -49,6 +53,7 @@ import '../../../manga_details/controller/scanlator_dedup.dart';
 import '../../../manga_details/widgets/source_menu.dart';
 import '../../controller/auto_scroll_controller.dart';
 import '../../controller/reader_settings_model.dart';
+import '../../sharpen/page_sharpness_line.dart';
 import '../../translation/page_translation_options.dart';
 import '../../translation/page_translation_settings.dart';
 import '../../utils/reader_mode_kind.dart';
@@ -58,6 +63,7 @@ import 'apple_glass_reader_slider.dart';
 import 'chrome_extents.dart';
 import 'reader_bookmark_button.dart';
 import 'reader_chapter_link.dart';
+import 'reader_panel_rows.dart';
 import 'reader_side_seekbar.dart';
 
 /// The reader's bottom toolbar: the seek bar and the buttons chosen in
@@ -154,10 +160,12 @@ class ReaderBottomControls extends ConsumerWidget {
       required T value,
       required String Function(T) label,
       required ValueChanged<T> onPicked,
+      Widget? header,
     }) => showAppDialog<void>(
       context: context,
       builder: (dialog) => RadioListPopup<T>(
         title: button.toLocale(context),
+        header: header,
         optionList: options,
         value: value,
         getOptionTitle: label,
@@ -304,6 +312,9 @@ class ReaderBottomControls extends ConsumerWidget {
                 ? null
                 : () => pick<PageSharpen>(
                     button,
+                    header: PageSharpnessLine(
+                      page: chapterPages.pages.elementAtOrNull(currentIndex),
+                    ),
                     options: PageSharpen.choices,
                     value: level,
                     label: (value) => value.toLocale(context),
@@ -315,21 +326,29 @@ class ReaderBottomControls extends ConsumerWidget {
             button,
             onPressed: () => showAppBottomSheet<void>(
               context: context,
+              toBottomEdge: true,
               builder: (_) => ReaderTapZonesSheet(longStrip: !paged),
             ),
           );
         case ReaderToolbarButton.sidePadding:
           return action(
             button,
-            onPressed: () => showAppBottomSheet<void>(
+            // The page behind keeps its colours: it follows the slider.
+            onPressed: () => showPanelSheet<void>(
               context: context,
-              builder: (sheet) => SafeArea(
-                top: false,
-                child: ReaderSidePaddingSlider(
-                  longStrip: !paged,
-                  landscape: sheet.isLandscape,
+              title: context.l10n.sidePadding,
+              barrierColor: Colors.transparent,
+              cards: (sheet) => [
+                PanelCard(
+                  children: [
+                    ReaderSidePaddingRow(
+                      titled: false,
+                      longStrip: !paged,
+                      landscape: sheet.isLandscape,
+                    ),
+                  ],
                 ),
-              ),
+              ],
             ),
           );
         case ReaderToolbarButton.translation:
@@ -455,7 +474,11 @@ class ReaderBottomDock extends ConsumerWidget {
     required this.layout,
     required this.actionFor,
     this.seekBarAtSide = false,
+    this.percent = false,
   });
+
+  /// The seek bar reads as percents of a book instead of page numbers.
+  final bool percent;
 
   final int currentIndex;
   final int pageCount;
@@ -470,6 +493,7 @@ class ReaderBottomDock extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final corner = ReaderCornerInset.of(context);
     final systemBottomInset = MediaQuery.viewPaddingOf(context).bottom;
     final navSurface = readerNavSurface(context.theme.colorScheme);
     final rows = [
@@ -487,7 +511,12 @@ class ReaderBottomDock extends ConsumerWidget {
         tooltip: action.label,
         color: action.color,
         onPressed: action.onPressed,
-        icon: Icon(action.fallbackIcon),
+        icon: action.pops
+            ? PopOnChange(
+                value: action.fallbackIcon,
+                child: Icon(action.fallbackIcon),
+              )
+            : Icon(action.fallbackIcon),
       );
       if (onBar) return plain;
       return AppleGlassToolbarButton(
@@ -495,6 +524,7 @@ class ReaderBottomDock extends ConsumerWidget {
         symbol: action.symbol,
         label: action.label,
         color: action.color,
+        pops: action.pops,
         onPressed: action.onPressed,
         dark: floating ? true : null,
         shade: floating ? ReaderOverlayColors.glassShade : null,
@@ -514,7 +544,9 @@ class ReaderBottomDock extends ConsumerWidget {
             reversed: reverseSeekBar,
             shade: ReaderOverlayColors.glassShade,
             onChanged: onChanged,
+            percent: percent,
             fallback: _FloatingPageSeekBar(
+              percent: percent,
               currentIndex: currentIndex,
               pageCount: pageCount,
               reversed: reverseSeekBar,
@@ -527,6 +559,7 @@ class ReaderBottomDock extends ConsumerWidget {
             onChanged: onChanged,
             inverted: reverseSeekBar,
             capsuleColor: navSurface,
+            percent: percent,
           );
 
     Widget rowOf(int row) => SizedBox(
@@ -577,14 +610,64 @@ class ReaderBottomDock extends ConsumerWidget {
       child: ExcludeFocus(child: child),
     );
 
+    // Beside the page on an iPhone Duo; only the seek bar stays below it.
+    if (floating && SideControls.aside(context)) {
+      final seekBarBelow = !seekBarAtSide && layout.seekBar != null;
+      final slots = layout.buttons.keys.toList()..sort();
+      final tools = [for (final slot in slots) layout.buttons[slot]!];
+      // The chapters before and after it are at its ends.
+      Widget? chapter(ReaderToolbarButton button) =>
+          seekBarBelow && tools.contains(button)
+          ? buttonFor(button, onBar: false)
+          : null;
+      final previous = chapter(ReaderToolbarButton.previousChapter);
+      final next = chapter(ReaderToolbarButton.nextChapter);
+      return measured(
+        SideControls(
+          atEnd: true,
+          actions: [
+            AppleGlassToolbar(
+              joined: true,
+              dark: true,
+              shade: ReaderOverlayColors.glassShade,
+              actions: [
+                for (final button in tools)
+                  if (!seekBarBelow || !button.changesChapter)
+                    actionFor(button),
+              ],
+            ),
+          ],
+          builder: (context, _, _) => Padding(
+            padding: EdgeInsets.fromLTRB(
+              corner.left + 8,
+              0,
+              corner.right + 8,
+              systemBottomInset + 8,
+            ),
+            child: seekBarBelow
+                ? SizedBox(
+                    height: kReaderToolbarButtonSize,
+                    child: Row(
+                      spacing: 4,
+                      children: [
+                        ?previous,
+                        Expanded(child: Center(child: seekBar)),
+                        ?next,
+                      ],
+                    ),
+                  )
+                : null,
+          ),
+        ),
+      );
+    }
+
     // The side seek bar reaches down to this line, so the buttons gather in the
     // corner across from it.
     if (floating && seekBarAtSide) {
       final barAtLeft = ref.watch(leftHandedVerticalSeekbarProvider).ifNull();
-      final corner = ReaderCornerInset.of(context);
-      final edge = corner + ReaderSideSeekBar.inset + 4;
+      const edge = ReaderSideSeekBar.inset + 4;
       final clear =
-          corner +
           2 * ReaderSideSeekBar.inset +
           (context.isLandscapePhone
               ? ReaderSideSeekBar.shortWidth
@@ -592,9 +675,9 @@ class ReaderBottomDock extends ConsumerWidget {
       return measured(
         Padding(
           padding: EdgeInsets.fromLTRB(
-            barAtLeft ? clear : edge,
+            corner.left + (barAtLeft ? clear : edge),
             0,
-            barAtLeft ? edge : clear,
+            corner.right + (barAtLeft ? edge : clear),
             systemBottomInset + 8,
           ),
           child: Align(
@@ -684,7 +767,12 @@ class ReaderBottomDock extends ConsumerWidget {
       );
       return measured(
         Padding(
-          padding: EdgeInsets.fromLTRB(5, 0, 5, systemBottomInset + 8),
+          padding: EdgeInsets.fromLTRB(
+            corner.left + 5,
+            0,
+            corner.right + 5,
+            systemBottomInset + 8,
+          ),
           child: line,
         ),
       );
@@ -703,16 +791,16 @@ class ReaderBottomDock extends ConsumerWidget {
               child: Padding(
                 padding:
                     KEdgeInsets.h16.size +
-                    EdgeInsets.only(bottom: systemBottomInset),
+                    corner.copyWith(bottom: systemBottomInset),
                 child: rowOf(row),
               ),
             )
           else
             Padding(
               padding: EdgeInsets.fromLTRB(
-                floating ? 8 : 0,
+                corner.left + (floating ? 8 : 0),
                 0,
-                floating ? 8 : 0,
+                corner.right + (floating ? 8 : 0),
                 row != rows.last ? (floating ? 6 : 8) : 0,
               ),
               child: rowOf(row),
@@ -727,12 +815,14 @@ class ReaderBottomDock extends ConsumerWidget {
 
 class _FloatingPageSeekBar extends StatelessWidget {
   const _FloatingPageSeekBar({
+    required this.percent,
     required this.currentIndex,
     required this.pageCount,
     required this.reversed,
     required this.onChanged,
   });
 
+  final bool percent;
   final int currentIndex;
   final int pageCount;
   final bool reversed;
@@ -750,42 +840,78 @@ class _FloatingPageSeekBar extends StatelessWidget {
       fontWeight: FontWeight.w600,
       fontFeatures: [FontFeature.tabularFigures()],
     );
+    void moveTo(double value) {
+      final index = value.round();
+      onChanged(reversed ? lastIndex - index : index);
+    }
+
+    final now = percent ? '$current%' : '${current + 1}';
+    final end = percent ? '$lastIndex%' : '$pageCount';
+    final slides = lastIndex == 0 ? null : moveTo;
+    final max = (lastIndex > 0 ? lastIndex : 1).toDouble();
+    return _SeekBarPanel(
+      child: Row(
+        textDirection: TextDirection.ltr,
+        children: [
+          Text(reversed ? end : now, style: numberStyle),
+          Expanded(
+            child: Semantics(
+              label: percent ? now : context.l10n.page(current + 1),
+              child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: isAndroidRuntime
+                    ? SliderTheme(
+                        data: SliderTheme.of(context).copyWith(
+                          activeTrackColor: ReaderOverlayColors.seekBarAccent,
+                          inactiveTrackColor: ReaderOverlayColors.seekBarAccent
+                              .withValues(alpha: .28),
+                          thumbColor: ReaderOverlayColors.seekBarAccent,
+                          trackHeight: 10,
+                          thumbSize: const WidgetStatePropertyAll(Size(4, 28)),
+                        ),
+                        child: Slider(
+                          value: position.toDouble(),
+                          max: max,
+                          onChanged: slides,
+                        ),
+                      )
+                    : CupertinoSlider(
+                        value: position.toDouble(),
+                        max: max,
+                        activeColor: ReaderOverlayColors.seekBarAccent,
+                        onChanged: slides,
+                      ),
+              ),
+            ),
+          ),
+          Text(reversed ? now : end, style: numberStyle),
+        ],
+      ),
+    );
+  }
+}
+
+class _SeekBarPanel extends StatelessWidget {
+  const _SeekBarPanel({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget panel(Color color) => Container(
+      height: 46,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      color: color,
+      child: child,
+    );
     return ClipRRect(
       borderRadius: BorderRadius.circular(24),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-        child: Container(
-          height: 46,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          color: ReaderOverlayColors.seekBarSurface,
-          child: Row(
-            textDirection: TextDirection.ltr,
-            children: [
-              Text('${reversed ? pageCount : current + 1}', style: numberStyle),
-              Expanded(
-                child: Semantics(
-                  label: context.l10n.page(current + 1),
-                  child: Directionality(
-                    textDirection: TextDirection.ltr,
-                    child: CupertinoSlider(
-                      value: position.toDouble(),
-                      max: (lastIndex > 0 ? lastIndex : 1).toDouble(),
-                      activeColor: ReaderOverlayColors.seekBarAccent,
-                      onChanged: lastIndex == 0
-                          ? null
-                          : (value) {
-                              final index = value.round();
-                              onChanged(reversed ? lastIndex - index : index);
-                            },
-                    ),
-                  ),
-                ),
-              ),
-              Text('${reversed ? current + 1 : pageCount}', style: numberStyle),
-            ],
-          ),
-        ),
-      ),
+      child: isAndroidRuntime
+          ? panel(ReaderOverlayColors.solidPanel)
+          : BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+              child: panel(ReaderOverlayColors.seekBarSurface),
+            ),
     );
   }
 }
@@ -844,6 +970,8 @@ Future<void> showReaderChapterPicker({
             await reload;
           },
         ),
+        refresh: () =>
+            ref.invalidate(mangaChapterListProvider(mangaId: mangaId)),
       );
     },
   );
@@ -981,6 +1109,13 @@ Future<T?> showFloatingReaderChapterPicker<T>({
                   clipBehavior: Clip.antiAlias,
                   child: Builder(builder: list),
                 ),
+              )
+            : isAndroidRuntime
+            ? Material(
+                color: ReaderOverlayColors.solidPanel,
+                borderRadius: BorderRadius.circular(28),
+                clipBehavior: Clip.antiAlias,
+                child: Builder(builder: list),
               )
             : ClipRRect(
                 borderRadius: BorderRadius.circular(30),

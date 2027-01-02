@@ -10,20 +10,24 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../constants/app_sizes.dart';
+import '../../../../../l10n/shown_names.dart';
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../../widgets/server_image.dart';
 import '../../../../../widgets/web_route_link.dart';
-import '../../../data/source_repository/source_repository.dart';
 import '../../../domain/source/source_model.dart';
 import '../controller/source_controller.dart';
 
 class SourceListTile extends ConsumerWidget {
-  const SourceListTile({super.key, required this.source});
+  const SourceListTile({super.key, required this.source, this.handle});
 
   final SourceDto source;
+
+  /// Stands in for the buttons while the rows are put in order; the row opens
+  /// nothing then.
+  final Widget? handle;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -37,10 +41,24 @@ class SourceListTile extends ConsumerWidget {
       sourceId: source.id,
       sourceType: SourceType.LATEST,
     );
+    final language = browseGroupName(context.l10n, source.lang.toLowerCase());
+    final icon = ServerImage(
+      imageUrl: source.iconUrl,
+      size: const Size.square(48),
+    );
+    if (handle case final handle?) {
+      return SourceListTileView(
+        name: source.name,
+        language: language,
+        icon: icon,
+        onOpen: null,
+        pin: handle,
+      );
+    }
     return SourceListTileView(
       name: source.name,
-      language: source.language?.displayName,
-      icon: ServerImage(imageUrl: source.iconUrl, size: const Size.square(48)),
+      language: language,
+      icon: icon,
       popularLocation: popular.location,
       latestLocation: source.supportsLatest.ifNull() ? latest.location : null,
       onOpen: () {
@@ -78,7 +96,9 @@ class SourceListTileView extends StatelessWidget {
   final String name;
   final Widget icon;
   final String? language;
-  final VoidCallback onOpen;
+
+  /// Null while the row can't be opened.
+  final VoidCallback? onOpen;
 
   /// Null when the source has no Latest listing.
   final VoidCallback? onOpenLatest;
@@ -110,11 +130,13 @@ class SourceListTileView extends StatelessWidget {
             builder: (context, openLatestInNewTab) {
               void open() =>
                   WebRouteLink.handleTap(openLatestInNewTab, openLatest);
-              return glass
+              // At the largest text sizes the word leaves the source's name
+              // no room.
+              return glass || MediaQuery.textScalerOf(context).scale(14) > 24
                   ? IconButton(
                       onPressed: open,
                       tooltip: context.l10n.latest,
-                      icon: const Icon(FluentIcons.news_24_regular),
+                      icon: const Icon(FluentIcons.sparkle_24_regular),
                     )
                   : TextButton(
                       onPressed: open,
@@ -125,7 +147,10 @@ class SourceListTileView extends StatelessWidget {
       ],
     );
     Widget tile(VoidCallback? openInNewTab, Widget? trailing) => ListTile(
-      onTap: () => WebRouteLink.handleTap(openInNewTab, onOpen),
+      onTap: switch (onOpen) {
+        final open? => () => WebRouteLink.handleTap(openInNewTab, open),
+        null => null,
+      },
       leading: ClipRRect(borderRadius: KBorderRadius.r8.radius, child: icon),
       title: Text(name, style: glass ? context.textTheme.titleMedium : null),
       subtitle: language.isNotBlank ? Text(language!) : null,
@@ -147,7 +172,8 @@ class SourceListTileView extends StatelessWidget {
   }
 }
 
-/// Pin toggle used by [SourceListTileView].
+/// Pin toggle of a source, in a row and on a card. Grey either way: a pinned
+/// one is filled.
 class SourcePinButton extends StatelessWidget {
   const SourcePinButton({
     super.key,
@@ -162,7 +188,7 @@ class SourcePinButton extends StatelessWidget {
   Widget build(BuildContext context) => IconButton(
     tooltip: pinned ? context.l10n.unpinSource : context.l10n.pinSource,
     icon: Icon(pinned ? FluentIcons.pin_24_filled : FluentIcons.pin_24_regular),
-    color: pinned ? context.theme.colorScheme.primary : null,
+    color: context.theme.colorScheme.onSurface.withValues(alpha: .55),
     onPressed: onPressed,
   );
 }
@@ -179,13 +205,10 @@ class _PinButton extends ConsumerWidget {
       pinned: pinned,
       onPressed: () async {
         try {
-          await ref
-              .read(sourceRepositoryProvider)
-              .setSourcePinned(source.id, !pinned);
-          ref.invalidate(sourceListProvider);
+          await ref.read(sourceMarksProvider.notifier).pin(source, !pinned);
         } catch (e) {
           if (context.mounted) {
-            ref.read(toastProvider)?.showError(e.toString());
+            ref.read(toastProvider)?.showFailure(e);
           }
         }
       },

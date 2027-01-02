@@ -10,86 +10,75 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../constants/enum.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
-import '../../../../../widgets/custom_checkbox_list_tile.dart';
 import '../../../../../widgets/lifted_reorder_proxy.dart';
 import '../../../../../widgets/manga_cover/providers/manga_cover_providers.dart';
-import '../../../../../widgets/organizer_heading.dart';
+import '../../../../../widgets/panel/panel_rows.dart';
 
 class LibraryMangaBadges extends ConsumerWidget {
-  const LibraryMangaBadges({super.key, this.scrollable = true});
-
-  /// Disable scrolling when embedded in another scrollable.
-  final bool scrollable;
+  const LibraryMangaBadges({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final unreadMode =
-        ref.watch(unreadBadgeStyleProvider) ?? UnreadBadgeMode.count;
-
-    return ListView(
-      shrinkWrap: true,
-      physics: scrollable ? null : const NeverScrollableScrollPhysics(),
+    final l10n = context.l10n;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        OrganizerHeading(context.l10n.unreadBadgeMode),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              for (final mode in UnreadBadgeMode.values)
-                FilterChip(
-                  selected: unreadMode == mode,
-                  showCheckmark: false,
-                  label: Text(mode.toLocale(context)),
-                  onSelected: (_) =>
-                      ref.read(unreadBadgeStyleProvider.notifier).update(mode),
-                ),
-            ],
-          ),
+        PanelHeading(l10n.badges),
+        PanelCard(
+          children: [
+            PanelMenuRow<UnreadBadgeMode>(
+              title: l10n.unreadBadgeMode,
+              options: [
+                for (final mode in UnreadBadgeMode.values)
+                  (mode, mode.toLocale(context)),
+              ],
+              value:
+                  ref.watch(unreadBadgeStyleProvider) ?? UnreadBadgeMode.count,
+              onChanged: ref.read(unreadBadgeStyleProvider.notifier).update,
+            ),
+            PanelPreferenceSwitch(
+              title: l10n.downloaded,
+              provider: downloadedBadgeProvider,
+              onChanged: ref.read(downloadedBadgeProvider.notifier).update,
+            ),
+            // Only with a server or sync: otherwise every saved title is on device.
+            if (ref.watch(onDeviceBadgeMeaningfulProvider))
+              PanelPreferenceSwitch(
+                title: l10n.onDevice,
+                provider: onDeviceBadgeProvider,
+                onChanged: ref.read(onDeviceBadgeProvider.notifier).update,
+              ),
+            PanelPreferenceSwitch(
+              title: l10n.readProgressBar,
+              provider: readProgressBarProvider,
+              onChanged: ref.read(readProgressBarProvider.notifier).update,
+            ),
+            PanelPreferenceSwitch(
+              title: l10n.continueReadingButton,
+              provider: showContinueReadingButtonProvider,
+              onChanged: ref
+                  .read(showContinueReadingButtonProvider.notifier)
+                  .update,
+            ),
+            PanelPreferenceSwitch(
+              title: LibraryBadge.sources.toLocale(context),
+              provider: sourcesBadgeProvider,
+              onChanged: ref.read(sourcesBadgeProvider.notifier).update,
+            ),
+            PanelPreferenceSwitch(
+              title: l10n.sourceBadge,
+              provider: sourceBadgeProvider,
+              onChanged: ref.read(sourceBadgeProvider.notifier).update,
+            ),
+            PanelPreferenceSwitch(
+              title: l10n.languageBadge,
+              provider: languageBadgeProvider,
+              onChanged: ref.read(languageBadgeProvider.notifier).update,
+            ),
+          ],
         ),
-        CustomCheckboxListTile(
-          title: context.l10n.downloaded,
-          provider: downloadedBadgeProvider,
-          onChanged: ref.read(downloadedBadgeProvider.notifier).update,
-        ),
-        // Only with a server or sync: otherwise every saved title is on device.
-        if (ref.watch(onDeviceBadgeMeaningfulProvider))
-          CustomCheckboxListTile(
-            title: context.l10n.onDevice,
-            provider: onDeviceBadgeProvider,
-            onChanged: ref.read(onDeviceBadgeProvider.notifier).update,
-          ),
-        CustomCheckboxListTile(
-          title: context.l10n.readProgressBar,
-          provider: readProgressBarProvider,
-          onChanged: ref.read(readProgressBarProvider.notifier).update,
-        ),
-        CustomCheckboxListTile(
-          title: context.l10n.continueReadingButton,
-          provider: showContinueReadingButtonProvider,
-          onChanged: ref
-              .read(showContinueReadingButtonProvider.notifier)
-              .update,
-        ),
-        CustomCheckboxListTile(
-          title: LibraryBadge.sources.toLocale(context),
-          provider: sourcesBadgeProvider,
-          onChanged: ref.read(sourcesBadgeProvider.notifier).update,
-        ),
-        CustomCheckboxListTile(
-          title: context.l10n.sourceBadge,
-          provider: sourceBadgeProvider,
-          onChanged: ref.read(sourceBadgeProvider.notifier).update,
-        ),
-        CustomCheckboxListTile(
-          title: context.l10n.languageBadge,
-          provider: languageBadgeProvider,
-          onChanged: ref.read(languageBadgeProvider.notifier).update,
-        ),
-        OrganizerHeading(context.l10n.badgeLayout),
-        OrganizerHint(context.l10n.badgeLayoutHint),
-        const BadgeLayoutList(),
+        PanelHeading(l10n.badgeLayout, hint: l10n.badgeLayoutHint),
+        const PanelCard(children: [BadgeLayoutList()]),
       ],
     );
   }

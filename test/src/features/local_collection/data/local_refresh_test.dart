@@ -19,6 +19,8 @@ import 'package:kuchie/src/widgets/cover_cache/cover_cache.dart';
 import 'package:pointycastle/digests/sha256.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../../helpers/delete_once_saved.dart';
+
 final _png = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j0l8AAAAASUVORK5CYII=',
 );
@@ -35,16 +37,7 @@ void main() {
 
   tearDown(() async {
     await catalog.close();
-    // A list saved behind the check may still be landing in the folder.
-    for (var attempt = 0; ; attempt++) {
-      try {
-        await root.delete(recursive: true);
-        return;
-      } on FileSystemException {
-        if (attempt == 10) rethrow;
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-      }
-    }
+    await deleteOnceSaved(root);
   });
 
   test(
@@ -268,10 +261,15 @@ void main() {
       // that came out lately under their own day.
       await catalog.updatesFile.delete();
       final uploaded = DateTime.now().subtract(const Duration(days: 2));
-      final kept = root
-          .listSync(recursive: true)
-          .whereType<File>()
-          .singleWhere((file) => file.path.contains('cache/chapters'));
+      List<File> lists() => [
+        for (final file in root.listSync(recursive: true).whereType<File>())
+          if (file.path.contains('cache/chapters')) file,
+      ];
+      // A save still running has its .part file beside the list.
+      for (var i = 0; i < 100 && lists().length != 1; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      final kept = lists().single;
       // Saved compressed; written back plain, as before compression.
       final list =
           jsonDecode(utf8.decode(gzip.decode(kept.readAsBytesSync()))) as Map;
@@ -313,6 +311,107 @@ void main() {
       expect(container.read(localUpdatesProvider).running, isFalse);
     },
   );
+
+  test('a check of a large library draws and saves its list rarely', () async {
+    const titles = 600;
+    SharedPreferences.setMockInitialValues({});
+    const host = 'https://fixture.example';
+    const extension =
+        '{"format":"kuchie.extension.v1","id":"qa.sample","name":"QA",'
+        '"version":"1.0.0","language":"id","catalog":"/catalog.json"}';
+    var chapters = ['chapter-1'];
+    final client = MockClient(
+      (request) async => http.Response(switch (request.url.path) {
+        '/index.json' => jsonEncode({
+          'format': 'kuchie.repository.v1',
+          'name': 'QA Sources',
+          'extensions': [
+            {
+              'id': 'qa.sample',
+              'name': 'QA',
+              'version': '1.0.0',
+              'language': 'id',
+              'url': '/qa.kuchie.json',
+              'sha256': SHA256Digest()
+                  .process(utf8.encode(extension))
+                  .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+                  .join(),
+            },
+          ],
+        }),
+        '/qa.kuchie.json' => extension,
+        '/catalog.json' => jsonEncode({
+          'manga': [
+            for (var i = 0; i < titles; i++)
+              {'id': 'manga-$i', 'title': 'Manga $i', 'chapters': 'c.json'},
+          ],
+        }),
+        _ => jsonEncode({
+          'chapters': [
+            for (final id in chapters)
+              {'id': id, 'title': id, 'pages': 'pages.json'},
+          ],
+        }),
+      }, 200),
+    );
+    final sources = LocalSources(root, client: client);
+    final index = await sources.addRepository(Uri.parse('$host/index.json'));
+    final source = await sources.install(index.packages.single);
+    for (final manga in await sources.browse(source.id)) {
+      await catalog.setInLibrary(
+        seriesId: localSourceSeriesId(source, manga.id),
+        title: manga.title,
+        inLibrary: true,
+        source: sources.seriesReference(manga),
+      );
+    }
+    ProviderContainer launch() => ProviderContainer(
+      overrides: [
+        localLibraryActiveProvider.overrideWithValue(true),
+        localCollectionServicesProvider.overrideWith(
+          (ref) async => LocalCollectionServices.custom(
+            catalog: catalog,
+            sources: sources,
+            downloads: LocalDownloadQueue(catalog, File('${root.path}/d.json')),
+          ),
+        ),
+      ],
+    );
+    final container = launch();
+    addTearDown(container.dispose);
+    var drawn = 0;
+    container.listen(
+      localUpdatesProvider.select((state) => state.items),
+      (_, _) => drawn++,
+    );
+    Future<void> check() =>
+        container.read(localUpdatesProvider.notifier).check(force: true);
+
+    await check();
+    expect(container.read(localUpdatesProvider).items, isEmpty);
+    chapters = ['chapter-2', 'chapter-1'];
+    final time = Stopwatch()..start();
+    await check();
+    final items = container.read(localUpdatesProvider).items;
+    expect({for (final item in items) item.mangaId}, hasLength(titles));
+    expect(items, hasLength(titles));
+    expect({for (final item in items) item.name}, {'chapter-2'});
+    // At first, once a second, and at the end.
+    expect(drawn, lessThanOrEqualTo(time.elapsed.inSeconds + 2));
+
+    // All of them were saved, for the next time Kuchie opens.
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    final reopened = launch();
+    addTearDown(reopened.dispose);
+    await reopened.read(localUpdatesProvider.notifier).restoreSaved();
+    expect(
+      [
+        for (final item in reopened.read(localUpdatesProvider).items)
+          (item.id, item.name, item.fetchedAt),
+      ],
+      [for (final item in items) (item.id, item.name, item.fetchedAt)],
+    );
+  });
 
   test('a row listed before its cover was known gets it once kept', () async {
     // A Mihon backup restores titles without covers; the check lists them

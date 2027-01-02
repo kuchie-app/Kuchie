@@ -9,6 +9,9 @@ import 'local_download_queue.dart';
 class LocalPreferences {
   LocalPreferences._();
 
+  @visibleForTesting
+  LocalPreferences.forTesting();
+
   static final instance = LocalPreferences._();
 
   static const _deleteAfterReadingKey = 'local.downloads.deleteAfterReading';
@@ -23,7 +26,9 @@ class LocalPreferences {
   static const _autoDownloadCategoriesKey = 'local.downloads.autoNewCategories';
   static const _autoDownloadLimitKey = 'local.downloads.autoNewLimit';
   static const _categoryOrderKey = 'local.categories.order';
+  static const _ownCategoryOrderKey = 'local.categories.ownOrder';
   static const _hiddenCategoriesKey = 'local.categories.hidden';
+  static const _serverHiddenCategoriesKey = 'local.categories.serverHidden';
 
   /// Stands for the Default category in [hiddenCategories]; no category can
   /// be named with an empty string.
@@ -122,13 +127,46 @@ class LocalPreferences {
     );
   }();
 
-  Future<void> setCategoryOrder(List<String> names) async {
+  /// [dragged] into it by the user: theirs from now on, whatever the
+  /// server's is.
+  Future<void> setCategoryOrder(
+    List<String> names, {
+    bool dragged = false,
+  }) async {
     await load();
     categoryOrder.value = List.unmodifiable(names);
-    await (await SharedPreferences.getInstance()).setStringList(
-      _categoryOrderKey,
-      names,
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_categoryOrderKey, names);
+    if (dragged) await prefs.setBool(_ownCategoryOrderKey, true);
+  }
+
+  /// Takes over how a connected server shows its categories, so the tabs
+  /// look the same while it is away: its order unless the user made their
+  /// own, and each category it hides or shows again.
+  Future<void> followServerCategories({
+    required List<String> order,
+    required Set<String> hidden,
+  }) async {
+    await load();
+    final prefs = await SharedPreferences.getInstance();
+    final own =
+        prefs.getBool(_ownCategoryOrderKey) ?? categoryOrder.value.isNotEmpty;
+    if (!own && !listEquals(categoryOrder.value, order)) {
+      await prefs.setBool(_ownCategoryOrderKey, false);
+      await setCategoryOrder(order);
+    }
+    final before = {...?prefs.getStringList(_serverHiddenCategoriesKey)};
+    if (setEquals(before, hidden)) return;
+    await prefs.setStringList(
+      _serverHiddenCategoriesKey,
+      hidden.toList()..sort(),
     );
+    for (final name in before.difference(hidden)) {
+      await setCategoryHidden(name, false);
+    }
+    for (final name in hidden.difference(before)) {
+      await setCategoryHidden(name, true);
+    }
   }
 
   Future<void> setCategoryHidden(String name, bool hidden) async {

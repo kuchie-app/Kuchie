@@ -2,7 +2,7 @@ name: kuchie
 description: An iOS manga and webtoon reader with local and Suwayomi server collections.
 
 publish_to: "none"
-version: 2.6.0+15
+version: 2.7.0+16
 
 environment:
   sdk: ">=3.9.0 <4.0.0"
@@ -23,7 +23,6 @@ dependencies:
   ffi: ^2.2.0
   file: ^7.0.0
   file_picker: ^13.1.0
-  flex_color_picker: ^4.0.0
   fluentui_system_icons: ^1.1.273
   flutter:
     sdk: flutter
@@ -51,6 +50,9 @@ dependencies:
   infinite_scroll_pagination: ^5.1.1
   intl: ^0.20.2
   json_annotation: ^4.9.0
+  # Reads CBR, CB7 and CBT, and every CBZ, through libarchive.
+  kuchie_archive:
+    path: third_party/kuchie_archive
   logger: ^2.5.0
   material_color_utilities: ^0.13.0
   material_hooks: ^0.1.0
@@ -73,6 +75,9 @@ dependencies:
   share_plus: ^13.3.0
   gal: ^2.3.2
   image: ^4.8.0
+  # Turns imported Markdown, Word, OpenDocument and FB2 files into books.
+  markdown: ^7.3.1
+  xml: ^7.0.1
   window_manager: ^0.5.2
   flutter_local_notifications: ^22.1.0
   workmanager: ^0.10.9
@@ -111,11 +116,15 @@ flutter:
     - shaders/progressive_blur.frag
     - shaders/page_sharpen.frag
   assets:
+    - assets/book/
+    - assets/book/foliate/
+    - assets/book/foliate/vendor/
     - assets/icons/
     - assets/kuchie/character/
     - assets/kuchie/island/
     - assets/kuchie/splash/
     - assets/licenses/
+    - assets/reader/
     - assets/trackers/
     - assets/translation/
     - assets/fonts/inter/OFL.txt

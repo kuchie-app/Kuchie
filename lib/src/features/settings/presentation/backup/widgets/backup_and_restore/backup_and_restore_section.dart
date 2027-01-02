@@ -194,7 +194,7 @@ class BackupAndRestoreSection extends HookConsumerWidget {
       ));
 
       if (backupResponse.hasError) {
-        toast?.showError(backupResponse.error.toString());
+        toast?.showFailure(backupResponse.error!);
       } else {
         if (backupResponse.hasValue) {
           backupId = backupResponse.value;

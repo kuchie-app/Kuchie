@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'apple_glass_capability.dart';
 import 'apple_glass_floating_header.dart';
 import 'scroll_edge_blur.dart';
+import 'side_bar.dart';
 
 /// A [Scaffold] whose content scrolls on up behind its app bar instead of
 /// stopping under it, as in iOS apps. Once content is under the bar, a
@@ -23,7 +24,6 @@ class ScrollUnderScaffold extends StatefulWidget {
     required this.body,
     this.header,
     this.scrollUnder = true,
-    this.bottomSheet,
     this.bottomNavigationBar,
     this.floatingActionButton,
     this.backgroundColor,
@@ -43,7 +43,6 @@ class ScrollUnderScaffold extends StatefulWidget {
   /// layout whose content can't start under it.
   final bool scrollUnder;
 
-  final Widget? bottomSheet;
   final Widget? bottomNavigationBar;
   final Widget? floatingActionButton;
   final Color? backgroundColor;
@@ -55,7 +54,8 @@ class ScrollUnderScaffold extends StatefulWidget {
       MediaQuery.paddingOf(context).top +
       (AppBarTheme.of(context).toolbarHeight ?? kToolbarHeight);
 
-  /// Without glass, how tall the solid fill's thinning edge is.
+  /// How tall the thinning edge of a solid fill is: the bar's without glass,
+  /// and [ListTopFade]'s.
   static const edgeFade = 24.0;
 
   /// The glass blur: even down to [end] (just below the title's buttons,
@@ -76,6 +76,9 @@ class ScrollUnderScaffold extends StatefulWidget {
 class _ScrollUnderScaffoldState extends State<ScrollUnderScaffold> {
   /// 0 while nothing is under the bar, 1 once a little has gone under it.
   final _covered = ValueNotifier<double>(0);
+
+  /// The body moves between the two scaffolds below when a phone unfolds.
+  final _bodyKey = GlobalKey();
 
   /// From the middle of the title row to the bottom of its buttons.
   static const _titleHalfHeight = 24.0;
@@ -100,16 +103,22 @@ class _ScrollUnderScaffoldState extends State<ScrollUnderScaffold> {
 
   @override
   Widget build(BuildContext context) {
-    final appBar = widget.appBar;
+    final appBar = switch (widget.appBar) {
+      final AppBar bar => SideAppBar(bar),
+      final other => other,
+    };
+    final page = KeyedSubtree(key: _bodyKey, child: widget.body);
     if (appBar == null || !widget.scrollUnder) {
       return Scaffold(
         appBar: appBar,
         backgroundColor: widget.backgroundColor,
         resizeToAvoidBottomInset: widget.resizeToAvoidBottomInset,
-        bottomSheet: widget.bottomSheet,
         bottomNavigationBar: widget.bottomNavigationBar,
         floatingActionButton: widget.floatingActionButton,
-        body: widget.body,
+        body: NotificationListener<ScrollNotification>(
+          onNotification: _onScroll,
+          child: page,
+        ),
       );
     }
     final theme = Theme.of(context);
@@ -147,16 +156,15 @@ class _ScrollUnderScaffoldState extends State<ScrollUnderScaffold> {
       child: appBar,
     );
     final body = header == null
-        ? widget.body
+        ? page
         : AppleGlassFloatingHeader(
             inset: barBottom + header.preferredSize.height + 8,
-            child: widget.body,
+            child: page,
           );
     return Scaffold(
       extendBodyBehindAppBar: true,
       backgroundColor: widget.backgroundColor,
       resizeToAvoidBottomInset: widget.resizeToAvoidBottomInset,
-      bottomSheet: widget.bottomSheet,
       bottomNavigationBar: widget.bottomNavigationBar,
       floatingActionButton: widget.floatingActionButton,
       appBar: PreferredSize(
@@ -214,6 +222,76 @@ class _ScrollUnderScaffoldState extends State<ScrollUnderScaffold> {
               Positioned(top: barBottom, left: 0, right: 0, child: header),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// A list under controls that stay put, such as a search field or the
+/// download queue's buttons: rows fade out at its top edge instead of being
+/// cut off there. Draws nothing while the list is at its start.
+class ListTopFade extends StatefulWidget {
+  const ListTopFade({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<ListTopFade> createState() => _ListTopFadeState();
+}
+
+class _ListTopFadeState extends State<ListTopFade> {
+  final _covered = ValueNotifier<double>(0);
+
+  @override
+  void dispose() {
+    _covered.dispose();
+    super.dispose();
+  }
+
+  bool _onScroll(ScrollNotification notification) {
+    final metrics = notification.metrics;
+    if (metrics.axis == Axis.vertical) {
+      _covered.value = (metrics.extentBefore / ScrollUnderScaffold.edgeFade)
+          .clamp(0.0, 1.0);
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final surface = Theme.of(context).scaffoldBackgroundColor;
+    return NotificationListener<ScrollNotification>(
+      onNotification: _onScroll,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          widget.child,
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: ScrollUnderScaffold.edgeFade,
+            child: IgnorePointer(
+              child: ValueListenableBuilder<double>(
+                valueListenable: _covered,
+                builder: (context, covered, _) => covered < .02
+                    ? const SizedBox.shrink()
+                    : DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              surface.withValues(alpha: covered),
+                              surface.withValues(alpha: 0),
+                            ],
+                          ),
+                        ),
+                      ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

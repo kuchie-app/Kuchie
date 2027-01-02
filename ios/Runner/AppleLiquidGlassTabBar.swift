@@ -21,6 +21,59 @@ extension UIColor {
   }
 }
 
+/// The system's icons, each looked up once.
+enum AppleSymbols {
+  private static var images: [String: UIImage] = [:]
+
+  static func image(_ name: String) -> UIImage? {
+    if let image = images[name] { return image }
+    let image = UIImage(systemName: name)
+    images[name] = image
+    return image
+  }
+
+  /// [name] as a tab bar draws it, for a line [height] points high. Nil when there is no such icon.
+  static func png(_ name: String, height: Double, scale: Double) -> Data? {
+    let size = UIImage.SymbolConfiguration(
+      pointSize: height * 0.75, weight: .medium, scale: .large)
+    guard
+      let symbol = image(name)?.applyingSymbolConfiguration(size)?
+        .withTintColor(.black, renderingMode: .alwaysOriginal)
+    else { return nil }
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = scale
+    return UIGraphicsImageRenderer(size: symbol.size, format: format).pngData { _ in
+      symbol.draw(at: .zero)
+    }
+  }
+
+  /// Loads [names] and draws them in the sizes of glass buttons, away from the main thread: an
+  /// icon seen for the first time holds the screen for a moment, and pages show many at once.
+  static func warm(_ names: [String]) {
+    DispatchQueue.global(qos: .utility).async {
+      let sizes = [
+        UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold),
+        UIImage.SymbolConfiguration(pointSize: 16, weight: .regular),
+      ]
+      var loaded: [String: UIImage] = [:]
+      for name in names {
+        autoreleasepool {
+          guard let image = UIImage(systemName: name) else { return }
+          for size in sizes { _ = image.applyingSymbolConfiguration(size)?.cgImage }
+          loaded[name] = image
+        }
+      }
+      // The digits of a selection's count, which have a font of their own.
+      var count = AttributedString("0")
+      count.font = UIFont.monospacedDigitSystemFont(ofSize: 15, weight: .medium)
+      _ = NSAttributedString(count).size()
+      // The page numbers beside the reader's slider.
+      _ = NumberFormatter().string(from: 0)
+      DispatchQueue.main.async { images.merge(loaded) { known, _ in known } }
+    }
+  }
+}
+
 final class AppleLiquidGlassTabBarFactory: NSObject, FlutterPlatformViewFactory {
   private static let channelName = "kuchie/apple_liquid_glass"
   private static let viewType = channelName + "/tab_bar"
@@ -44,6 +97,34 @@ final class AppleLiquidGlassTabBarFactory: NSObject, FlutterPlatformViewFactory 
       case "physicalMemory":
         // Dart decides whether the glass effects suit this device.
         result(NSNumber(value: ProcessInfo.processInfo.physicalMemory))
+      case "warmSymbols":
+        AppleSymbols.warm(call.arguments as? [String] ?? [])
+        result(nil)
+      case "symbolImage":
+        // A tab's icon for Flutter to draw.
+        guard
+          let arguments = call.arguments as? [String: Any],
+          let name = arguments["name"] as? String,
+          let size = arguments["size"] as? Double,
+          let scale = arguments["scale"] as? Double,
+          let png = AppleSymbols.png(name, height: size, scale: scale)
+        else {
+          result(nil)
+          return
+        }
+        result(FlutterStandardTypedData(bytes: png))
+      case "followTheme":
+        // A light iPhone opened the system's own menus light for a moment
+        // over a dark Kuchie.
+        let style: UIUserInterfaceStyle = switch call.arguments as? String {
+        case "dark": .dark
+        case "light": .light
+        default: .unspecified
+        }
+        for scene in UIApplication.shared.connectedScenes {
+          (scene as? UIWindowScene)?.windows.forEach { $0.overrideUserInterfaceStyle = style }
+        }
+        result(nil)
       case "lowPowerMode":
         // Animations go light while the battery saver is on.
         result(ProcessInfo.processInfo.isLowPowerModeEnabled)
@@ -101,6 +182,11 @@ private final class AppleLiquidGlassTabBar: NSObject, FlutterPlatformView, UITab
       update(configuration)
     }
     channel.setMethodCallHandler { [weak self] call, result in
+      if call.method == "small" {
+        self?.container.setSmall(call.arguments as? Bool == true)
+        result(nil)
+        return
+      }
       guard call.method == "update" else {
         result(FlutterMethodNotImplemented)
         return
@@ -148,7 +234,7 @@ private final class AppleLiquidGlassTabBar: NSObject, FlutterPlatformView, UITab
         tabs.indices.map { index in
           UITabBarItem(
             title: tabs[index]["title"] as? String,
-            image: UIImage(systemName: nextSymbols[index]),
+            image: AppleSymbols.image(nextSymbols[index]),
             tag: index
           )
         },
@@ -202,10 +288,24 @@ private final class TabBarContainer: UIView {
       CGSize(width: bounds.width, height: .greatestFiniteMagnitude)
     ).height
     let height = fittedHeight > 0 ? min(fittedHeight, bounds.height) : bounds.height
-    tabBar.frame = CGRect(x: 0, y: bounds.height - height, width: bounds.width, height: height)
+    // Not its frame: that has no meaning while the bar is drawn small.
+    tabBar.bounds = CGRect(x: 0, y: 0, width: bounds.width, height: height)
+    tabBar.center = CGPoint(x: bounds.midX, y: bounds.height - height / 2)
     if height > 0, height != reportedHeight {
       reportedHeight = height
       onBarHeight?(height)
+    }
+  }
+
+  /// Small while a list scrolls on, with every tab still there to tap. The
+  /// system animates it, so Flutter draws nothing for it.
+  func setSmall(_ small: Bool) {
+    guard #available(iOS 26.0, *) else { return }
+    UIView.animate(
+      springDuration: 0.34, bounce: 0.12,
+      options: [.beginFromCurrentState, .allowUserInteraction]
+    ) {
+      self.tabBar.transform = small ? CGAffineTransform(scaleX: 0.84, y: 0.84) : .identity
     }
   }
 

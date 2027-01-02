@@ -28,7 +28,8 @@ extension StringExtensions on String? {
   bool query([String? query]) {
     if (isNull) return false;
     if (query.isBlank) return true;
-    return this!.toLowerCase().contains(query!.toLowerCase());
+    // Keyboards leave a space behind a word they completed.
+    return this!.toLowerCase().contains(query!.trim().toLowerCase());
   }
 
   String? get toWebSocket {
@@ -53,24 +54,18 @@ extension StringExtensions on String? {
     ).toDateString;
   }
 
+  static const _year1990 = 631152000000;
+
   /// Accept epoch milliseconds or seconds; return null for blank, invalid, or unparseable input.
   DateTime? get parseTimestamp {
     if (isBlank) return null;
     final milliseconds = int.tryParse(this!);
     if (milliseconds == null || milliseconds <= 0) return null;
 
-    var dateTime = DateTime.fromMillisecondsSinceEpoch(milliseconds);
-
-    // Dates before 1990 indicate seconds rather than milliseconds.
-    if (dateTime.year < 1990) {
-      dateTime = DateTime.fromMillisecondsSinceEpoch(milliseconds * 1000);
-    }
-
-    if (dateTime.year < 1990) {
-      return null;
-    }
-
-    return dateTime;
+    // Dates before 1990 indicate seconds rather than milliseconds. Compared
+    // as numbers: the year of each would look up the time zone.
+    final time = milliseconds < _year1990 ? milliseconds * 1000 : milliseconds;
+    return time < _year1990 ? null : DateTime.fromMillisecondsSinceEpoch(time);
   }
 
   int getValueOnNullOrNegative([int i = 0]) =>

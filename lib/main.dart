@@ -9,6 +9,7 @@ import 'dart:async';
 import 'package:app_links/app_links.dart';
 import 'package:connectivity_plus_linux_portal/connectivity_plus_linux_portal.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:go_router/go_router.dart';
@@ -21,6 +22,7 @@ import 'package:workmanager/workmanager.dart';
 import 'src/constants/brand_icons.dart';
 import 'src/constants/clean_translation_licenses.dart';
 import 'src/constants/enum.dart';
+import 'src/constants/imported_files_licenses.dart';
 import 'src/constants/inter_license.dart';
 import 'src/features/account/data/account_bootstrap.dart';
 import 'src/features/account/data/account_session_startup.dart';
@@ -55,7 +57,9 @@ import 'src/features/settings/data/server_connection/basic_auth_credentials.dart
 import 'src/features/settings/data/server_connection/hosted_base_uri.dart';
 import 'src/features/settings/data/server_connection/server_port.dart';
 import 'src/features/settings/data/server_connection/server_url.dart';
+import 'src/features/settings/presentation/appearance/widgets/liquid_glass/liquid_glass_tile.dart';
 import 'src/features/storage/data/app_storage.dart';
+import 'src/features/sync/controller/server_mode.dart';
 import 'src/features/tracking/data/tracker_oauth.dart';
 import 'src/features/tracking/data/tracker_oauth_browser_stub.dart'
     if (dart.library.js_interop) 'src/features/tracking/data/tracker_oauth_browser_web.dart';
@@ -73,11 +77,20 @@ import 'src/utils/hive/graphql_cache_guard.dart';
 import 'src/utils/logger/logger.dart';
 import 'src/utils/misc/toast/toast.dart';
 import 'src/utils/network/graphql_errors.dart';
+import 'src/utils/picked_copies.dart';
+import 'src/utils/platform/device_channel.dart';
+import 'src/utils/platform/image_memory.dart';
 import 'src/utils/platform/is_flatpak.dart';
+import 'src/utils/platform/platform_runtime.dart';
+import 'src/utils/platform/quick_scroll_start.dart';
+import 'src/utils/platform/refresh_rate.dart';
 import 'src/utils/soft_clear_image_cache.dart';
+import 'src/utils/theme/material_you.dart';
 import 'src/widgets/app_error_app.dart';
 import 'src/widgets/cover_cache/cover_cache.dart';
 import 'src/widgets/ios/apple_glass_capability.dart';
+import 'src/widgets/ios/apple_symbols.dart';
+import 'src/widgets/ios/scroll_edge_blur.dart';
 import 'src/widgets/kuchie_startup_splash.dart';
 
 // Native crash-log path; null on web or initialization failure.
@@ -86,7 +99,7 @@ String? _crashLogPath;
 bool _appRendered = false;
 
 // Android sends memory-pressure signals on backgrounding; retain a working set of covers.
-class _KuchieWidgetsBinding extends WidgetsFlutterBinding {
+class _KuchieWidgetsBinding extends WidgetsFlutterBinding with QuickDrags {
   @override
   ImageCache createImageCache() => SoftClearImageCache(floorBytes: 64 << 20);
 
@@ -108,9 +121,7 @@ void main() {
 
 Future<void> _startApp() async {
   final binding = _KuchieWidgetsBinding.ensureInitialized();
-  final startupChild = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
-      ? ValueNotifier<Widget?>(null)
-      : null;
+  final startupChild = isMobileRuntime ? ValueNotifier<Widget?>(null) : null;
   if (startupChild != null) {
     prepareKuchieStartupFrame(binding);
     final loadingLabel = binding.platformDispatcher.locale.languageCode == 'id'
@@ -133,9 +144,11 @@ Future<void> _startApp() async {
   }
   // 256 MiB is a cache cap, not an allocation, and retains covers across tab switches.
   PaintingBinding.instance.imageCache.maximumSizeBytes = 256 << 20;
+  unawaited(fitImageCacheToMemory());
   registerBrandIconsLicense();
   registerInterLicense();
   registerCleanTranslationLicenses();
+  registerImportedFilesLicenses();
   await _setUpCrashReporting();
   // Initialize after the binding and before starting any download service.
   initForegroundTaskService();
@@ -149,9 +162,12 @@ Future<void> _startApp() async {
     ConnectivityPlusLinuxPortalPlugin.registerWith();
   }
   // Independent platform reads; load them together.
-  final (packageInfo, sharedPreferences) = await (
+  final (packageInfo, sharedPreferences, _, _, _) = await (
     PackageInfo.fromPlatform(),
     SharedPreferences.getInstance(),
+    readWallpaperPalettes(),
+    readAndroidApiLevel(),
+    readAndroidRefreshRate(),
   ).wait;
   _logBoot(
     'start v${packageInfo.version}+${packageInfo.buildNumber} '
@@ -169,14 +185,17 @@ Future<void> _startApp() async {
 
   unawaited(SystemChrome.setPreferredOrientations(DeviceOrientation.values));
   unawaited(discardEarlierReaderFolders());
+  unawaited(discardLeftCopies());
   GoRouter.optionURLReflectsImperativeAPIs = true;
 
   final container = _createSessionContainer(packageInfo, sharedPreferences);
 
   final secure = container.read(secureStorageProvider);
 
-  // Load the seal key before any background credential reads or writes.
-  if (!await RecordSeal.load(secure, create: true)) {
+  // Load the seal key before any background credential reads or writes. Without a secret there is
+  // nothing to seal: the first sign-in makes the key.
+  if (!await secureStoreIsEmpty() &&
+      !await RecordSeal.load(secure, create: true)) {
     _logBoot('background credentials key unavailable');
   }
 
@@ -354,6 +373,9 @@ Future<void> _startApp() async {
     if (!current() || activeContainer != retained) return;
     retained.invalidate(backgroundDownloadControllerProvider);
     startServerServices(retained);
+    if (supportsLocalCollection) {
+      unawaited(retained.read(serverAwayWatcherProvider).signedIn());
+    }
   }
 
   final glassCapability = await appleGlassSupport;
@@ -395,6 +417,18 @@ Future<void> _startApp() async {
   WidgetsBinding.instance.addPostFrameCallback((_) {
     _appRendered = true;
     _logBoot('first frame');
+    if (glassCapability != AppleGlassCapability.unsupported) {
+      SchedulerBinding.instance.scheduleTask(
+        ScrollEdgeBlur.warmUp,
+        Priority.idle,
+      );
+      if (effectiveAppleGlass(
+        capability: glassCapability,
+        saved: activeContainer.read(liquidGlassPreferenceProvider),
+      )) {
+        unawaited(warmAppleSymbols());
+      }
+    }
     if (startupChild != null) {
       _setupDeepLinkListener(() => activeContainer);
     }
@@ -431,7 +465,7 @@ void _logBoot(String stage) {
 // Error handlers must never throw while reporting a startup failure.
 Future<void> _setUpCrashReporting() async {
   _crashLogPath = await initCrashLog();
-  setDiagnosticSink((line) => writeCrashLog(_crashLogPath, line));
+  setDiagnosticSink((line) => queueCrashLog(_crashLogPath, line));
   FlutterError.onError = (details) {
     FlutterError.presentError(details);
     _logCrash(details.exception, details.stack);
@@ -473,6 +507,8 @@ void _onFatalError(Object error, StackTrace stack) {
 void _setupDeepLinkListener(ProviderContainer Function() currentContainer) {
   var downloadOpenRequest = 0;
   Future<void> handleUri(Uri uri) async {
+    // Files opened from another app come through `OpenedFiles`.
+    if (uri.isScheme('file') || uri.isScheme('content')) return;
     if (isReadingWidgetLink(uri)) {
       currentContainer().read(readingWidgetLinkProvider.notifier).open(uri);
       return;
@@ -554,8 +590,10 @@ void _setupDeepLinkListener(ProviderContainer Function() currentContainer) {
   appLinks
       .getInitialLink()
       .then((uri) {
-        // On iOS the stream also delivers the launch URL for Live Activities.
+        // On iOS the stream also delivers the launch URL for Live Activities
+        // and files.
         if (uri != null &&
+            !uri.isScheme('file') &&
             !isDownloadLiveActivityLink(uri) &&
             !isReadingWidgetLink(uri)) {
           unawaited(handleUri(uri));

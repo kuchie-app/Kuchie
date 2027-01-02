@@ -17,10 +17,12 @@ import '../../../widgets/custom_circular_progress_indicator.dart';
 import '../../../widgets/popup_widgets/confirm_action.dart';
 import '../../account/data/account_providers.dart';
 import '../../auth/data/auth_credentials_store.dart';
+import '../../local_collection/data/files/files_beside_server.dart';
 import '../../local_collection/data/local_collection_providers.dart';
 import '../../local_collection/data/local_download_queue.dart';
 import '../../local_collection/data/local_library_bridge.dart';
 import '../../offline/data/offline_download_providers.dart';
+import '../../sync/data/sync_state_store.dart';
 import '../../sync/presentation/save_to_iphone_actions.dart';
 import '../data/downloads/downloads_repository.dart';
 import '../data/manga_book/manga_book_repository.dart';
@@ -28,6 +30,7 @@ import '../domain/chapter/chapter_model.dart';
 import '../domain/downloads/downloads_model.dart';
 import '../presentation/downloads/controller/downloads_controller.dart';
 import '../presentation/manga_details/controller/scanlator_propagation.dart';
+import '../presentation/manga_details/controller/shown_marks.dart';
 
 class DownloadStatusIcon extends HookConsumerWidget {
   const DownloadStatusIcon({
@@ -141,10 +144,23 @@ class DownloadStatusIcon extends HookConsumerWidget {
     };
   }
 
+  /// Sent with others for download, before the queue lists it.
+  Widget _waiting(BuildContext context) => IconButton(
+    onPressed: null,
+    icon: Icon(
+      FluentIcons.clock_24_regular,
+      color: context.iconColor,
+      semanticLabel: context.l10n.queued,
+    ),
+  );
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final sentTo = ref.watch(
+      chaptersQueueingProvider.select((queueing) => queueing[chapter.id]),
+    );
     // Local mode: this iPhone's queue, then saved or not.
-    if (ref.watch(localLibraryActiveProvider)) {
+    if (answeredHere(ref.watch, chapter.id)) {
       final local = ref.read(localChapterRegistryProvider)[chapter.id];
       final queued = local == null
           ? null
@@ -156,12 +172,14 @@ class DownloadStatusIcon extends HookConsumerWidget {
       if (queued != null && !isDownloaded) {
         return _localQueued(context, ref, queued);
       }
+      if (sentTo != null && !isDownloaded) return _waiting(context);
       return isDownloaded
           ? IconButton(
               onPressed: null,
               icon: Icon(
                 FluentIcons.checkmark_circle_24_filled,
                 color: context.iconColor,
+                semanticLabel: context.l10n.downloaded,
               ),
             )
           : IconButton(
@@ -170,12 +188,17 @@ class DownloadStatusIcon extends HookConsumerWidget {
                 final toast = ref.read(toastProvider);
                 final queued = context.l10n.queued;
                 final failedText = context.l10n.errorSomethingWentWrong;
-                final failed =
-                    await ref
-                        .read(localLibraryActionsProvider)
-                        .downloadChapters
-                        ?.call([chapter.id]) ??
-                    1;
+                final download = ref
+                    .read(localLibraryActionsProvider)
+                    .downloadChapters;
+                final queueing = ref.read(chaptersQueueingProvider.notifier)
+                  ..start([chapter.id], DownloadsTarget.iphone);
+                final int failed;
+                try {
+                  failed = await download?.call([chapter.id]) ?? 1;
+                } finally {
+                  queueing.finish([chapter.id]);
+                }
                 if (failed > 0) {
                   toast?.showError(failedText);
                 } else {
@@ -240,7 +263,10 @@ class DownloadStatusIcon extends HookConsumerWidget {
             onPressed: !canDownload
                 ? null
                 : () => toggleChapterToQueue(toast, ref, isError: true),
-            icon: const Icon(FluentIcons.replay_24_regular),
+            icon: Icon(
+              FluentIcons.replay_24_regular,
+              semanticLabel: context.l10n.retry,
+            ),
           );
         } else if (downloadUpdate.state == DownloadState.QUEUED) {
           // Use a determinate ring for queued chapters to avoid per-frame animation on every visible row.
@@ -249,12 +275,18 @@ class DownloadStatusIcon extends HookConsumerWidget {
             onPressed: !canDownload
                 ? null
                 : () => toggleChapterToQueue(toast, ref, isRemove: true),
-            icon: downloadUpdate.progress > 0
-                ? MiniCircularProgressIndicator(
-                    value: downloadUpdate.progress,
-                    color: context.iconColor,
-                  )
-                : Icon(FluentIcons.clock_24_regular, color: context.iconColor),
+            icon: Semantics(
+              label: context.l10n.cancel,
+              child: downloadUpdate.progress > 0
+                  ? MiniCircularProgressIndicator(
+                      value: downloadUpdate.progress,
+                      color: context.iconColor,
+                    )
+                  : Icon(
+                      FluentIcons.clock_24_regular,
+                      color: context.iconColor,
+                    ),
+            ),
           );
         } else {
           return IconButton(
@@ -262,11 +294,14 @@ class DownloadStatusIcon extends HookConsumerWidget {
             onPressed: !canDownload
                 ? null
                 : () => toggleChapterToQueue(toast, ref, isRemove: true),
-            icon: MiniCircularProgressIndicator(
-              value: downloadUpdate.progress == 0
-                  ? null
-                  : downloadUpdate.progress,
-              color: context.iconColor,
+            icon: Semantics(
+              label: context.l10n.cancel,
+              child: MiniCircularProgressIndicator(
+                value: downloadUpdate.progress == 0
+                    ? null
+                    : downloadUpdate.progress,
+                color: context.iconColor,
+              ),
             ),
           );
         }
@@ -276,6 +311,7 @@ class DownloadStatusIcon extends HookConsumerWidget {
             icon: Icon(
               FluentIcons.cloud_checkmark_24_filled,
               color: context.theme.colorScheme.primary,
+              semanticLabel: context.l10n.deleteServerDownloads,
             ),
             onPressed: () async {
               final current = ref
@@ -315,16 +351,22 @@ class DownloadStatusIcon extends HookConsumerWidget {
             },
           );
         } else {
+          if (sentTo?.onServer ?? false) return _waiting(context);
           if (isEnqueuing.value) {
             return IconButton(
               onPressed: null,
-              icon: MiniCircularProgressIndicator(color: context.iconColor),
+              icon: Semantics(
+                label: context.l10n.queued,
+                child: MiniCircularProgressIndicator(color: context.iconColor),
+              ),
             );
           }
           return IconButton(
             icon: Icon(
               FluentIcons.cloud_arrow_down_24_regular,
               color: context.theme.colorScheme.onSurfaceVariant,
+              // Not a tooltip: a long press on the icon selects the chapter.
+              semanticLabel: context.l10n.downloadToServer,
             ),
             tooltip: canDownload ? null : context.l10n.accountPermissionDenied,
             onPressed: !canDownload

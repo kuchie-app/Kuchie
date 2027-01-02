@@ -21,6 +21,7 @@ import 'package:kuchie/src/features/settings/presentation/reader/widgets/reader_
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/graphql/__generated__/schema.graphql.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
+import 'package:kuchie/src/widgets/panel/panel_rows.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -126,6 +127,26 @@ void main() {
     );
   }
 
+  /// Opens the menu of the row called [row] and picks [choice].
+  Future<void> pick(WidgetTester tester, String row, String choice) async {
+    await tester.tap(find.text(row));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byWidgetPredicate((w) => w is CheckedPopupMenuItem),
+        matching: find.text(choice),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  /// The value shown at the end of the row called [title].
+  String? valueOf(WidgetTester tester, String title) => tester
+      .widget<PanelRow>(
+        find.byWidgetPredicate((w) => w is PanelRow && w.title == title),
+      )
+      .value;
+
   testWidgets('reading mode picked in the reader is saved app-wide', (
     tester,
   ) async {
@@ -135,8 +156,7 @@ void main() {
       meta: {'flutter_readerMode': 'singleVertical'},
     );
 
-    await tester.tap(find.text('Paged (left to right)'));
-    await tester.pumpAndSettle();
+    await pick(tester, 'Reading mode', 'Paged (left to right)');
 
     expect(
       container.read(readerModeKeyProvider),
@@ -151,8 +171,7 @@ void main() {
     // the long strip.
     final container = await pumpTab(tester);
 
-    await tester.tap(find.text('L shaped'));
-    await tester.pumpAndSettle();
+    await pick(tester, 'Tap zones', 'L shaped');
 
     expect(
       container.read(longStripNavigationLayoutKeyProvider),
@@ -177,15 +196,10 @@ void main() {
       container.read(pagedNavigationLayoutKeyProvider),
       ReaderNavigationLayout.defaultNavigation,
     );
-    // Rotation has a Default chip too; the tap zones row comes last.
-    bool lit(String label) => tester
-        .widget<FilterChip>(find.widgetWithText(FilterChip, label).last)
-        .selected;
-    // Default reads as Webtoon, which has no Default chip here.
-    expect(lit('Webtoon'), isTrue);
+    // Default reads as Webtoon, which has no Default choice here.
+    expect(valueOf(tester, 'Reading mode'), 'Webtoon');
     // Default tap zones work as Disabled: no inversion to pick.
-    expect(lit('Default'), isTrue);
-    expect(lit('Disabled'), isFalse);
+    expect(valueOf(tester, 'Tap zones'), 'Default');
     expect(find.text('Invert tap zones'), findsNothing);
   });
 
@@ -195,8 +209,7 @@ void main() {
     final container = await pumpTab(tester, genre: const ['Manhwa']);
     expect(container.read(autoWebtoonModeProvider), isNot(false));
 
-    await tester.tap(find.text('Paged (left to right)'));
-    await tester.pumpAndSettle();
+    await pick(tester, 'Reading mode', 'Paged (left to right)');
 
     expect(container.read(autoWebtoonModeProvider), isFalse);
     expect(

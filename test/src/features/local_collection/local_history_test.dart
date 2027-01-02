@@ -1,10 +1,19 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:http/testing.dart';
 import 'package:kuchie/src/features/local_collection/data/local_catalog.dart';
+import 'package:kuchie/src/features/local_collection/data/local_collection_providers.dart';
+import 'package:kuchie/src/features/local_collection/data/local_collection_services.dart';
+import 'package:kuchie/src/features/local_collection/data/local_download_queue.dart';
 import 'package:kuchie/src/features/local_collection/data/local_history.dart';
 import 'package:kuchie/src/features/local_collection/data/local_history_bridge.dart';
 import 'package:kuchie/src/features/local_collection/data/local_library_bridge.dart';
+import 'package:kuchie/src/features/local_collection/data/local_sources.dart';
+import 'package:kuchie/src/utils/versioned_file_image.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   final day = DateTime(2026, 11, 15);
@@ -97,5 +106,65 @@ void main() {
     expect(history.first.chapter.pages, [page]);
     expect(history.first.chapter.progress, 4);
     expect(history.first.chapter.lastReadAt, later);
+  });
+
+  // Sync keeps the server's covers in the background, so once a server is
+  // disconnected History is often read before its covers are here.
+  test('a cover kept after History was read shows by itself', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    final root = await Directory.systemTemp.createTemp('kuchie-history-cover');
+    final catalog = LocalCatalog(Directory('${root.path}/catalog'));
+    addTearDown(() async {
+      await catalog.close();
+      await root.delete(recursive: true);
+    });
+    await catalog.loadKeptCovers();
+    await catalog.recordRemoteRead(
+      series: LocalSeries(
+        id: 'demon',
+        title: 'Crazy Demon',
+        source: source,
+        chapters: const [],
+      ),
+      chapterId: '166',
+      chapterTitle: 'Chapter 166',
+      progress: 4,
+    );
+    final container = ProviderContainer(
+      overrides: [
+        localLibraryActiveProvider.overrideWithValue(true),
+        localCollectionServicesProvider.overrideWith(
+          (ref) async => LocalCollectionServices.custom(
+            catalog: catalog,
+            sources: LocalSources(root, client: MockClient((_) async => throw 0)),
+            downloads: LocalDownloadQueue(catalog, File('${root.path}/d.json')),
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.listen(localHistoryCoversProvider, (_, _) {});
+    final index = await container.read(localHistoryIndexProvider.future);
+    final series = localLibraryId('demon');
+    expect(index.items.single.mangaId, series);
+    expect(container.read(localHistoryCoversProvider)?.of(series), isNull);
+
+    await catalog.saveSourceCover(
+      'demon',
+      base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j0l8AAAAASUVORK5CYII=',
+      ),
+    );
+    container.read(localCoverEpochProvider.notifier).state++;
+    expect(
+      container.read(localHistoryCoversProvider)?.of(series),
+      VersionedFileImage(catalog.sourceCoverFile('demon')),
+    );
+    expect(
+      container.read(localHistoryIndexProvider).value,
+      same(index),
+      reason: 'the list itself is not read again',
+    );
   });
 }

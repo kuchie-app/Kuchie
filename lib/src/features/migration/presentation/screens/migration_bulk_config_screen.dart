@@ -304,14 +304,15 @@ class MigrationTargetSourcePicker extends HookConsumerWidget {
           ),
         ),
         Expanded(
-          child: ListView(
-            children: [
+          // Every extension's sources can be here: only the rows in view are
+          // built.
+          child: CustomScrollView(
+            slivers: [
               if (selected.isNotEmpty) ...[
-                _SectionHeader(l10n.migrationSelectedHeader),
-                ReorderableListView(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  buildDefaultDragHandles: false,
+                SliverToBoxAdapter(
+                  child: _SectionHeader(l10n.migrationSelectedHeader),
+                ),
+                SliverReorderableList(
                   onReorderItem: (oldIndex, newIndex) {
                     if (oldIndex == newIndex) return;
                     final list = [...selectedIds.value];
@@ -321,29 +322,47 @@ class MigrationTargetSourcePicker extends HookConsumerWidget {
                     list.insert(target + (newIndex > oldIndex ? 1 : 0), moved);
                     selectedIds.value = list;
                   },
-                  children: [
-                    for (var i = 0; i < selected.length; i++)
-                      _SourceCard(
-                        key: ValueKey('sel-${selected[i].id}'),
-                        source: selected[i],
-                        checked: desktop ? true : null,
-                        showLanguage: showLanguage,
-                        dragIndex: selected.length > 1 ? i : null,
-                        onTap: () => setSelected(
-                          selectedIds.value.where((id) => id != selected[i].id),
-                        ),
-                      ),
-                  ],
+                  proxyDecorator: (child, _, animation) => AnimatedBuilder(
+                    animation: animation,
+                    child: child,
+                    builder: (_, child) => Material(
+                      elevation: 6 * Curves.easeInOut.transform(animation.value),
+                      child: child,
+                    ),
+                  ),
+                  itemCount: selected.length,
+                  itemBuilder: (context, i) => _SourceCard(
+                    key: ValueKey('sel-${selected[i].id}'),
+                    source: selected[i],
+                    checked: desktop ? true : null,
+                    showLanguage: showLanguage,
+                    dragIndex: selected.length > 1 ? i : null,
+                    onTap: () => setSelected(
+                      selectedIds.value.where((id) => id != selected[i].id),
+                    ),
+                  ),
                 ),
               ],
               if (available.isNotEmpty) ...[
-                _SectionHeader(l10n.migrationAvailableHeader),
-                Card(
-                  margin: const EdgeInsets.symmetric(horizontal: 16),
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
-                    children: [
-                      for (var i = 0; i < available.length; i++) ...[
+                SliverToBoxAdapter(
+                  child: _SectionHeader(l10n.migrationAvailableHeader),
+                ),
+                // Rows of one card: only its ends are round.
+                SliverList.builder(
+                  itemCount: available.length,
+                  itemBuilder: (context, i) => Card(
+                    margin: const EdgeInsets.symmetric(horizontal: 16),
+                    clipBehavior: Clip.antiAlias,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(i == 0 ? 12 : 0),
+                        bottom: Radius.circular(
+                          i == available.length - 1 ? 12 : 0,
+                        ),
+                      ),
+                    ),
+                    child: Column(
+                      children: [
                         if (i > 0) const Divider(height: 1),
                         _SourceCard(
                           source: available[i],
@@ -357,10 +376,10 @@ class MigrationTargetSourcePicker extends HookConsumerWidget {
                           ]),
                         ),
                       ],
-                    ],
+                    ),
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SliverToBoxAdapter(child: SizedBox(height: 8)),
               ],
             ],
           ),

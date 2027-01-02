@@ -732,3 +732,33 @@ enum ReadingWidgetStyle {
   /// The newest large, the rest in rows below it.
   list,
 }
+
+/// The letters a book is read in; [book] keeps its own.
+enum BookFont { book, serif, sans }
+
+/// The room between a book's lines.
+enum BookSpacing {
+  tight(1.3),
+  normal(1.5),
+  wide(1.8);
+
+  const BookSpacing(this.lineHeight);
+
+  final double lineHeight;
+}
+
+/// What a book is printed on.
+enum BookPaper {
+  white(Color(0xFFFFFFFF), Color(0xFF16171D), Color(0xFF3B43BE)),
+  sepia(Color(0xFFF5ECD9), Color(0xFF43351F), Color(0xFF7C4A03)),
+  dark(Color(0xFF23284D), Color(0xFFE4E6F5), Color(0xFFAFB6FF)),
+  black(Color(0xFF000000), Color(0xFFD2D3DA), Color(0xFFAFB6FF));
+
+  const BookPaper(this.background, this.text, this.link);
+
+  final Color background;
+  final Color text;
+  final Color link;
+
+  bool get isDark => this == dark || this == black;
+}

@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/constants/db_keys.dart';
+import 'package:kuchie/src/features/auth/data/secure_credentials_provider.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/ai_translate.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/ai_translate_screen.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/google_cloud_screen.dart';
@@ -15,6 +16,8 @@ import 'package:kuchie/src/features/manga_book/presentation/reader/translation/p
 import 'package:kuchie/src/features/settings/presentation/reader/widgets/reader_translation/reader_translation_page.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
+import 'package:kuchie/src/utils/platform/device_channel.dart';
+import 'package:kuchie/src/utils/platform/platform_runtime.dart';
 import 'package:kuchie/src/widgets/compact_switch.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -103,6 +106,33 @@ void main() {
     Navigator.of(tester.element(preview)).pop();
     await tester.pumpAndSettle();
   }
+
+  testWidgets('Android recommends the quick model', (tester) async {
+    debugAndroidOverride = true;
+    debugSecureStoreUsed = true; // The key saved in setUp.
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      deviceChannel,
+      (call) async => call.method == 'physicalMemory' ? 8 * 1000000000 : null,
+    );
+    addTearDown(() {
+      debugAndroidOverride = null;
+      debugSecureStoreUsed = false;
+      messenger.setMockMethodCallHandler(deviceChannel, null);
+    });
+    await pump(
+      tester,
+      const PageTranslationCapabilities(ocr: 'text', translate: false),
+      enabled: true,
+      ai: true,
+    );
+    await tester.pumpAndSettle();
+    await turnCleanOn(tester);
+    expect(find.text('Light, lines can smudge · recommended'), findsOneWidget);
+    expect(find.text('Neatest'), findsOneWidget);
+    expect(find.text('Use MI-GAN'), findsOneWidget);
+    await leave(tester);
+  });
 
   testWidgets('turning clean translation on opens the model page', (
     tester,

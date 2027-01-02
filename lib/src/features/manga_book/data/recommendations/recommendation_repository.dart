@@ -20,6 +20,7 @@ import '../../../settings/presentation/appearance/widgets/show_recommendations/s
 import '../../../tracking/controller/manga_track_records_controller.dart';
 import '../../../tracking/data/graphql/__generated__/query.graphql.dart';
 import '../../../tracking/data/tracker_repository.dart';
+import '../../domain/manga/manga_model.dart';
 import '../../presentation/manga_details/controller/manga_details_controller.dart';
 import 'providers/anilist_provider.dart';
 import 'providers/comick_provider.dart';
@@ -53,18 +54,24 @@ Future<({RecommendationContext ctx, List<RecommendationProvider> providers})?>
 recommendationSetup(Ref ref, int mangaId) async {
   final manga = await ref.watch(mangaWithIdProvider(mangaId: mangaId).future);
   final title = manga?.title;
-  if (manga == null || title == null || title.isEmpty) return null;
+  if (manga == null || manga.isDocument || title == null || title.isEmpty) {
+    return null;
+  }
 
-  final trackers = await ref.watch(trackersProvider.future);
-  // Without trackers (always so in Local mode) there are no records to read.
-  final records = trackers.isEmpty
-      ? const <Fragment$TrackRecordDto>[]
-      : await ref.watch(mangaTrackRecordsProvider(mangaId: mangaId).future);
-  final nameById = {for (final t in trackers) t.id: t.name.toLowerCase()};
   final remoteIdByTracker = <String, String>{};
-  for (final rec in records) {
-    final name = nameById[rec.trackerId];
-    if (name != null) remoteIdByTracker[name] = rec.remoteId;
+  try {
+    final trackers = await ref.watch(trackersProvider.future);
+    // Without trackers (always so in Local mode) there are no records to read.
+    final records = trackers.isEmpty
+        ? const <Fragment$TrackRecordDto>[]
+        : await ref.watch(mangaTrackRecordsProvider(mangaId: mangaId).future);
+    final nameById = {for (final t in trackers) t.id: t.name.toLowerCase()};
+    for (final rec in records) {
+      final name = nameById[rec.trackerId];
+      if (name != null) remoteIdByTracker[name] = rec.remoteId;
+    }
+  } catch (_) {
+    // The title alone finds suggestions as well.
   }
 
   // Sources the user switched off are never asked.

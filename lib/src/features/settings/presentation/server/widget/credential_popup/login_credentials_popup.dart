@@ -15,18 +15,15 @@ import '../../../../../../constants/endpoints.dart';
 import '../../../../../../constants/enum.dart';
 import '../../../../../../global_providers/global_providers.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
-import '../../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../../utils/platform/web_auth_mode.dart';
 import '../../../../../../widgets/ios/apple_glass_dropdown.dart';
 import '../../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../../../widgets/popup_widgets/pop_button.dart';
-import '../../../../../account/data/account_actions.dart';
-import '../../../../../account/data/account_providers.dart';
 import '../../../../../account/data/server_account_capability.dart';
-import '../../../../../account/domain/account_access.dart';
 import '../../../../../account/presentation/account_code_dialog.dart';
 import '../../../../../auth/data/auth_coordinator.dart';
 import '../../../../../auth/presentation/auth_failure_text.dart';
+import '../../../../../auth/presentation/insecure_sign_in.dart';
 import '../../../../../auth/presentation/sign_in_action.dart';
 import '../../../../data/server_connection/auth_username.dart';
 import '../../../../data/server_connection/server_port.dart';
@@ -62,62 +59,15 @@ class LoginCredentialsPopup extends HookConsumerWidget {
       addPort: ref.watch(serverPortToggleProvider).ifNull(),
       appendApiToUrl: false,
     );
-    final serverAccountCapability = useServerAccountCapability(
+    final showAccountCodes = useAccountCodesOffered(
       ref,
       probeBaseUrl,
       authType,
     );
-    final showAccountCodes =
-        authType == AuthType.uiLogin &&
-        (ref.watch(authTypeKeyProvider) != AuthType.uiLogin ||
-            ref.watch(settledAccountAccessProvider).capability !=
-                AccountCapability.unsupported) &&
-        serverAccountCapability != AccountCapability.unsupported;
 
     Future<void> openCodeDialog(AccountCodeMode mode) async {
-      final redeem = ref.read(accountActionsProvider).redeemCode;
-      var completed = false;
-      await showDialog<void>(
-        context: context,
-        builder: (_) => AccountCodeDialog(
-          mode: mode,
-          onSubmit: ({required code, username, required password}) async {
-            await redeem(code: code, username: username, password: password);
-            completed = true;
-          },
-        ),
-        animationStyle: context.motionStyle,
-      );
+      final completed = await redeemAccountCode(context, ref, mode);
       if (completed && context.mounted) Navigator.pop(context);
-    }
-
-    Future<bool> confirmInsecureIfNeeded(String resolvedUrl) async {
-      if (!resolvedUrl.startsWith('http://')) return true;
-      if (isLocalAddress(resolvedUrl)) return true;
-      final proceed = await showDialog<bool>(
-        context: context,
-        builder: (dialogCtx) => AdaptiveAppAlert(
-          icon: const Icon(FluentIcons.warning_24_regular),
-          title: Text(context.l10n.authInsecureTransportTitle),
-          content: Text(context.l10n.authInsecureTransportWarning),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogCtx, false),
-              child: Text(context.l10n.cancel),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.error,
-                foregroundColor: Theme.of(context).colorScheme.onError,
-              ),
-              onPressed: () => Navigator.pop(dialogCtx, true),
-              child: Text(context.l10n.authInsecureTransportContinue),
-            ),
-          ],
-        ),
-        animationStyle: context.motionStyle,
-      );
-      return proceed == true;
     }
 
     String resolveBaseUrl() {
@@ -137,7 +87,7 @@ class LoginCredentialsPopup extends HookConsumerWidget {
       testResult.value = null;
       try {
         final resolvedUrl = resolveBaseUrl();
-        if (!await confirmInsecureIfNeeded(resolvedUrl)) {
+        if (!await confirmInsecureSignIn(context, resolvedUrl)) {
           if (!context.mounted) return;
           testing.value = false;
           return;
@@ -172,7 +122,7 @@ class LoginCredentialsPopup extends HookConsumerWidget {
       testResult.value = null;
       try {
         final resolvedUrl = resolveBaseUrl();
-        if (!await confirmInsecureIfNeeded(resolvedUrl)) {
+        if (!await confirmInsecureSignIn(context, resolvedUrl)) {
           if (!context.mounted) return;
           testing.value = false;
           return;
@@ -336,23 +286,4 @@ class LoginCredentialsPopup extends HookConsumerWidget {
       ],
     );
   }
-}
-
-/// Recognizes localhost, 127.x and RFC1918 IPv4 hosts that skip the insecure-HTTP warning.
-@visibleForTesting
-bool isLocalAddress(String url) {
-  final host = Uri.tryParse(url)?.host.toLowerCase();
-  if (host == null || host.isEmpty) return false;
-  if (host == 'localhost') return true;
-  final parts = host.split('.');
-  if (parts.length != 4) return false;
-  final octets = parts.map(int.tryParse).toList();
-  if (octets.any((o) => o == null || o < 0 || o > 255)) return false;
-  final a = octets[0]!;
-  final b = octets[1]!;
-  if (a == 127) return true; // 127.0.0.0/8
-  if (a == 10) return true; // 10.0.0.0/8
-  if (a == 192 && b == 168) return true; // 192.168.0.0/16
-  if (a == 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12
-  return false;
 }

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../../global_providers/global_providers.dart';
 import '../../../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../../utils/misc/readable_error.dart';
 import '../../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../../widgets/compact_switch.dart';
 import '../../../../../../widgets/desktop/desktop_page_frame.dart';
@@ -74,7 +75,8 @@ class _WebInterfaceSectionState extends ConsumerState<WebInterfaceSection> {
       ref.read(graphQlSubscriptionClientProvider),
       onStatus: _acceptInstallStatus,
       onError: (error) {
-        if (mounted) setState(() => _error = error.toString());
+        if (!mounted) return;
+        setState(() => _error = readableError(context, error));
       },
     );
     try {
@@ -93,7 +95,8 @@ class _WebInterfaceSectionState extends ConsumerState<WebInterfaceSection> {
     try {
       await action();
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (!mounted) return;
+      setState(() => _error = readableError(context, error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

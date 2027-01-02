@@ -82,6 +82,6 @@ LibraryFacets buildLibraryFacets(Iterable<LibraryFilterFields> fields) {
 }
 
 final unifiedLibraryFacetsProvider = Provider<LibraryFacets>((Ref ref) {
-  final library = ref.watch(libraryMangaListProvider).value ?? const [];
+  final library = ref.watch(libraryWithFilesProvider).value ?? const [];
   return buildLibraryFacets(library.map((m) => m.filterFields()));
 });

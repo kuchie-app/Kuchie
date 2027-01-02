@@ -1,6 +1,6 @@
-import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../utils/platform/platform_runtime.dart';
 import '../../../widgets/coming_soon_badge.dart';
 import '../../local_collection/presentation/local_ui.dart';
 import '../../settings/widgets/settings_group_card/settings_group_card.dart';
@@ -30,23 +30,25 @@ class SyncMethodList extends StatelessWidget {
   Widget build(BuildContext context) => SettingsGroupCard(
     children: [
       for (final method in syncMethods.values)
-        _MethodRow(
-          method: method,
-          selected: method.kind == selected,
-          subtitle:
-              method.kind == SyncMethodKind.suwayomi && serverAddress != null
-              ? paused
-                    ? localText(
-                        context,
-                        'Paused · $serverAddress',
-                        'Dijeda · $serverAddress',
-                      )
-                    : serverAddress!
-              : syncCopy(context, method.description),
-          onTap: method.available && onSelect != null
-              ? () => onSelect!(method.kind)
-              : null,
-        ),
+        // iCloud has no way in for Android apps.
+        if (method.kind != SyncMethodKind.icloud || !isAndroidRuntime)
+          _MethodRow(
+            method: method,
+            selected: method.kind == selected,
+            subtitle:
+                method.kind == SyncMethodKind.suwayomi && serverAddress != null
+                ? paused
+                      ? localText(
+                          context,
+                          'Paused · $serverAddress',
+                          'Dijeda · $serverAddress',
+                        )
+                      : serverAddress!
+                : syncCopy(context, method.description),
+            onTap: method.available && onSelect != null
+                ? () => onSelect!(method.kind)
+                : null,
+          ),
     ],
   );
 }
@@ -84,7 +86,7 @@ class _MethodRow extends StatelessWidget {
         subtitle: Text(subtitle),
         trailing: method.available
             ? method.kind == SyncMethodKind.suwayomi
-                  ? const Icon(FluentIcons.chevron_right_24_regular)
+                  ? const RowChevron()
                   : null
             : const ComingSoonBadge(),
         onTap: onTap,

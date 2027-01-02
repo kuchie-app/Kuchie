@@ -45,12 +45,14 @@ import '../../../../recommends/end_of_series_suggestions.dart';
 import '../../../controller/auto_scroll_controller.dart';
 import '../../../controller/reader_controller.dart';
 import '../../../controller/reader_settings_model.dart';
+import '../../../sharpen/page_sharpness.dart';
 import '../../../sharpen/use_sharpened_page.dart';
 import '../../../translation/page_translation_overlay.dart';
 import '../../../utils/download_ahead.dart';
 import '../../../utils/reader_initial_page.dart';
 import '../../../utils/reader_progress.dart';
 import '../../chrome/chrome_extents.dart';
+import '../../in_view_center.dart';
 import '../../local_page_gate.dart';
 import '../../mouse_wheel_speed.dart';
 import '../../reader_page_loader.dart';
@@ -580,27 +582,124 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
     void preservePositionOnResize(int resizedIndex, double delta) =>
         resizeCorrection.onResize(resizedIndex, delta);
 
-    // Clear stale extents and re-anchor after scale/width changes; skip the initial sweep.
+    // A phone that folds, unfolds or turns, or a new page width, lays every
+    // page out at another size. The line at the top of the screen stays there.
     final lastLayoutKey = useRef<(WebtoonScaleType, double)?>(null);
+    // Kept until the strip is back in place, so a second change on the way
+    // still aims for where the reader was.
+    final heldPlace = useRef<_StripPlace?>(null);
+    final layoutChanges = useRef(0);
+
+    _StripPlace? topPlace() {
+      final loaded = loadedRef.value;
+      ItemPosition? top;
+      for (final item in positionsListener.itemPositions.value) {
+        if (item.itemTrailingEdge <= 0) continue;
+        if (top == null || item.index < top.index) top = item;
+      }
+      if (top == null || !itemScrollController.isAttached) return null;
+      final page = _locate(top.index, loaded);
+      if (page == null) return null;
+      final viewport = scrollOffsetController.position.viewportDimension;
+      final itemExtent = (top.itemTrailingEdge - top.itemLeadingEdge) * viewport;
+      final pageExtent = pageHeights.value[page.imageUrl] ?? itemExtent;
+      // The chapter's name above the first page keeps its own size.
+      final above = top.index == 0 ? startMarkerExtent.value : 0.0;
+      final into = -top.itemLeadingEdge * viewport - above;
+      final fraction = pageExtent > 0
+          ? (into / pageExtent).clamp(0.0, 1.0)
+          : 0.0;
+      return (
+        imageUrl: page.imageUrl,
+        fraction: fraction,
+        beside: into - fraction * pageExtent,
+        markers: itemExtent - pageExtent,
+      );
+    }
+
+    void restorePlace(int change, int framesLeft) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted || change != layoutChanges.value) return;
+        final place = heldPlace.value;
+        if (place == null) return;
+        // Looked up again: a chapter loaded before this one shifts the index.
+        final index = _indexOfPage(place.imageUrl, loadedRef.value);
+        final attached = itemScrollController.isAttached;
+        ItemPosition? item;
+        if (attached) {
+          for (final position in positionsListener.itemPositions.value) {
+            if (position.index == index) item = position;
+          }
+        }
+        var settled = !attached || index < 0;
+        if (!settled && item == null) {
+          jumpToIndex(index: index);
+        } else if (item != null) {
+          final position = scrollOffsetController.position;
+          final viewport = position.viewportDimension;
+          final itemExtent =
+              (item.itemTrailingEdge - item.itemLeadingEdge) * viewport;
+          final pageExtent =
+              pageHeights.value[place.imageUrl] ??
+              math.max(0.0, itemExtent - place.markers);
+          final above = index == 0 ? startMarkerExtent.value : 0.0;
+          final shift =
+              item.itemLeadingEdge * viewport +
+              above +
+              place.fraction * pageExtent +
+              place.beside;
+          final double target = math.max(
+            position.minScrollExtent,
+            math.min(position.pixels + shift, position.maxScrollExtent),
+          );
+          settled = (target - position.pixels).abs() <= 1;
+          if (!settled) {
+            programmaticScroll.value = true;
+            position.jumpTo(target);
+            programmaticScroll.value = false;
+          }
+        }
+        if (settled || framesLeft == 0) {
+          heldPlace.value = null;
+          resizeCorrection.paused = false;
+          prefetchPagesFrom(currentGlobalIndex());
+        } else {
+          restorePlace(change, framesLeft - 1);
+          WidgetsBinding.instance.scheduleFrame();
+        }
+      });
+    }
+
     useEffect(() {
       final key = (scaleType, crossAxisExtent);
       final previous = lastLayoutKey.value;
       lastLayoutKey.value = key;
       if (previous == null || previous == key) return null;
-      pageHeights.value.clear();
+      // Read before the new layout: these are still the old positions.
+      heldPlace.value ??= topPlace();
+      final (oldScale, oldCross) = previous;
+      if (pagesAtNaturalSize ||
+          oldScale == WebtoonScaleType.originalSize ||
+          oldCross <= 0) {
+        pageHeights.value.clear();
+      } else {
+        final ratio = crossAxisExtent / oldCross;
+        pageHeights.value.updateAll((_, extent) => extent * ratio);
+      }
       markScrollAdjusting();
+      if (heldPlace.value == null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (context.mounted) prefetchPagesFrom(currentGlobalIndex());
+        });
+        return null;
+      }
+      resizeCorrection.paused = true;
+      final change = ++layoutChanges.value;
+      // The list reports its new positions after this frame.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!context.mounted) return;
-        // Recomputed here, not at effect time: a prepend landing this same
-        // frame shifts every index under the pending jump.
-        final anchor = currentGlobalIndex();
-        if (itemScrollController.isAttached) {
-          jumpToIndex(index: anchor);
-        } else {
-          // jumpToIndex would early-return without re-seeding — never leave
-          // the gen bump above with no replacement sweep.
-          prefetchPagesFrom(anchor);
-        }
+        restorePlace(change, 6);
+        WidgetsBinding.instance.scheduleFrame();
       });
       return null;
     }, [scaleType, crossAxisExtent]);
@@ -1209,7 +1308,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
             );
       Widget loadingPlaceholder([double? progress, VoidCallback? retry]) {
         return placeholderBox(
-          child: Center(
+          child: InViewCenter(
             child: ReaderPageLoader(
               progress: progress,
               pageNumber: _pageNumberAt(index, loadedChapters.value),
@@ -1244,7 +1343,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
             // new version is ready, instead of the loading placeholder.
             final shown = useRef(false);
             final dpr = MediaQuery.devicePixelRatioOf(context);
-            final page = useSharpenedPage(
+            final (image: page, :level) = useSharpenedPage(
               imageProvider,
               sharpen,
               scaleOf: (pixels) {
@@ -1258,6 +1357,15 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
                 return shownSide * dpr / side;
               },
             );
+            void reportSharpness({required bool drawn, required bool shown}) =>
+                reportPageSharpness(
+                  context,
+                  loc.imageUrl,
+                  level: level,
+                  image: page,
+                  drawn: drawn,
+                  shown: shown,
+                );
             final image = Image(
               image: page,
               gaplessPlayback: true,
@@ -1269,16 +1377,23 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
                   ? null
                   : (isHorizontal ? double.infinity : null),
               // Deleted offline files need stable-extent placeholders when the user scrolls back.
-              errorBuilder: (context, error, stackTrace) => placeholderBox(
-                child: Center(
-                  child: Icon(
-                    FluentIcons.image_off_24_regular,
-                    color: context.theme.colorScheme.onSurfaceVariant,
+              errorBuilder: (context, error, stackTrace) {
+                reportSharpness(drawn: false, shown: false);
+                return placeholderBox(
+                  child: InViewCenter(
+                    child: Icon(
+                      FluentIcons.image_off_24_regular,
+                      color: context.theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
-                ),
-              ),
+                );
+              },
               // Reserve offline page extent until decode; file:// bypasses the network progress placeholder.
               frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+                reportSharpness(
+                  drawn: frame != null || wasSynchronouslyLoaded,
+                  shown: shown.value,
+                );
                 if (frame == null && !wasSynchronouslyLoaded && !shown.value) {
                   return loadingPlaceholder();
                 }
@@ -1310,7 +1425,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
         url: loc.imageUrl,
         loading: loadingPlaceholder(),
         failed: (_) => placeholderBox(
-          child: Center(
+          child: InViewCenter(
             child: ReaderPageError(
               pageNumber: _pageNumberAt(index, loadedChapters.value),
             ),
@@ -1330,11 +1445,21 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
           horizontal: isHorizontal,
           naturalSize: pagesAtNaturalSize,
           placeholder: loadingPlaceholder(),
+          stripLoading: InViewCenter(
+            child: ReaderPageLoader(
+              pageNumber: _pageNumberAt(index, loadedChapters.value),
+            ),
+          ),
           onSize: (size) {
             final extent = isHorizontal ? size.width : size.height;
             if (extent > 0) pageHeights.value[loc.imageUrl] = extent;
           },
           sharpen: sharpen,
+          // Strips are not cropped, and beside each other a page shrinks to
+          // the screen's height: those pages stay whole.
+          splitLongPages: !cropBorders && !isHorizontal,
+          // As far ahead as the strip itself keeps pages (see cacheExtent).
+          screensAhead: lightDevice ? 1 : 2,
           fallback: page,
         );
       }
@@ -1418,7 +1543,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       // Pages are drawn two screens ahead, so a fast fling finds them
       // decoded instead of flashing a placeholder. A device with little
       // memory keeps one screen; indexed jumps rebuild both buffers.
-      cacheExtent: !kIsWeb && Platform.isIOS
+      cacheExtent: !kIsWeb && (isAndroidRuntime || Platform.isIOS)
           ? mainAxisExtent * (lightDevice ? 1 : 2)
           : null,
       minCacheExtent: isHorizontal
@@ -1667,6 +1792,26 @@ int? _pageNumberAt(int globalIndex, List<_LoadedChapter> loaded) {
     cumulative += n;
   }
   return null;
+}
+
+/// A line of the strip: [fraction] of the way down one page, plus [beside]
+/// pixels when it lies above or below that page, in what its item shows next
+/// to it. [markers] is how much of the item is not the page.
+typedef _StripPlace = ({
+  String imageUrl,
+  double fraction,
+  double beside,
+  double markers,
+});
+
+int _indexOfPage(String imageUrl, List<_LoadedChapter> loaded) {
+  var before = 0;
+  for (final entry in loaded) {
+    final index = entry.pages.pages.indexOf(imageUrl);
+    if (index >= 0) return before + index;
+    before += entry.pages.pages.length;
+  }
+  return -1;
 }
 
 _PageLoc? _locate(int globalIndex, List<_LoadedChapter> loaded) {

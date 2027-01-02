@@ -19,6 +19,7 @@ import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
+import '../../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../../widgets/selection_action_bar.dart';
 import '../../../../library/presentation/library/controller/library_controller.dart';
 import '../../../../library/presentation/library/controller/library_manga_list.dart';
@@ -77,6 +78,8 @@ class SourceMangaDisplayView extends HookConsumerWidget {
     }, [selecting]);
     final desktop = context.usesDesktopShell;
     final gridFocusNode = useFocusNode();
+    // The keyboard shortcuts of a wide screen come and go around the list.
+    final listKey = useMemoized(GlobalKey.new);
 
     // Use the container across awaits; the widget ref may be disposed.
     final container = ProviderScope.containerOf(context, listen: false);
@@ -93,13 +96,14 @@ class SourceMangaDisplayView extends HookConsumerWidget {
       if (desktop && next.isNotEmpty) gridFocusNode.requestFocus();
     }
 
-    Future<int> addAndReflect(List<int> ids) async {
+    Future<int> addAndReflect(List<int> ids, LibraryFiling filing) async {
       if (ids.isEmpty) return 0;
-      final result = await AsyncValue.guard(
-        () =>
-            container.read(mangaBookRepositoryProvider).addMangasToLibrary(ids),
-      );
-      if (result is! AsyncData<List<int>>) return 0;
+      final repo = container.read(mangaBookRepositoryProvider);
+      final result = await AsyncValue.guard(() => repo.addMangasToLibrary(ids));
+      if (result is! AsyncData<List<int>>) {
+        result.showToastOnError(container.read(toastProvider));
+        return 0;
+      }
       final addedIds = result.value;
       final idSet = addedIds.toSet();
       controller.mapItems(
@@ -107,16 +111,43 @@ class SourceMangaDisplayView extends HookConsumerWidget {
             ? m.copyWith(user: m.user.copyWith(inLibrary: true))
             : m,
       );
+      final filed = await AsyncValue.guard(
+        () => fileInCategories(repo, addedIds, filing),
+      );
+      filed.showToastOnError(container.read(toastProvider));
+      addedIds
+          .map(mangaCategoryListProvider.call)
+          .forEach(container.invalidate);
       container.invalidate(libraryMangaListProvider);
       return addedIds.length;
     }
 
-    Future<void> addMangasToLibrary(List<MangaDto> selected) async {
+    /// Adds [selected]; [onStart] once nothing can cancel it any more.
+    Future<void> addMangasToLibrary(
+      List<MangaDto> selected, {
+      required VoidCallback onStart,
+    }) async {
       if (selected.isEmpty) return;
       if (addInFlight.value) return;
       addInFlight.value = true;
       addBusy.value = true;
       try {
+        // Asked once for all of them, before anything is added.
+        final asked = await AsyncValue.guard(
+          () => askLibraryFiling(
+            container,
+            context,
+            subtitle: selected.length == 1
+                ? selected.single.title
+                : context.l10n.numSelected(selected.length),
+          ),
+        );
+        if (!context.mounted) return;
+        asked.showToastOnError(container.read(toastProvider));
+        final filing = asked.value;
+        if (filing == null) return;
+        onStart();
+
         // Keep the autoDispose library alive for the read; a null lookup still adds.
         List<MangaDto>? library;
         final keepAlive = container.listen(libraryMangaListProvider, (_, _) {});
@@ -134,7 +165,7 @@ class SourceMangaDisplayView extends HookConsumerWidget {
           library: library,
         );
 
-        var added = await addAndReflect(split.cleanIds);
+        var added = await addAndReflect(split.cleanIds, filing);
         var skipped = 0;
         if (!context.mounted) return;
 
@@ -176,11 +207,11 @@ class SourceMangaDisplayView extends HookConsumerWidget {
           var stop = false;
           switch (classifyDuplicateResult(result)) {
             case BulkDupAction.addThis:
-              added += await addAndReflect([manga.id]);
+              added += await addAndReflect([manga.id], filing);
             case BulkDupAction.addRest:
               added += await addAndReflect([
                 for (var j = i; j < queue.length; j++) queue[j].id,
-              ]);
+              ], filing);
               stop = true;
             case BulkDupAction.skipThis:
               skipped += 1;
@@ -203,6 +234,8 @@ class SourceMangaDisplayView extends HookConsumerWidget {
         }
 
         if (!context.mounted) return;
+        // Nothing added and nothing skipped: the failure has said so.
+        if (added == 0 && skipped == 0) return;
         showAppNotice(
           skipped > 0
               ? context.l10n.bulkAddedSkipped(added, skipped)
@@ -215,23 +248,43 @@ class SourceMangaDisplayView extends HookConsumerWidget {
     }
 
     Future<void> addSelectionToLibrary() async {
-      final ids = selection.value.toList();
+      final ids = selection.value;
       if (ids.isEmpty) return;
       final selected = [
         for (final m in controller.items ?? const <MangaDto>[])
-          if (ids.contains(m.id)) m,
+          // One already there keeps the categories it is in.
+          if (ids.contains(m.id) && !m.user.inLibrary.ifNull()) m,
       ];
-      selection.value = const {};
-      await addMangasToLibrary(selected);
+      if (selected.isEmpty) {
+        selection.value = const {};
+        showAppNotice(context.l10n.inLibrary);
+        return;
+      }
+      await addMangasToLibrary(
+        selected,
+        onStart: () => selection.value = const {},
+      );
     }
 
     Future<void> addSingleToLibrary(MangaDto manga) async {
       if (addInFlight.value) return;
       addInFlight.value = true;
       addBusy.value = true;
+      void showInLibrary(bool inLibrary) => controller.mapItems(
+        (m) => m.id == manga.id
+            ? m.copyWith(user: m.user.copyWith(inLibrary: inLibrary))
+            : m,
+      );
       try {
         final result = await AsyncValue.guard(
-          () => addMangaToLibraryWithCategory(ref, context, manga),
+          () => addMangaToLibraryWithCategory(
+            ref,
+            context,
+            manga,
+            onUndone: () {
+              if (context.mounted) showInLibrary(false);
+            },
+          ),
         );
         if (!context.mounted) return;
         if (result.hasError) {
@@ -239,13 +292,7 @@ class SourceMangaDisplayView extends HookConsumerWidget {
           return;
         }
         // The add flow reports success, so no library refetch is needed here.
-        if (result.value == true) {
-          controller.mapItems(
-            (m) => m.id == manga.id
-                ? m.copyWith(user: m.user.copyWith(inLibrary: true))
-                : m,
-          );
-        }
+        if (result.value == true) showInLibrary(true);
       } finally {
         addInFlight.value = false;
         if (context.mounted) addBusy.value = false;
@@ -266,7 +313,7 @@ class SourceMangaDisplayView extends HookConsumerWidget {
       );
     }
 
-    final display = switch (displayMode) {
+    final list = switch (displayMode) {
       DisplayMode.grid => SourceMangaGridView(
         sourceId: sourceId,
         sourceType: sourceType,
@@ -307,53 +354,30 @@ class SourceMangaDisplayView extends HookConsumerWidget {
       ),
     };
 
+    final display = KeyedSubtree(key: listKey, child: list);
+
     void selectAll() => selection.value = {
       for (final m in controller.items ?? const <MangaDto>[]) m.id,
     };
-    final desktopBody = Column(
-      children: [
-        if (selecting)
-          Container(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-            alignment: Alignment.centerLeft,
-            child: Row(
-              children: [
-                IconButton(
-                  tooltip: context.l10n.clearSelection,
-                  icon: const Icon(FluentIcons.dismiss_24_regular),
-                  onPressed: () => selection.value = const {},
-                ),
-                Text(
-                  context.l10n.numSelected(selection.value.length),
-                  style: context.textTheme.titleSmall,
-                ),
-                const SizedBox(width: 16),
-                TextButton.icon(
-                  onPressed: selectAll,
-                  icon: const Icon(FluentIcons.select_all_on_24_regular),
-                  label: Text(context.l10n.selectAll),
-                ),
-                TextButton.icon(
+    return SelectionBarHost(
+      selecting: selecting,
+      onClear: () => selection.value = const {},
+      bar: !selecting
+          ? null
+          : SelectionActionBar(
+              count: selection.value.length,
+              onClear: () => selection.value = const {},
+              onSelectAll: selectAll,
+              actions: [
+                AppleGlassToolbarAction(
+                  id: 'selection-add-to-library',
+                  symbol: 'heart',
+                  label: context.l10n.addToLibrary,
+                  fallbackIcon: FluentIcons.heart_24_regular,
                   onPressed: addBusy.value ? null : addSelectionToLibrary,
-                  style: TextButton.styleFrom(
-                    foregroundColor: context.theme.colorScheme.primary,
-                  ),
-                  icon: const Icon(FluentIcons.heart_24_regular),
-                  label: Text(context.l10n.addToLibrary),
                 ),
               ],
             ),
-          ),
-        Expanded(
-          child: Focus(focusNode: gridFocusNode, child: display),
-        ),
-      ],
-    );
-    return PopScope(
-      canPop: !selecting,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) selection.value = const {};
-      },
       child: desktop
           ? Shortcuts(
               shortcuts: {
@@ -370,50 +394,10 @@ class SourceMangaDisplayView extends HookConsumerWidget {
                     },
                   ),
                 },
-                child: desktopBody,
+                child: Focus(focusNode: gridFocusNode, child: display),
               ),
             )
-          : Stack(
-              children: [
-                display,
-                if (selecting)
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: SelectionActionBar(
-                      clearsSystemNav: true,
-                      leading: [
-                        IconButton(
-                          tooltip: 'Clear',
-                          icon: const Icon(FluentIcons.dismiss_24_regular),
-                          onPressed: () => selection.value = const {},
-                        ),
-                        Text(
-                          '${selection.value.length}',
-                          style: context.textTheme.titleMedium,
-                        ),
-                      ],
-                      actions: [
-                        IconButton(
-                          tooltip: 'Select all',
-                          icon: const Icon(
-                            FluentIcons.select_all_on_24_regular,
-                          ),
-                          onPressed: selectAll,
-                        ),
-                        IconButton(
-                          tooltip: context.l10n.addToLibrary,
-                          icon: const Icon(FluentIcons.heart_24_regular),
-                          onPressed: addBusy.value
-                              ? null
-                              : addSelectionToLibrary,
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
+          : display,
     );
   }
 }

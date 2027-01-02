@@ -148,7 +148,14 @@ void main() {
   });
 
   group('only my downloads', () {
-    Future<void> pumpBody(WidgetTester tester, AccountAccess access) async {
+    Future<void> pumpBody(
+      WidgetTester tester,
+      AccountAccess access, {
+      int each = 1,
+    }) async {
+      final mine = [for (var i = 0; i < each; i++) 2 * i + 1];
+      final foreign = [for (final id in mine) id + 1];
+      final all = [for (var id = 1; id <= 2 * each; id++) id];
       SharedPreferences.setMockInitialValues(const {});
       final prefs = await SharedPreferences.getInstance();
       final manageAll =
@@ -161,33 +168,35 @@ void main() {
             sharedPreferencesProvider.overrideWithValue(prefs),
             downloadsVisibilityProvider.overrideWithValue((
               manageAll: manageAll,
-              mineIds: const [1],
-              visibleIds: manageAll ? const [1, 2] : const [1],
+              mineIds: mine,
+              visibleIds: manageAll ? all : mine,
             )),
-            downloadsFromIdProvider(1).overrideWithValue(
-              _download(
-                state: DownloadState.QUEUED,
-                chapterId: 1,
-                mangaId: 10,
-                mangaTitle: 'Mine Manga',
+            for (final id in mine)
+              downloadsFromIdProvider(id).overrideWithValue(
+                _download(
+                  state: DownloadState.QUEUED,
+                  chapterId: id,
+                  mangaId: 10,
+                  mangaTitle: 'Mine Manga',
+                ),
               ),
-            ),
-            downloadsFromIdProvider(2).overrideWithValue(
-              _download(
-                state: DownloadState.QUEUED,
-                chapterId: 2,
-                mangaId: 20,
-                mangaTitle: 'Foreign Manga',
-                inLibrary: false,
+            for (final id in foreign)
+              downloadsFromIdProvider(id).overrideWithValue(
+                _download(
+                  state: DownloadState.QUEUED,
+                  chapterId: id,
+                  mangaId: 20,
+                  mangaTitle: 'Foreign Manga',
+                  inLibrary: false,
+                ),
               ),
-            ),
           ],
           child: MaterialApp(
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             home: Scaffold(
               body: ServerDownloadsBody(
-                downloadsChapterIds: const [1, 2],
+                downloadsChapterIds: all,
                 queueStatus: AsyncValue.data(
                   Fragment$DownloadStatusDto(
                     state: DownloaderState.STOPPED,
@@ -203,8 +212,57 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    for (final size in const [Size(390, 844), Size(1024, 1366)]) {
+      testWidgets('a queue of 2000 builds only the rows in sight at $size', (
+        tester,
+      ) async {
+        tester.view
+          ..physicalSize = size
+          ..devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await pumpBody(tester, legacyAccountAccess, each: 1000);
+        final rows = find.byType(DownloadProgressListTile, skipOffstage: false);
+        expect(rows, findsAtLeast(5));
+        expect(rows.evaluate().length, lessThan(60));
+
+        // The rows of other accounts follow at the very end.
+        final list = tester.state<ScrollableState>(
+          find.byType(Scrollable).first,
+        );
+        list.position.jumpTo(list.position.maxScrollExtent);
+        await tester.pumpAndSettle();
+        list.position.jumpTo(list.position.maxScrollExtent);
+        await tester.pumpAndSettle();
+        await tester.tap(find.textContaining('(1000)'));
+        await tester.pumpAndSettle();
+        list.position.jumpTo(list.position.pixels + 400);
+        await tester.pumpAndSettle();
+        expect(find.text('Foreign Manga'), findsAtLeast(3));
+        expect(rows.evaluate().length, lessThan(60));
+      });
+    }
+
     AppLocalizations l10nOf(WidgetTester tester) =>
         AppLocalizations.of(tester.element(find.byType(ServerDownloadsBody)))!;
+
+    testWidgets('a picked row is coloured inside the list only', (
+      tester,
+    ) async {
+      await pumpBody(tester, legacyAccountAccess);
+      // A row's colour goes on the nearest Material above it. On the page's
+      // own it showed behind the bar on top while the rows scrolled there.
+      final paper = find
+          .ancestor(
+            of: find.byType(DownloadProgressListTile).first,
+            matching: find.byType(Material),
+          )
+          .first;
+      expect(
+        find.ancestor(of: paper, matching: find.byType(ServerDownloadsBody)),
+        findsOneWidget,
+      );
+      expect(tester.widget<Material>(paper).clipBehavior, Clip.hardEdge);
+    });
 
     testWidgets('managers see the toggle and foreign items stay grouped', (
       tester,

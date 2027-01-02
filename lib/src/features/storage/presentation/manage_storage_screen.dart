@@ -3,8 +3,13 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../utils/extensions/custom_extensions.dart';
-import '../../../widgets/app_bottom_sheet.dart';
 import '../../../widgets/emoticons.dart';
+import '../../../widgets/ios/apple_glass_toolbar.dart';
+import '../../../widgets/ios/scroll_under_scaffold.dart';
+import '../../../widgets/kuchie_face.dart';
+import '../../../widgets/panel/panel_sheet.dart';
+import '../../../widgets/search_field.dart';
+import '../../../widgets/selection_action_bar.dart';
 import '../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../local_collection/presentation/local_ui.dart';
 import '../data/app_storage.dart';
@@ -38,14 +43,15 @@ class StorageEntry {
 
 enum _Order { largest, oldest, newest, name }
 
-/// Entries to pick and remove, largest first. The button says how much space
-/// the choice frees.
+/// Entries to pick and remove, largest first. The bar says how much space the
+/// choice frees.
 class ManageStorageScreen extends StatefulWidget {
   const ManageStorageScreen({
     super.key,
     required this.title,
     required this.load,
     required this.warning,
+    this.onLateRemoval,
   });
 
   final String title;
@@ -53,6 +59,9 @@ class ManageStorageScreen extends StatefulWidget {
 
   /// What removing means, shown before it happens.
   final String warning;
+
+  /// Called when a removal ends only after the page was left.
+  final VoidCallback? onLateRemoval;
 
   @override
   State<ManageStorageScreen> createState() => _ManageStorageScreenState();
@@ -113,23 +122,11 @@ class _ManageStorageScreenState extends State<ManageStorageScreen> {
   }
 
   Future<void> _chooseOrder() async {
-    final chosen = await showAppBottomSheet<_Order>(
+    final chosen = await showPanelChoice<_Order>(
       context: context,
-      builder: (sheet) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppSheetHeader(title: localText(sheet, 'Sort by', 'Urutkan')),
-          for (final order in _Order.values)
-            ListTile(
-              title: Text(_orderLabel(order)),
-              trailing: _order == order
-                  ? const Icon(FluentIcons.checkmark_24_regular)
-                  : null,
-              onTap: () => Navigator.pop(sheet, order),
-            ),
-          SizedBox(height: MediaQuery.paddingOf(sheet).bottom),
-        ],
-      ),
+      title: localText(context, 'Sort by', 'Urutkan'),
+      options: [for (final order in _Order.values) (order, _orderLabel(order))],
+      current: _order,
     );
     if (chosen != null && mounted) setState(() => _order = chosen);
   }
@@ -158,7 +155,15 @@ class _ManageStorageScreenState extends State<ManageStorageScreen> {
         !mounted) {
       return;
     }
-    setState(() => _removing = true);
+    // They leave the list at once; what failed comes back with [_load].
+    setState(() {
+      _removing = true;
+      _entries = [
+        for (final entry in _entries!)
+          if (!chosen.contains(entry)) entry,
+      ];
+      _selected.clear();
+    });
     try {
       for (final entry in chosen) {
         await entry.remove();
@@ -166,6 +171,7 @@ class _ManageStorageScreenState extends State<ManageStorageScreen> {
     } catch (error) {
       if (mounted) localFailure(context, error);
     }
+    if (!mounted) return widget.onLateRemoval?.call();
     await _load();
     if (mounted) setState(() => _removing = false);
   }
@@ -185,7 +191,10 @@ class _ManageStorageScreenState extends State<ManageStorageScreen> {
       for (final entry in entries ?? const <StorageEntry>[])
         if (_selected.contains(entry.id)) entry,
     ];
-    return Scaffold(
+    // A search field over the list stays put, below the bar.
+    final searches = (entries?.length ?? 0) >= _searchFrom;
+    return ScrollUnderScaffold(
+      scrollUnder: !searches,
       appBar: detailNavigationAppBar(
         context,
         title: Text(widget.title),
@@ -197,98 +206,83 @@ class _ManageStorageScreenState extends State<ManageStorageScreen> {
           ),
         ],
       ),
-      body: switch (entries) {
-        null => const Center(child: CircularProgressIndicator()),
-        [] => Emoticons(
-          title: localText(
-            context,
-            'Nothing is stored here',
-            'Tidak ada yang tersimpan di sini',
-          ),
-        ),
-        _ => Column(
-          children: [
-            if (entries.length >= _searchFrom)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                child: TextField(
-                  decoration: InputDecoration(
-                    isDense: true,
-                    prefixIcon: const Icon(FluentIcons.search_24_regular),
-                    hintText: context.l10n.search,
-                  ),
-                  onChanged: (value) => setState(() => _query = value),
-                ),
-              ),
-            Expanded(
-              child: ListView.builder(
-                itemCount: shown.length,
-                itemBuilder: (context, index) {
-                  final entry = shown[index];
-                  return _EntryRow(
-                    entry: entry,
-                    selected: _selected.contains(entry.id),
-                    onTap: _removing ? null : () => _toggle(entry),
-                  );
-                },
-              ),
+      body: SelectionBarHost(
+        selecting: chosen.isNotEmpty,
+        onClear: _clear,
+        bar: chosen.isEmpty ? null : _bar(shown, chosen),
+        child: switch (entries) {
+          null => const Center(child: CircularProgressIndicator()),
+          [] => Emoticons(
+            title: localText(
+              context,
+              'Nothing is stored here',
+              'Tidak ada yang tersimpan di sini',
             ),
-          ],
-        ),
-      },
-      bottomNavigationBar: entries == null || entries.isEmpty
-          ? null
-          : _bottomBar(shown, chosen),
-    );
-  }
-
-  Widget _bottomBar(List<StorageEntry> shown, List<StorageEntry> chosen) {
-    final bytes = chosen.fold(0, (sum, entry) => sum + entry.bytes);
-    final all =
-        shown.isNotEmpty &&
-        shown.every((entry) => _selected.contains(entry.id));
-    return Material(
-      color: context.theme.colorScheme.surfaceContainer,
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          child: Row(
+          ),
+          _ => Column(
             children: [
-              TextButton(
-                onPressed: _removing
-                    ? null
-                    : () => setState(() {
-                        final ids = {for (final entry in shown) entry.id};
-                        all ? _selected.removeAll(ids) : _selected.addAll(ids);
-                      }),
-                child: Text(
-                  all
-                      ? localText(context, 'Deselect all', 'Batal pilih')
-                      : context.l10n.selectAll,
+              if (searches)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    kAppleGlassSearchBarSpacing,
+                    4,
+                    16,
+                    8,
+                  ),
+                  child: SearchField(
+                    autofocus: false,
+                    onChanged: (value) => setState(() => _query = value ?? ''),
+                  ),
                 ),
-              ),
-              const Spacer(),
-              FilledButton(
-                onPressed: chosen.isEmpty || _removing
-                    ? null
-                    : () => _remove(chosen, bytes),
-                child: _removing
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+              Expanded(
+                child: shown.isEmpty
+                    ? Emoticons(
+                        face: KuchieFace.noResults,
+                        title: context.l10n.noResultFound,
                       )
-                    : Text(
-                        chosen.isEmpty
-                            ? context.l10n.remove
-                            : '${context.l10n.remove} · '
-                                  '${formatStorage(bytes)}',
+                    : ListTopFade(
+                        child: ListView.builder(
+                          itemCount: shown.length,
+                          itemBuilder: (context, index) {
+                            final entry = shown[index];
+                            return _EntryRow(
+                              entry: entry,
+                              selected: _selected.contains(entry.id),
+                              onTap: _removing ? null : () => _toggle(entry),
+                            );
+                          },
+                        ),
                       ),
               ),
             ],
           ),
-        ),
+        },
       ),
+    );
+  }
+
+  void _clear() => setState(_selected.clear);
+
+  Widget _bar(List<StorageEntry> shown, List<StorageEntry> chosen) {
+    final bytes = chosen.fold(0, (sum, entry) => sum + entry.bytes);
+    final size = formatStorage(bytes);
+    return SelectionActionBar(
+      count: chosen.length,
+      onClear: _clear,
+      onSelectAll: () =>
+          setState(() => _selected.addAll([for (final row in shown) row.id])),
+      actions: [
+        wordedGlassAction(
+          context,
+          id: 'selection-remove',
+          symbol: 'trash',
+          icon: FluentIcons.delete_24_regular,
+          title: size,
+          label: '${context.l10n.remove} · $size',
+          color: context.colorScheme.error,
+          onPressed: () => _remove(chosen, bytes),
+        ),
+      ],
     );
   }
 }

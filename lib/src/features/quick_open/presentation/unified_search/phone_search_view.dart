@@ -10,6 +10,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../l10n/shown_names.dart';
 import '../../../../routes/navigation.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
@@ -306,6 +307,17 @@ class PhoneSearchOverlay extends HookConsumerWidget {
     void submit() {
       final q = controller.text;
       if (q.trim().isEmpty) return;
+      // From Sources, Enter searches the title in all of them; the row on
+      // top still filters this page.
+      if (origin == PhoneSearchOrigin.sources) {
+        final title = plainQueryText(q);
+        if (title.isNotEmpty) {
+          leave(
+            () => openGlobalSearch(context, query: title, everySource: true),
+          );
+          return;
+        }
+      }
       // Local mode has no server to search beyond this page.
       if (ref.read(localLibraryActiveProvider) &&
           origin != PhoneSearchOrigin.plain) {
@@ -499,7 +511,7 @@ bool _hasPageMatches(WidgetRef ref, PhoneSearchOrigin origin, String q) {
   if (q.trim().isEmpty) return false;
   return switch (origin) {
     PhoneSearchOrigin.library => _libraryPageHasMatches(
-      ref.read(libraryMangaListProvider).value ?? const [],
+      ref.read(libraryWithFilesProvider).value ?? const [],
       q,
     ),
     PhoneSearchOrigin.history => _historyMatches(
@@ -569,7 +581,7 @@ class _PhoneSearchResults extends ConsumerWidget {
         : const <SourceDto>[];
     final libraryPageMatches = origin == PhoneSearchOrigin.library
         ? _libraryPageHasMatches(
-            ref.watch(libraryMangaListProvider).value ?? const [],
+            ref.watch(libraryWithFilesProvider).value ?? const [],
             query,
           )
         : false;
@@ -692,9 +704,9 @@ class _PhoneSearchResults extends ConsumerWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-              subtitle: (source.language?.displayName).isNotBlank
+              subtitle: source.lang.isNotBlank
                   ? Text(
-                      source.language?.displayName ?? '',
+                      browseGroupName(context.l10n, source.lang.toLowerCase()),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     )
@@ -763,7 +775,7 @@ class _PhoneSearchResults extends ConsumerWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 subtitle: Text(
-                  '${m.user.unreadCount} unread',
+                  context.l10n.unreadCount(m.user.unreadCount),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: context.textTheme.bodySmall,

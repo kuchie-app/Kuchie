@@ -152,9 +152,12 @@ class ReleaseSchedule {
 
     List<DateTime> releaseDays(Iterable<int> stamps) {
       final seen = <int>{};
+      // No time zone starts its day within a quarter of an hour, and chapters
+      // that came in together needn't all be looked up.
+      final quarters = <int>{};
       final days = <DateTime>[];
       for (final stamp in stamps) {
-        if (stamp <= 0) continue;
+        if (stamp <= 0 || !quarters.add(stamp ~/ 900000)) continue;
         final date = DateTime.fromMillisecondsSinceEpoch(stamp);
         final day = DateTime.utc(date.year, date.month, date.day);
         if (day.isAfter(latestPlausibleDay)) continue;
@@ -166,7 +169,7 @@ class ReleaseSchedule {
 
     final uploadDays =
         releaseDays([for (final chapter in chapters) chapter.uploadMs]);
-    final fetchDays =
+    late final fetchDays =
         releaseDays([for (final chapter in chapters) chapter.fetchMs]);
     final List<DateTime>? history = uploadDays.length >= _minReleases
         ? uploadDays

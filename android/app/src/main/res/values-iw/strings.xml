@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reading_widget_name">המשך קריאה</string>
+    <string name="reading_widget_description">המשיכו מהמקום שבו עצרתם.</string>
+    <string name="reading_widget_empty">קראו משהו ב-Kuchie כדי לראות אותו כאן.</string>
+</resources>

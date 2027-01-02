@@ -12,9 +12,11 @@ import 'package:url_launcher/url_launcher.dart';
 import '../widgets/in_app_web_view.dart';
 import 'extensions/custom_extensions.dart';
 import 'misc/toast/toast.dart';
+import 'platform/platform_runtime.dart';
 
 /// Opens a web link inside Kuchie: in iOS's own Safari view, with its Reader,
-/// translation and page menu, and in the in-app WebView elsewhere.
+/// translation and page menu, in the browser's tab on Android, and in the
+/// in-app WebView elsewhere.
 ///
 /// A source's or server's page goes to [openInAppWebView] instead: what is
 /// signed in to there has to reach the extensions, and Safari keeps its
@@ -34,6 +36,15 @@ Future<void> launchUrlInWeb(
         'dark': Theme.of(context).brightness == Brightness.dark,
       });
       if (opened == true || !context.mounted) return;
+    }
+    if (isAndroidRuntime) {
+      // The browser's own tab, over Kuchie. Without a browser that has them,
+      // the in-app WebView below.
+      if (await supportsLaunchMode(LaunchMode.inAppBrowserView) &&
+          await launchUrl(uri!, mode: LaunchMode.inAppBrowserView)) {
+        return;
+      }
+      if (!context.mounted) return;
     }
     return openInAppWebView(context, url, toast: toast);
   }

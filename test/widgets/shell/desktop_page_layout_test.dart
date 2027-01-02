@@ -110,7 +110,7 @@ final HistoryItemDto _historyItem = Fragment$HistoryChapterDto(
 
 class _FakeReadingHistory extends ReadingHistory {
   @override
-  Future<List<HistoryItemDto>?> build() async => [_historyItem];
+  Future<List<HistoryItemDto>?> build({required bool local}) async => [_historyItem];
 }
 
 void main() {
@@ -176,7 +176,7 @@ void main() {
               ).overrideWithValue(
                 AsyncData([for (var i = 1; i <= 6; i++) _manga(id * 100 + i)]),
               ),
-            readingHistoryProvider.overrideWith(_FakeReadingHistory.new),
+            readingHistoryProvider.overrideWith2((_) => _FakeReadingHistory()),
           ],
           child: MaterialApp(
             scrollBehavior: const AppScrollBehavior(),

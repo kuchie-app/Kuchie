@@ -18,6 +18,7 @@ import '../../../features/offline/data/offline_download_providers.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/misc/language_flag.dart';
 import '../../../utils/motion/reduce_motion.dart';
+import '../../../utils/theme/brand.dart';
 import '../../server_image.dart';
 import '../providers/manga_cover_providers.dart';
 
@@ -48,10 +49,13 @@ TextStyle coverBadgeText(Color color) => TextStyle(
 /// Inverse line-height multiplier keeps the emoji line box exactly one strip tall.
 const double _kFlagFontRatio = .7;
 
+/// How far a strip grows with the text size, and its digits with it.
+const double _kMostTextScale = 1.4;
+
 double _stripHeight(BuildContext context) {
   final ratio = (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(
     1.0,
-    1.4,
+    _kMostTextScale,
   );
   return 20 * ratio;
 }
@@ -77,7 +81,8 @@ class MangaBadgesRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final scheme = context.theme.colorScheme;
+    final theme = context.theme;
+    final scheme = theme.colorScheme;
     final height = _stripHeight(context);
 
     if (!showCountBadges) {
@@ -94,8 +99,8 @@ class MangaBadgesRow extends ConsumerWidget {
               segments: [
                 _iconSegment(
                   FluentIcons.library_24_regular,
-                  scheme.primary,
-                  scheme.onPrimary,
+                  theme.accent,
+                  theme.onAccent,
                   height,
                 ),
               ],
@@ -144,11 +149,11 @@ class MangaBadgesRow extends ConsumerWidget {
             return null;
           }
           return unreadMode == UnreadBadgeMode.dot
-              ? _plainSegment(scheme.primary, height)
+              ? _plainSegment(theme.accent, height)
               : _textSegment(
                   '${manga.user.unreadCount.getValueOnNullOrNegative()}',
-                  scheme.primary,
-                  scheme.onPrimary,
+                  theme.accent,
+                  theme.onAccent,
                 );
         case LibraryBadge.downloaded:
           if (!downloadedBadge || !manga.user.downloadCount.isGreaterThan(0)) {
@@ -264,13 +269,26 @@ class MangaBadgesRow extends ConsumerWidget {
 
 _Segment _textSegment(String text, Color background, Color foreground) => (
   decoration: BoxDecoration(color: background),
-  child: Text(
-    text,
-    textAlign: TextAlign.center,
-    style: coverBadgeText(foreground),
-  ),
+  child: _BadgeText(text, foreground),
   fill: false,
 );
+
+class _BadgeText extends StatelessWidget {
+  const _BadgeText(this.text, this.color);
+
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    textAlign: TextAlign.center,
+    style: coverBadgeText(color),
+    textScaler: MediaQuery.textScalerOf(
+      context,
+    ).clamp(maxScaleFactor: _kMostTextScale),
+  );
+}
 
 _Segment _sourcesSegment(int count, ColorScheme scheme, double height) => (
   decoration: BoxDecoration(color: scheme.inverseSurface),
@@ -283,7 +301,7 @@ _Segment _sourcesSegment(int count, ColorScheme scheme, double height) => (
         size: height * .6,
       ),
       const SizedBox(width: 3),
-      Text('$count', style: coverBadgeText(scheme.onInverseSurface)),
+      _BadgeText('$count', scheme.onInverseSurface),
     ],
   ),
   fill: false,
@@ -594,14 +612,15 @@ class MangaBadgePreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = context.theme.colorScheme;
+    final theme = context.theme;
+    final scheme = theme.colorScheme;
     final height = _stripHeight(context);
     final counts = <_Segment>[
       if (sources) _sourcesSegment(2, scheme, height),
       if (unread)
         unreadAsDot
-            ? _plainSegment(scheme.primary, height)
-            : _textSegment('3', scheme.primary, scheme.onPrimary),
+            ? _plainSegment(theme.accent, height)
+            : _textSegment('3', theme.accent, theme.onAccent),
       if (downloaded) _textSegment('5', scheme.tertiary, scheme.onTertiary),
     ];
     return ExcludeSemantics(

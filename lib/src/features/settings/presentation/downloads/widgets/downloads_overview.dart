@@ -6,10 +6,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/motion/motion_tier.dart';
+import '../../../../../utils/platform/platform_runtime.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
+import '../../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../../widgets/emoticons.dart';
 import '../../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../../widgets/ios/ios_settings_group_scope.dart';
+import '../../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../../widgets/scroll_bottom_inset.dart';
 import '../../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
@@ -31,6 +34,39 @@ typedef DownloadedItem = ({
 
 String _recentlyDownloaded(BuildContext context) =>
     localText(context, 'Recently Downloaded', 'Baru Diunduh');
+
+/// Downloads in either mode: what stands above the queue, then the [queue].
+/// Without room for both (large text, a low screen, the keyboard up) the top
+/// scrolls, and the queue keeps a part of the page.
+class DownloadsPageBody extends StatelessWidget {
+  const DownloadsPageBody({super.key, required this.top, required this.queue});
+
+  final List<Widget> top;
+  final Widget queue;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: constraints.maxHeight * .75),
+          child: SingleChildScrollView(
+            primary: false,
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.6,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: top,
+              ),
+            ),
+          ),
+        ),
+        Expanded(child: ListTopFade(child: queue)),
+      ],
+    ),
+  );
+}
 
 /// The row at the top of Downloads that opens [RecentlyDownloadedPage].
 class RecentlyDownloadedRow extends StatelessWidget {
@@ -399,72 +435,89 @@ class _RecentlyDownloadedPageState extends State<RecentlyDownloadedPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
     // Pushed with Navigator, so the back button pops this route rather than
     // following the router.
-    appBar: PreferredSize(
-      preferredSize: const Size.fromHeight(kToolbarHeight),
-      child: detailNavigationBar(
-        context,
-        (leading) =>
-            AppBar(leading: leading, title: Text(_recentlyDownloaded(context))),
-        back: detailBackButton(() => Navigator.of(context).maybePop()),
-      ),
-    ),
-    body: FutureBuilder<List<DownloadedItem>>(
-      future: _items,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return Emoticons(
-            title: localText(
-              context,
-              'Couldn\'t load downloads',
-              'Gagal memuat unduhan',
-            ),
-            button: TextButton(
-              onPressed: _refresh,
-              child: Text(context.l10n.retry),
-            ),
-          );
-        }
-        final items = snapshot.data;
-        if (items == null) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        if (items.isEmpty) {
-          return RefreshIndicator(
-            onRefresh: _refresh,
-            child: LayoutBuilder(
-              builder: (context, constraints) => SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                child: SizedBox(
-                  height: constraints.maxHeight,
-                  child: Emoticons(title: context.l10n.noDownloads),
+    final back = detailBackButton(() => Navigator.of(context).maybePop());
+    final title = Text(_recentlyDownloaded(context));
+    final topBar = showsMergedTopBar(context);
+    return titleTopBarSlot(
+      topBar: topBar,
+      leading: back,
+      title: title,
+      child: ScrollUnderScaffold(
+        appBar: topBar
+            ? null
+            : PreferredSize(
+                preferredSize: const Size.fromHeight(kToolbarHeight),
+                child: detailNavigationBar(
+                  context,
+                  (leading) => AppBar(leading: leading, title: title),
+                  back: back,
                 ),
               ),
-            ),
-          );
-        }
-        final rows = <Widget>[];
-        String? group;
-        for (final item in items) {
-          final label = _dayLabel(context, item.downloadedAt);
-          if (label != group) {
-            group = label;
-            rows.add(_DayHeading(label: label, first: rows.isEmpty));
-          }
-          rows.add(_DownloadedRow(item: item, onRemoved: _refresh));
-        }
-        return RefreshIndicator(
-          onRefresh: _refresh,
-          child: ListView(
-            padding: EdgeInsets.only(bottom: scrollBottomInset(context)),
-            children: rows,
-          ),
-        );
-      },
-    ),
-  );
+        body: FutureBuilder<List<DownloadedItem>>(
+          future: _items,
+          builder: (context, snapshot) {
+            final underBar = topBar ? 0.0 : MediaQuery.paddingOf(context).top;
+            if (snapshot.hasError) {
+              return Emoticons(
+                title: localText(
+                  context,
+                  'Couldn\'t load downloads',
+                  'Gagal memuat unduhan',
+                ),
+                button: TextButton(
+                  onPressed: _refresh,
+                  child: Text(context.l10n.retry),
+                ),
+              );
+            }
+            final items = snapshot.data;
+            if (items == null) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            if (items.isEmpty) {
+              return RefreshIndicator(
+                edgeOffset: underBar,
+                onRefresh: _refresh,
+                child: LayoutBuilder(
+                  builder: (context, constraints) => SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    child: SizedBox(
+                      height: constraints.maxHeight,
+                      child: Emoticons(title: context.l10n.noDownloads),
+                    ),
+                  ),
+                ),
+              );
+            }
+            final rows = <Widget>[];
+            String? group;
+            for (final item in items) {
+              final label = _dayLabel(context, item.downloadedAt);
+              if (label != group) {
+                group = label;
+                rows.add(_DayHeading(label: label, first: rows.isEmpty));
+              }
+              rows.add(_DownloadedRow(item: item, onRemoved: _refresh));
+            }
+            return RefreshIndicator(
+              edgeOffset: underBar,
+              onRefresh: _refresh,
+              child: ListView(
+                padding: EdgeInsets.only(
+                  top: underBar,
+                  bottom: scrollBottomInset(context),
+                ),
+                children: rows,
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
 }
 
 class _DayHeading extends StatelessWidget {
@@ -611,11 +664,17 @@ Future<bool?> pickBackgroundDownloads(
     (
       value: true,
       label: localText(context, 'Enable', 'Aktif'),
-      description: localText(
-        context,
-        'Keep going for the short time iOS allows after you leave Kuchie',
-        'Lanjut selama waktu singkat yang diizinkan iOS setelah keluar Kuchie',
-      ),
+      description: isAndroidRuntime
+          ? localText(
+              context,
+              'Keep going after you leave Kuchie, with a notification',
+              'Lanjut setelah keluar Kuchie, dengan notifikasi',
+            )
+          : localText(
+              context,
+              'Keep going for the short time iOS allows after you leave Kuchie',
+              'Lanjut selama waktu singkat yang diizinkan iOS setelah keluar Kuchie',
+            ),
     ),
     (
       value: false,
@@ -696,6 +755,16 @@ Future<void> showDownloadSettingsHelp(
                           'this is always on.',
                       'Server tetap mengunduh saat Kuchie ditutup, jadi '
                           'setelan ini selalu aktif.',
+                    )
+                  : isAndroidRuntime
+                  ? localText(
+                      sheet,
+                      'Downloads go on after you leave, with their progress '
+                          'in a notification. When this is off, they pause '
+                          'and resume when you come back.',
+                      'Unduhan tetap berjalan setelah keluar, dengan progres '
+                          'di notifikasi. Jika nonaktif, unduhan dijeda lalu '
+                          'lanjut saat kembali.',
                     )
                   : localText(
                       sheet,

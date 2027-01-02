@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/constants/db_keys.dart';
 import 'package:kuchie/src/constants/enum.dart';
+import 'package:kuchie/src/features/library/presentation/library/controller/library_manga_list.dart';
 import 'package:kuchie/src/features/library/presentation/library/widgets/library_manga_grid_view.dart';
 import 'package:kuchie/src/features/local_collection/data/local_library_bridge.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
@@ -24,6 +25,7 @@ void main() {
         overrides: [
           sharedPreferencesProvider.overrideWithValue(prefs),
           localLibraryActiveProvider.overrideWithValue(false),
+          libraryRowsLocalProvider.overrideWithValue(false),
         ],
         child: MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,

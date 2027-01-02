@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../constants/app_sizes.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../utils/platform/platform_runtime.dart';
 
 class BrandPageSeekBar extends StatelessWidget {
   const BrandPageSeekBar({
@@ -21,7 +22,11 @@ class BrandPageSeekBar extends StatelessWidget {
     this.axis = Axis.horizontal,
     this.inverted = false,
     this.capsuleColor,
+    this.percent = false,
   });
+
+  /// Reads as percents of a book, from 0, instead of page numbers.
+  final bool percent;
 
   /// 0-based current page.
   final int currentValue;
@@ -89,10 +94,12 @@ class BrandPageSeekBar extends StatelessWidget {
       fontFeatures: const [ui.FontFeature.tabularFigures()],
     );
     final current = Text(
-      "${(currentValue + 1).clamp(1, maxValue)}",
+      percent
+          ? '${currentValue.clamp(0, lastIndex)}%'
+          : "${(currentValue + 1).clamp(1, maxValue)}",
       style: numStyle,
     );
-    final total = Text("$maxValue", style: numStyle);
+    final total = Text(percent ? '$lastIndex%' : "$maxValue", style: numStyle);
     const thickness = 26.0;
     const gap = SizedBox.square(dimension: 10);
 
@@ -123,7 +130,11 @@ class BrandPageSeekBar extends StatelessWidget {
     return Card(
       color:
           capsuleColor ??
-          context.theme.appBarTheme.backgroundColor?.withValues(alpha: .7),
+          (isAndroidRuntime
+              ? context.theme.colorScheme.surfaceContainer
+              : context.theme.appBarTheme.backgroundColor?.withValues(
+                  alpha: .7,
+                )),
       shape: RoundedRectangleBorder(borderRadius: KBorderRadius.r32.radius),
       child: Padding(
         padding: axis == Axis.horizontal
@@ -201,15 +212,18 @@ class _SeekPainter extends CustomPainter {
     final p2 = horizontal
         ? Offset(pos, cross + half)
         : Offset(cross + half, pos);
-    canvas.drawLine(
-      p1,
-      p2,
-      Paint()
-        ..color = scheme.primary.withValues(alpha: 0.55)
-        ..strokeWidth = mkt + 5
-        ..strokeCap = StrokeCap.round
-        ..maskFilter = const ui.MaskFilter.blur(BlurStyle.normal, 5),
-    );
+    // Material's thumb has no glow.
+    if (!isAndroidRuntime) {
+      canvas.drawLine(
+        p1,
+        p2,
+        Paint()
+          ..color = scheme.primary.withValues(alpha: 0.55)
+          ..strokeWidth = mkt + 5
+          ..strokeCap = StrokeCap.round
+          ..maskFilter = const ui.MaskFilter.blur(BlurStyle.normal, 5),
+      );
+    }
     canvas.drawLine(
       p1,
       p2,

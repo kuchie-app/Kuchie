@@ -19,6 +19,10 @@ import 'route_glass_view.dart';
 
 const _viewType = 'kuchie/apple_glass_segments/control';
 
+/// A row of tabs keeps its height, so its words grow only while they fit.
+Widget fittingTabs(Widget tabs) =>
+    MediaQuery.withClampedTextScaling(maxScaleFactor: 1.5, child: tabs);
+
 class AppleGlassSegments extends StatelessWidget
     implements PreferredSizeWidget {
   const AppleGlassSegments({
@@ -36,7 +40,12 @@ class AppleGlassSegments extends StatelessWidget
     this.selectedColor,
     this.margin = 16,
     this.hug,
+    this.upright = false,
   });
+
+  /// One below the other as [symbols] alone, 48pt each; [labels] are read
+  /// aloud.
+  final bool upright;
 
   /// Room left and right of the control.
   final double margin;
@@ -78,14 +87,19 @@ class AppleGlassSegments extends StatelessWidget
         defaultTargetPlatform != TargetPlatform.iOS ||
         !appleGlassEnabled(context) ||
         MediaQuery.textScalerOf(context).scale(14) > 18) {
-      return fallback;
+      return fittingTabs(fallback);
     }
     final bar = SizedBox(
-      height: preferredSize.height,
+      width: upright ? 48 : null,
+      height: upright ? 48.0 * labels.length : preferredSize.height,
       child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: margin, vertical: 2),
+        padding: EdgeInsets.symmetric(
+          horizontal: upright ? 2 : margin,
+          vertical: 2,
+        ),
         child: _NativeSegments(
-          key: ValueKey(scrollable),
+          key: ValueKey((scrollable, upright)),
+          upright: upright,
           labels: labels,
           symbols: symbols,
           counts: counts,
@@ -102,7 +116,7 @@ class AppleGlassSegments extends StatelessWidget
         ),
       ),
     );
-    if (!(hug ?? context.isLandscapePhone)) return bar;
+    if (upright || !(hug ?? context.isLandscapePhone)) return bar;
     // Only as wide as its labels, in the middle of the wide screen.
     return Align(
       widthFactor: 1,
@@ -156,6 +170,7 @@ class AppleGlassSegments extends StatelessWidget
 class _NativeSegments extends StatefulWidget {
   const _NativeSegments({
     super.key,
+    required this.upright,
     required this.labels,
     required this.symbols,
     required this.counts,
@@ -170,6 +185,8 @@ class _NativeSegments extends StatefulWidget {
     required this.reduceMotion,
     required this.selectedColor,
   });
+
+  final bool upright;
 
   final Color? selectedColor;
 
@@ -188,6 +205,7 @@ class _NativeSegments extends StatefulWidget {
   final bool reduceMotion;
 
   Map<String, Object> get configuration => {
+    if (upright) 'upright': true,
     'labels': labels,
     'symbols': symbols,
     'counts': [for (final count in counts) count ?? -1],

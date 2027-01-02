@@ -9,6 +9,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../graphql/__generated__/schema.graphql.dart';
+import '../../../../routes/navigation.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/app_utils.dart';
@@ -179,9 +180,7 @@ class DownloadsScreen extends HookConsumerWidget {
             final toast = ref.read(toastProvider);
             final repo = ref.read(downloadsRepositoryProvider);
             final result = await AsyncValue.guard(() async {
-              for (final id in visibleErrored) {
-                await repo.removeChapterFromDownloadQueue(id);
-              }
+              await repo.removeChaptersFromDownloadQueue(visibleErrored);
               await repo.addChaptersBatchToDownloadQueue(visibleErrored);
             });
             result.showToastOnError(toast);
@@ -260,9 +259,8 @@ class DownloadsScreen extends HookConsumerWidget {
       current: now == null ? null : '${now.manga.title}, ${now.chapter.name}',
     );
     final iosHeader = settingsUseIOSGroups(context);
-    final body = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
+    final body = DownloadsPageBody(
+      top: [
         // On desktop the header starts on the shared page line.
         Padding(
           padding: EdgeInsets.zero.onDesktopPageLine(context, top: true),
@@ -272,7 +270,7 @@ class DownloadsScreen extends HookConsumerWidget {
               if (iosHeader) queueActions,
               RecentlyDownloadedRow(
                 onTap: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(
+                  AppPageRoute(
                     builder: (_) => RecentlyDownloadedPage(
                       load: () async {
                         ref.invalidate(serverDownloadedTitlesProvider);
@@ -284,6 +282,7 @@ class DownloadsScreen extends HookConsumerWidget {
                             (
                               cover: ServerImage(
                                 imageUrl: title.thumbnailUrl ?? '',
+                                size: const Size(44, 62),
                                 fit: BoxFit.cover,
                               ),
                               title: title.title,
@@ -304,13 +303,11 @@ class DownloadsScreen extends HookConsumerWidget {
             ],
           ),
         ),
-        Expanded(
-          child: _ServerDownloads(
-            downloadsChapterIds: downloadsChapterIds,
-            queueStatus: queueStatus,
-          ),
-        ),
       ],
+      queue: _ServerDownloads(
+        downloadsChapterIds: downloadsChapterIds,
+        queueStatus: queueStatus,
+      ),
     );
     final PreferredSizeWidget? barBottom = !desktop && persistentBox
         ? const PhoneSearchBoxBottom(origin: PhoneSearchOrigin.plain)

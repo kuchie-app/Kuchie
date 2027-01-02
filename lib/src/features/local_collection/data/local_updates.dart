@@ -132,7 +132,7 @@ Future<({List<LocalMangaUpdate> items, int failed})> loadLocalUpdates(
     if (manga == null) return null;
     var unreachable = false;
     final chapters = savedOnly
-        ? await sources.savedChapters(source.id, manga)
+        ? await sources.savedChaptersOf(source, manga)
         : await sources.chapters(
             source.id,
             manga,

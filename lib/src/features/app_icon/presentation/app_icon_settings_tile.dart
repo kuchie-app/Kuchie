@@ -1,9 +1,12 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart'
     show MissingPluginException, PlatformException;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../utils/extensions/custom_extensions.dart';
+import '../../../utils/platform/platform_runtime.dart';
 import '../../../widgets/app_bottom_sheet.dart';
+import '../../local_collection/presentation/local_ui.dart';
 import '../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../data/apple_app_icon.dart';
 
@@ -89,7 +92,7 @@ class _AppIconSheetState extends State<_AppIconSheet> {
       setState(() => _state = state);
     } on PlatformException {
       if (!mounted) return;
-      _report(context.l10n.appIconChangeFailed, isError: true);
+      _report(_changeFailed(context), isError: true);
     } finally {
       _finishAction();
     }
@@ -104,6 +107,21 @@ class _AppIconSheetState extends State<_AppIconSheet> {
     } on PlatformException {
       if (!mounted) return;
       _report(context.l10n.appIconShortcutUnavailable, isError: true);
+    } finally {
+      _finishAction();
+    }
+  }
+
+  Future<void> _addPicture() async {
+    final picture = await FilePicker.pickFile(type: FileType.image);
+    final path = picture?.path;
+    if (path == null || !mounted) return;
+    _beginAction();
+    try {
+      if (await _icons.addPictureShortcut(path) || !mounted) return;
+      _report(_changeFailed(context), isError: true);
+    } on PlatformException {
+      if (mounted) _report(_changeFailed(context), isError: true);
     } finally {
       _finishAction();
     }
@@ -176,7 +194,11 @@ class _AppIconSheetState extends State<_AppIconSheet> {
                     ),
                   ),
                 const Divider(height: 28),
-                _CustomIconSteps(busy: _busy, openShortcuts: _openShortcuts),
+                _CustomIconSteps(
+                  busy: _busy,
+                  openShortcuts: _openShortcuts,
+                  addPicture: _addPicture,
+                ),
               ],
             ),
           ),
@@ -220,13 +242,19 @@ class _IconOption extends StatelessWidget {
   }
 }
 
-/// iOS has no API for an app icon from a picture, so a custom image goes
-/// through a Home Screen shortcut that opens Kuchie.
+/// Neither system takes an app icon from a picture, so a custom image goes on
+/// a Home Screen shortcut that opens Kuchie: made in the Shortcuts app on iOS,
+/// and by Kuchie itself on Android.
 class _CustomIconSteps extends StatelessWidget {
-  const _CustomIconSteps({required this.busy, required this.openShortcuts});
+  const _CustomIconSteps({
+    required this.busy,
+    required this.openShortcuts,
+    required this.addPicture,
+  });
 
   final bool busy;
   final VoidCallback openShortcuts;
+  final VoidCallback addPicture;
 
   @override
   Widget build(BuildContext context) {
@@ -246,22 +274,36 @@ class _CustomIconSteps extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            l10n.appIconCustomSubtitle,
+            isAndroidRuntime
+                ? localText(
+                    context,
+                    'Add a shortcut to Kuchie with your own picture to the Home screen.',
+                    'Tambahkan pintasan Kuchie dengan gambar sendiri ke Layar Utama.',
+                  )
+                : l10n.appIconCustomSubtitle,
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: 12),
-          Text(l10n.appIconShortcutSteps),
-          const SizedBox(height: 12),
-          Semantics(
-            identifier: 'kuchie.app-icon.open-shortcuts',
-            child: FilledButton.tonalIcon(
-              onPressed: busy ? null : openShortcuts,
-              icon: const Icon(Icons.open_in_new_rounded),
-              label: Text(l10n.appIconOpenShortcuts),
+          if (isAndroidRuntime)
+            FilledButton.tonalIcon(
+              onPressed: busy ? null : addPicture,
+              icon: const Icon(Icons.add_photo_alternate_outlined),
+              label: Text(localText(context, 'Choose picture', 'Pilih gambar')),
+            )
+          else ...[
+            Text(l10n.appIconShortcutSteps),
+            const SizedBox(height: 12),
+            Semantics(
+              identifier: 'kuchie.app-icon.open-shortcuts',
+              child: FilledButton.tonalIcon(
+                onPressed: busy ? null : openShortcuts,
+                icon: const Icon(Icons.open_in_new_rounded),
+                label: Text(l10n.appIconOpenShortcuts),
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -281,3 +323,7 @@ class _IconPreview extends StatelessWidget {
     );
   }
 }
+
+String _changeFailed(BuildContext context) => isAndroidRuntime
+    ? context.l10n.errorSomethingWentWrong
+    : context.l10n.appIconChangeFailed;

@@ -6,6 +6,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
@@ -20,6 +21,7 @@ import '../../../../../../utils/theme/brand.dart';
 import '../../../../../../utils/theme/reader_overlay_colors.dart';
 import '../../../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../../../widgets/ios/apple_glass_surface.dart';
+import '../../../../../../widgets/ios/side_bar.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_left_handed_seekbar_tile/reader_left_handed_seekbar_tile.dart';
 import '../../../../domain/chapter/chapter_model.dart';
@@ -281,6 +283,13 @@ class ReaderChromeLayout extends HookConsumerWidget {
           : Brightness.light,
     );
 
+    // Pages that arrive while the reader slides away would hide the bars
+    // again, and nothing shows them after that.
+    final route = ModalRoute.of(context);
+    void systemBars(SystemUiMode mode) {
+      if (route?.isActive ?? true) SystemChrome.setEnabledSystemUIMode(mode);
+    }
+
     // Show OS bars when chrome enters and hide after dismissal; fullscreen off leaves them visible.
     final fullscreen =
         ref.watch(readerFullscreenProvider) ?? DBKeys.readerFullscreen.initial;
@@ -288,12 +297,10 @@ class ReaderChromeLayout extends HookConsumerWidget {
       void onStatus(AnimationStatus status) {
         switch (status) {
           case AnimationStatus.forward:
-            SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+            systemBars(SystemUiMode.edgeToEdge);
             SystemChrome.setSystemUIOverlayStyle(readerOverlayStyle);
           case AnimationStatus.dismissed:
-            SystemChrome.setEnabledSystemUIMode(
-              hiddenChromeUiMode(fullscreen: fullscreen),
-            );
+            systemBars(hiddenChromeUiMode(fullscreen: fullscreen));
           case AnimationStatus.reverse:
           case AnimationStatus.completed:
             break;
@@ -303,7 +310,7 @@ class ReaderChromeLayout extends HookConsumerWidget {
       controller.addStatusListener(onStatus);
 
       // Apply initial OS-bar state explicitly; status listeners fire only on transitions.
-      SystemChrome.setEnabledSystemUIMode(
+      systemBars(
         visibility.value
             ? SystemUiMode.edgeToEdge
             : hiddenChromeUiMode(fullscreen: fullscreen),
@@ -313,12 +320,21 @@ class ReaderChromeLayout extends HookConsumerWidget {
       return () => controller.removeStatusListener(onStatus);
     }, [controller, darkIcons, fullscreen]);
 
+    // A page opened over this one, say another file, left its own bars.
+    final current = ModalRoute.isCurrentOf(context) ?? true;
+    useEffect(() {
+      if (current && !visibility.value) {
+        systemBars(hiddenChromeUiMode(fullscreen: fullscreen));
+      }
+      return null;
+    }, [current]);
+
     useEffect(() {
       void onVisibilityChanged() {
         if (reduceMotion) {
           controller.value = visibility.value ? 1 : 0;
           if (visibility.value) {
-            SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+            systemBars(SystemUiMode.edgeToEdge);
             SystemChrome.setSystemUIOverlayStyle(readerOverlayStyle);
           }
         } else if (visibility.value) {
@@ -351,11 +367,26 @@ class ReaderChromeLayout extends HookConsumerWidget {
         .ifNull(false);
     final showPageNumber = ref.watch(showPageNumberProvider).ifNull(true);
     final safe = MediaQuery.viewPaddingOf(context);
-    final cornerInset = floating && showSideSeekBar
+    // On its side a phone has its camera in the middle of an edge and its
+    // corners free. Upright, what is at a side is in the corner too: a closed
+    // iPhone Duo has its camera and the status bar there, and on its side the
+    // camera is still in a corner. Other iPhones on their side keep the same
+    // room at both ends, the Duo only at that one.
+    final onSide = context.isLandscapePhone;
+    final cornersFree =
+        onSide &&
+        (defaultTargetPlatform != TargetPlatform.iOS ||
+            (safe.left > 0) == (safe.right > 0));
+    final cornerInset = cornersFree && floating && showSideSeekBar
         ? ReaderSideSeekBar.cornerInsetOf(context)
         : 0.0;
-    final sideInset = floating ? ReaderSideSeekBar.inset + cornerInset : 6.0;
-    final short = floating && context.isLandscapePhone;
+    final sideRoom = cornersFree
+        ? EdgeInsets.zero
+        : EdgeInsets.only(left: safe.left, right: safe.right);
+    final sideInset =
+        (floating ? ReaderSideSeekBar.inset + cornerInset : 6.0) +
+        (leftHanded ? sideRoom.left : sideRoom.right);
+    final short = floating && onSide;
     final showMode = useState(modeLabel != null);
     useEffect(() {
       if (modeLabel == null) return null;
@@ -370,9 +401,12 @@ class ReaderChromeLayout extends HookConsumerWidget {
     return ValueListenableBuilder<bool>(
       valueListenable: visibility,
       builder: (context, visible, _) {
-        return ReaderCornerInset(
-          extra: cornerInset,
+        final chrome = ReaderCornerInset(
+          insets: sideRoom + EdgeInsets.symmetric(horizontal: cornerInset),
           child: Stack(
+            // What comes and goes here has a key of its own. Without one the
+            // page number took the top bar's place, and every tap made all the
+            // native glass buttons anew.
             children: [
               // Tint only the page: filters stay below flash and chrome bars.
               const Positioned.fill(child: ReaderColorOverlays()),
@@ -385,6 +419,7 @@ class ReaderChromeLayout extends HookConsumerWidget {
               if (!visible &&
                   ((showPageNumber && pageCount > 0) || modeLabel != null))
                 Positioned(
+                  key: const ValueKey('reader-badges'),
                   left: 0,
                   right: 0,
                   bottom: 0,
@@ -420,6 +455,7 @@ class ReaderChromeLayout extends HookConsumerWidget {
 
               // Measure both top and utils bars so the side seek bar clears expanded controls.
               Positioned(
+                key: const ValueKey('reader-top'),
                 top: 0,
                 left: 0,
                 right: 0,
@@ -447,7 +483,11 @@ class ReaderChromeLayout extends HookConsumerWidget {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            topBar(floating),
+                            _WhileShown(
+                              shown: visible,
+                              animation: controller,
+                              builder: (_) => topBar(floating),
+                            ),
                             if (utilsBar case final toolbar?) toolbar(floating),
                           ],
                         ),
@@ -460,6 +500,7 @@ class ReaderChromeLayout extends HookConsumerWidget {
               // Fade the side seek bar without sliding to avoid fighting seek gestures.
               if (showSideSeekBar)
                 Positioned(
+                  key: const ValueKey('reader-side'),
                   right: leftHanded ? null : sideInset,
                   left: leftHanded ? sideInset : null,
                   // Right under the top bar's outer button.
@@ -487,6 +528,7 @@ class ReaderChromeLayout extends HookConsumerWidget {
                 ),
 
               Positioned(
+                key: const ValueKey('reader-bottom'),
                 bottom: 0,
                 left: 0,
                 right: 0,
@@ -499,7 +541,11 @@ class ReaderChromeLayout extends HookConsumerWidget {
                         begin: const Offset(0, 1),
                         end: Offset.zero,
                       ).animate(slide),
-                      child: bottomBar(floating),
+                      child: _WhileShown(
+                        shown: visible,
+                        animation: controller,
+                        builder: (_) => bottomBar(floating),
+                      ),
                     ),
                   ),
                 ),
@@ -507,7 +553,122 @@ class ReaderChromeLayout extends HookConsumerWidget {
             ],
           ),
         );
+        // A full bar keeps its buttons, also beside an iPhone Duo's camera.
+        if (!floating) return chrome;
+        return SideFrame(
+          edgeToEdge: true,
+          stripBuilder: (strip) => IgnorePointer(
+            ignoring: !visible,
+            child: FadeTransition(
+              opacity: fade,
+              child: onSide ? strip : _ClockShade(child: strip),
+            ),
+          ),
+          child: chrome,
+        );
       },
+    );
+  }
+}
+
+/// Bars that nobody sees stay as they were last built: each page turned while
+/// reading built them and their native glass buttons again. They catch up as
+/// soon as they are called for, and while the reader itself slides in they
+/// wait, as making native glass takes frames from that.
+class _WhileShown extends StatefulWidget {
+  const _WhileShown({
+    required this.shown,
+    required this.animation,
+    required this.builder,
+  });
+
+  final bool shown;
+
+  /// Runs the bars in and out; at 0 they are off the screen.
+  final Animation<double> animation;
+  final WidgetBuilder builder;
+
+  @override
+  State<_WhileShown> createState() => _WhileShownState();
+}
+
+class _WhileShownState extends State<_WhileShown> {
+  Widget? _last;
+  ModalRoute<Object?>? _route;
+  Animation<double>? _page;
+
+  /// A page with heroes is laid out once, unseen, before it slides in.
+  bool get _slidingIn =>
+      _route?.offstage == true || _page?.status == AnimationStatus.forward;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
+    final page = _route?.animation;
+    if (identical(page, _page)) return;
+    _page?.removeStatusListener(_onPage);
+    _page = page?..addStatusListener(_onPage);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _build());
+  }
+
+  void _onPage(AnimationStatus _) => _build();
+
+  void _build() {
+    if (mounted && _last == null && !_slidingIn) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _page?.removeStatusListener(_onPage);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hidden = !widget.shown && widget.animation.isDismissed;
+    if (!hidden) _last = null;
+    if (hidden && _last == null && _slidingIn) return const SizedBox.shrink();
+    return _last ??= widget.builder(context);
+  }
+}
+
+/// A soft shade behind an iPhone Duo's white clock, which stands lower than the
+/// top bar's own shade reaches. Closed on its side a Duo shows no clock.
+class _ClockShade extends StatelessWidget {
+  const _ClockShade({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final bar = SideBar.maybeOf(context);
+    if (bar == null) return child;
+    return Stack(
+      fit: StackFit.expand,
+      clipBehavior: Clip.none,
+      children: [
+        // The clock and the ring below it end 14 above the first button.
+        Positioned(
+          top: bar.top - 94,
+          height: 80,
+          left: (bar.width - 64) / 2,
+          width: 64,
+          child: DecoratedBox(
+            key: const ValueKey('reader-clock-shade'),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(32),
+              boxShadow: [
+                BoxShadow(
+                  color: ReaderOverlayColors.topBarScrim.first,
+                  blurRadius: 24,
+                ),
+              ],
+            ),
+          ),
+        ),
+        child,
+      ],
     );
   }
 }
@@ -518,6 +679,9 @@ class ReaderOverlayBadge extends StatelessWidget {
 
   final String text;
   final bool dark;
+
+  Widget _content(BuildContext context, Color color) =>
+      Text(text, style: context.textTheme.labelMedium?.copyWith(color: color));
 
   @override
   Widget build(BuildContext context) {
@@ -531,11 +695,8 @@ class ReaderOverlayBadge extends StatelessWidget {
           shade: ReaderOverlayColors.glassShade,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-            child: Text(
-              text,
-              style: context.textTheme.labelMedium?.copyWith(
-                color: OnImage.text,
-              ),
+            child: Builder(
+              builder: (context) => _content(context, OnImage.text),
             ),
           ),
         ),
@@ -549,12 +710,7 @@ class ReaderOverlayBadge extends StatelessWidget {
             : readerNavSurface(cs),
         borderRadius: BorderRadius.circular(dark ? 24 : 12),
       ),
-      child: Text(
-        text,
-        style: context.textTheme.labelMedium?.copyWith(
-          color: dark ? OnImage.text : cs.onSurface,
-        ),
-      ),
+      child: _content(context, dark ? OnImage.text : cs.onSurface),
     );
   }
 }

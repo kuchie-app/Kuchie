@@ -1,24 +1,20 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../constants/db_keys.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../routes/router_config.dart';
-import '../../../utils/misc/toast/toast.dart';
 import '../../browse_center/presentation/source/controller/source_controller.dart';
 import '../../manga_book/presentation/manga_details/controller/manga_details_controller.dart';
 import '../../sync/controller/placeholder_adopter.dart';
 import '../../sync/controller/server_chapter_pages.dart';
 import '../../sync/controller/sync_controller.dart';
 import '../../sync/controller/sync_disconnect.dart';
-import '../../sync/controller/sync_scheduler.dart';
 import '../../sync/domain/sync_status.dart';
 import '../data/local_backups.dart';
-import '../data/local_catalog.dart';
 import '../data/local_collection_providers.dart';
 import '../data/local_collection_services.dart';
 import '../data/local_cover_keeper.dart';
@@ -26,6 +22,7 @@ import '../data/local_cover_thumbnail.dart';
 import '../data/local_history_bridge.dart';
 import '../data/local_library_bridge.dart';
 import '../data/local_reading_stats.dart';
+import '../data/local_sources.dart';
 import '../data/local_updates_bridge.dart';
 import 'local_cloudflare_prompt.dart';
 import 'local_source_actions.dart';
@@ -33,8 +30,8 @@ import 'local_ui.dart';
 
 /// Local mode's work behind the shared screens: binds the Library's actions
 /// to this iPhone's catalog, keeps the screens current as the catalog
-/// changes, and starts sync, backups and the extension runtime. It wraps the
-/// main shell, as the Local home did.
+/// changes, and starts backups and the extension runtime. It wraps the main
+/// shell, as the Local home did.
 const _coversShrunkKey = 'local.coversShrunk.v1';
 
 class LocalModeHost extends ConsumerStatefulWidget {
@@ -48,14 +45,10 @@ class LocalModeHost extends ConsumerStatefulWidget {
 
 class _LocalModeHostState extends ConsumerState<LocalModeHost> {
   LocalCollectionServices? _bound;
-  bool _importing = false;
 
   @override
   void initState() {
     super.initState();
-    // Sync runs on its own from here: on opening, when the network comes
-    // back and after reading. A finished cycle shows what it pulled.
-    ref.read(syncSchedulerProvider).start();
     // Disconnected, "Needs server" series whose extension is here become
     // regular ones; the library reloads whenever that happens.
     final adopter = ref.read(placeholderAdopterProvider);
@@ -68,6 +61,7 @@ class _LocalModeHostState extends ConsumerState<LocalModeHost> {
           .finishPendingDisconnect()
           .catchError((Object _) {}),
     );
+    // A finished sync shows what it pulled.
     ref.listenManual(
       syncControllerProvider.select((overview) => overview.status),
       (previous, next) {
@@ -93,7 +87,8 @@ class _LocalModeHostState extends ConsumerState<LocalModeHost> {
     unawaited(_coverAdded?.cancel());
     _coverRepaint?.cancel();
     _pendingRefresh?.cancel();
-    _bound?.downloads.completed.removeListener(_refresh);
+    _downloadsRefresh?.cancel();
+    _bound?.downloads.completed.removeListener(_onDownloaded);
     _bound?.downloads.onSaved = null;
     super.dispose();
   }
@@ -104,7 +99,7 @@ class _LocalModeHostState extends ConsumerState<LocalModeHost> {
 
   void _bind(LocalCollectionServices services) {
     if (identical(_bound, services)) return;
-    _bound?.downloads.completed.removeListener(_refresh);
+    _bound?.downloads.completed.removeListener(_onDownloaded);
     _bound?.downloads.onSaved = null;
     _bound = services;
     // The Library screens, shared with Server mode, open series here.
@@ -112,7 +107,6 @@ class _LocalModeHostState extends ConsumerState<LocalModeHost> {
     actions.downloadSeries = (series) =>
         enqueueLocalSeriesDownloads(services, series);
     actions.changed = _refresh;
-    actions.importManga = () => unawaited(_import(services.catalog));
     // Updates checks every source for new chapters.
     actions.clearHistory = ({seriesId, since}) async {
       await services.catalog.clearHistory(seriesId: seriesId, since: since);
@@ -120,37 +114,47 @@ class _LocalModeHostState extends ConsumerState<LocalModeHost> {
     };
     actions.downloadChapters = (ids) async {
       final registry = ref.read(localChapterRegistryProvider);
-      var failed = 0;
-      for (final id in ids) {
-        final chapter = registry[id];
-        if (chapter == null) {
-          failed++;
-          continue;
-        }
-        try {
-          await enqueueLocalChapterRef(services, chapter);
-        } catch (_) {
-          failed++;
-        }
-      }
-      return failed;
+      final chapters = [for (final id in ids) ?registry[id]];
+      return ids.length -
+          chapters.length +
+          await enqueueLocalChapterRefs(services, chapters);
     };
-    actions.trustExtension = (package, signer) async {
+    actions.trustExtension = (extension) async {
       final context = rootNavigatorKey.currentContext ?? this.context;
       if (!context.mounted) return false;
       return localConfirm(
         context,
         localText(context, 'Untrusted extension', 'Ekstensi tidak tepercaya'),
-        localText(
-          context,
-          '${package.name} ${package.version} is not signed by the key '
-              '${package.repository.host} publishes. Install it only if you '
-              'trust its author.\n\nSigner: $signer',
-          '${package.name} ${package.version} tidak ditandatangani dengan '
-              'kunci yang diterbitkan ${package.repository.host}. Pasang '
-              'hanya jika Anda memercayai pembuatnya.\n\nPenanda tangan: '
-              '$signer',
-        ),
+        switch (extension) {
+          LocalSourceUntrustedException(
+            :final name,
+            :final version,
+            :final signer,
+            :final store?,
+          ) =>
+            localText(
+              context,
+              '$name $version is not signed by the key $store publishes. '
+                  'Install it only if you trust its author.\n\n'
+                  'Signer: $signer',
+              '$name $version tidak ditandatangani dengan kunci yang '
+                  'diterbitkan $store. Pasang hanya jika Anda memercayai '
+                  'pembuatnya.\n\nPenanda tangan: $signer',
+            ),
+          LocalSourceUntrustedException(
+            :final name,
+            :final version,
+            :final signer,
+          ) =>
+            localText(
+              context,
+              '$name $version is not signed by any of your stores. Install '
+                  'it only if you trust its author.\n\nSigner: $signer',
+              '$name $version tidak ditandatangani oleh store mana pun milik '
+                  'Anda. Pasang hanya jika Anda memercayai pembuatnya.\n\n'
+                  'Penanda tangan: $signer',
+            ),
+        },
       );
     };
     actions.checkUpdates = ([categoryId]) {
@@ -180,7 +184,7 @@ class _LocalModeHostState extends ConsumerState<LocalModeHost> {
         if (mounted) ref.read(localCoverEpochProvider.notifier).state++;
       }),
     );
-    services.downloads.completed.addListener(_refresh);
+    services.downloads.completed.addListener(_onDownloaded);
     // A finished chapter ticks off at once on an open series page.
     services.downloads.onSaved = (request) {
       final chapters = mangaChapterListProvider(
@@ -281,9 +285,21 @@ class _LocalModeHostState extends ConsumerState<LocalModeHost> {
 
   Timer? _pendingRefresh;
 
+  Timer? _downloadsRefresh;
+
+  /// An open series page has ticked the chapter off already. While more wait
+  /// the rest follows now and then: reading the whole Library again for each
+  /// of hundreds of chapters made scrolling stutter until the last was saved.
+  void _onDownloaded() {
+    if (!(_bound?.downloads.running ?? false)) return _refresh();
+    _downloadsRefresh ??= Timer(const Duration(seconds: 2), _refresh);
+  }
+
   /// Reloads the shared screens once for a burst of changes (a batch of
   /// downloads finishing), rather than once per change.
   void _refresh() {
+    _downloadsRefresh?.cancel();
+    _downloadsRefresh = null;
     if (!mounted) return;
     _pendingRefresh ??= Timer(const Duration(milliseconds: 250), () {
       _pendingRefresh = null;
@@ -296,45 +312,7 @@ class _LocalModeHostState extends ConsumerState<LocalModeHost> {
     });
   }
 
-  Future<void> _import(LocalCatalog catalog) async {
-    if (_importing) return;
-    _importing = true;
-    try {
-      if (await _importManga(context, catalog) && mounted) {
-        _refresh();
-        _showImportSuccess(context);
-      }
-    } catch (error) {
-      if (mounted) localFailure(context, error);
-    } finally {
-      _importing = false;
-    }
-  }
-
   @override
   Widget build(BuildContext context) =>
       LocalCloudflarePromptHost(child: widget.child);
-}
-
-Future<bool> _importManga(
-  BuildContext context,
-  LocalCatalog catalog, {
-  String? seriesId,
-}) async {
-  // The Darwin picker imports both types as copies, so Files providers retain
-  // ownership of the originals and no security-scoped bookmark is needed.
-  final paths = await FilePicker.pickFileAndDirectoryPaths();
-  if (paths.isEmpty || !context.mounted) return false;
-  for (final path in paths) {
-    if (await FileSystemEntity.type(path) == FileSystemEntityType.directory) {
-      await catalog.importFolder(Directory(path), seriesId: seriesId);
-    } else {
-      await catalog.importArchive(File(path), seriesId: seriesId);
-    }
-  }
-  return true;
-}
-
-void _showImportSuccess(BuildContext context) {
-  showAppNotice(localText(context, 'Import complete.', 'Impor selesai.'));
 }

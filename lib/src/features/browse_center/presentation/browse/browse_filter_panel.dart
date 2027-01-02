@@ -11,7 +11,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../constants/db_keys.dart';
-import '../../../../constants/language_list.dart';
+import '../../../../l10n/shown_names.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../library/presentation/library/widgets/desktop_library_panels.dart';
@@ -175,7 +175,7 @@ class _SourceLanguageChecklist extends ConsumerWidget {
         for (final code in codes)
           _CheckRow(
             value: langMap[code].ifNull(),
-            label: languageMap[code]?.displayName ?? code,
+            label: browseGroupName(context.l10n, code),
             onChanged: (value) => ref
                 .read(sourceFilterLangMapProvider.notifier)
                 .toggleLang(code, value),
@@ -202,7 +202,7 @@ class _ExtensionLanguageChecklist extends ConsumerWidget {
               final isOn = enabled?.contains(code) ?? true;
               return _CheckRow(
                 value: isOn,
-                label: languageMap[code]?.displayName ?? code,
+                label: browseGroupName(context.l10n, code),
                 onChanged: (value) {
                   if (value) {
                     ref

@@ -220,6 +220,6 @@ class AutomaticBackupSection extends ConsumerWidget {
           ),
         ],
       );
-    });
+    }, refresh: () => ref.invalidate(settingsProvider));
   }
 }

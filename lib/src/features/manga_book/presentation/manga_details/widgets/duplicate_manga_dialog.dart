@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../constants/app_sizes.dart';
 import '../../../../../constants/enum.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../utils/theme/brand.dart';
 import '../../../../../widgets/cover_row_section.dart';
 import '../../../../../widgets/hover_tap_target.dart';
 import '../../../../../widgets/manga_cover/grid/manga_cover_grid_tile.dart';
@@ -292,8 +293,8 @@ class _DuplicateCard extends ConsumerWidget {
                     top: 4,
                     child: MangaBadge(
                       text: '${duplicate.user.unreadCount}',
-                      color: context.theme.colorScheme.primary,
-                      textColor: context.theme.colorScheme.onPrimary,
+                      color: context.theme.accent,
+                      textColor: context.theme.onAccent,
                       side: BadgeSide.right,
                     ),
                   ),

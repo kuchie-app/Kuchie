@@ -9,6 +9,7 @@ import 'dart:math' as math;
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:hooks_riverpod/misc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../constants/enum.dart';
@@ -27,49 +28,31 @@ import '../controller/library_manga_list.dart';
 import 'library_filter_segments.dart';
 
 /// Two columns require a bounded height; one column sizes to content.
-class LibraryFilterContent extends ConsumerWidget {
-  const LibraryFilterContent({super.key, this.twoColumns = false});
-
-  final bool twoColumns;
+/// The desktop panel's two columns.
+class LibraryFilterContent extends StatelessWidget {
+  const LibraryFilterContent({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    const right = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        LibraryRatingFilter(),
-        LibraryTrackerSegments(),
-        LibraryCategoryFilter(),
-        LibraryTagFilter(),
-      ],
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const LibraryFilterHeader(),
-        // The tag list shrinks to its minimum before the right column scrolls as a whole.
-        if (twoColumns)
-          const Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(child: LibraryFilterSegments()),
-                ),
-                SizedBox(width: 24),
-                Expanded(child: _FilterRightColumn()),
-              ],
+  Widget build(BuildContext context) => const Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      LibraryFilterHeader(),
+      // The tag list shrinks to its minimum before the right column scrolls as a whole.
+      Expanded(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: SingleChildScrollView(child: LibraryFilterSegments()),
             ),
-          )
-        else ...[
-          const LibraryFilterSegments(),
-          right,
-        ],
-      ],
-    );
-  }
+            SizedBox(width: 24),
+            Expanded(child: _FilterRightColumn()),
+          ],
+        ),
+      ),
+    ],
+  );
 }
 
 enum _FilterRightSlot { fixed, tags }
@@ -111,7 +94,7 @@ class _FilterRightColumn extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final query = useState('');
-    final data = _readTagFilterData(ref, query.value);
+    final data = useLibraryTagFilter(ref, query.value);
     return LayoutBuilder(
       builder: (context, constraints) {
         final viewportHeight = constraints.maxHeight;
@@ -186,73 +169,105 @@ class LibraryFilterHeader extends ConsumerWidget {
   }
 }
 
+typedef LibraryTriFilter = ({
+  String heading,
+  ProviderListenable<bool?> provider,
+  ValueChanged<bool?> onChanged,
+  String? yes,
+  String? no,
+});
+
+/// Every filter that is Any, Yes or No, in the order the panels show them.
+List<LibraryTriFilter> watchLibraryTriFilters(
+  BuildContext context,
+  WidgetRef ref,
+) {
+  final l10n = context.l10n;
+  final options = ref.read(activeLibraryOptionsProvider.notifier);
+  return [
+    (
+      heading: l10n.filterShortDownloaded,
+      provider: activeLibraryOptionsProvider.select((v) => v.downloaded),
+      onChanged: options.downloaded,
+      yes: null,
+      no: null,
+    ),
+    // Like the On device badge: only with a server or sync.
+    if (ref.watch(onDeviceBadgeMeaningfulProvider))
+      (
+        heading: l10n.filterHeaderStorage,
+        provider: libraryMangaFilterOfflineProvider,
+        onChanged: ref.read(libraryMangaFilterOfflineProvider.notifier).update,
+        yes: l10n.filterOptionOnDevice,
+        no: l10n.filterOptionRemote,
+      ),
+    (
+      heading: l10n.filterHeaderReadStatus,
+      provider: activeLibraryOptionsProvider.select((v) => v.unread),
+      onChanged: options.unread,
+      yes: l10n.filterOptionUnread,
+      no: l10n.filterOptionRead,
+    ),
+    (
+      heading: l10n.filterShortStarted,
+      provider: activeLibraryOptionsProvider.select((v) => v.started),
+      onChanged: options.started,
+      yes: null,
+      no: null,
+    ),
+    (
+      heading: l10n.filterShortBookmarked,
+      provider: activeLibraryOptionsProvider.select((v) => v.bookmarked),
+      onChanged: options.bookmarked,
+      yes: null,
+      no: null,
+    ),
+    (
+      heading: l10n.filterShortCompleted,
+      provider: libraryMangaFilterCompletedProvider,
+      onChanged: ref.read(libraryMangaFilterCompletedProvider.notifier).update,
+      yes: null,
+      no: null,
+    ),
+    (
+      heading: l10n.filterShortLewd,
+      provider: libraryMangaFilterLewdProvider,
+      onChanged: ref.read(libraryMangaFilterLewdProvider.notifier).update,
+      yes: null,
+      no: null,
+    ),
+    (
+      heading: l10n.duplicateChapters,
+      provider: activeLibraryOptionsProvider.select((v) => v.duplicate),
+      onChanged: options.duplicate,
+      yes: null,
+      no: null,
+    ),
+  ];
+}
+
 class LibraryFilterSegments extends ConsumerWidget {
   const LibraryFilterSegments({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
+  Widget build(BuildContext context, WidgetRef ref) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      for (final filter in watchLibraryTriFilters(context, ref))
         LibraryTriStateSegment(
-          heading: context.l10n.filterShortDownloaded,
-          provider: activeLibraryOptionsProvider.select((v) => v.downloaded),
-          onChanged: ref.read(activeLibraryOptionsProvider.notifier).downloaded,
+          heading: filter.heading,
+          provider: filter.provider,
+          onChanged: filter.onChanged,
+          includedLabel: filter.yes,
+          excludedLabel: filter.no,
         ),
-        // Like the On device badge: only with a server or sync.
-        if (ref.watch(onDeviceBadgeMeaningfulProvider))
-          LibraryTriStateSegment(
-            heading: context.l10n.filterHeaderStorage,
-            provider: libraryMangaFilterOfflineProvider,
-            onChanged: ref
-                .read(libraryMangaFilterOfflineProvider.notifier)
-                .update,
-            includedLabel: context.l10n.filterOptionOnDevice,
-            excludedLabel: context.l10n.filterOptionRemote,
-          ),
-        LibraryTriStateSegment(
-          heading: context.l10n.filterHeaderReadStatus,
-          provider: activeLibraryOptionsProvider.select((v) => v.unread),
-          onChanged: ref.read(activeLibraryOptionsProvider.notifier).unread,
-          includedLabel: context.l10n.filterOptionUnread,
-          excludedLabel: context.l10n.filterOptionRead,
-        ),
-        LibraryTriStateSegment(
-          heading: context.l10n.filterShortStarted,
-          provider: activeLibraryOptionsProvider.select((v) => v.started),
-          onChanged: ref.read(activeLibraryOptionsProvider.notifier).started,
-        ),
-        LibraryTriStateSegment(
-          heading: context.l10n.filterShortBookmarked,
-          provider: activeLibraryOptionsProvider.select((v) => v.bookmarked),
-          onChanged: ref.read(activeLibraryOptionsProvider.notifier).bookmarked,
-        ),
-        LibraryTriStateSegment(
-          heading: context.l10n.filterShortCompleted,
-          provider: libraryMangaFilterCompletedProvider,
-          onChanged: ref
-              .read(libraryMangaFilterCompletedProvider.notifier)
-              .update,
-        ),
-        LibraryTriStateSegment(
-          heading: context.l10n.filterShortLewd,
-          provider: libraryMangaFilterLewdProvider,
-          onChanged: ref.read(libraryMangaFilterLewdProvider.notifier).update,
-        ),
-        LibraryTriStateSegment(
-          heading: context.l10n.duplicateChapters,
-          provider: activeLibraryOptionsProvider.select((v) => v.duplicate),
-          onChanged: ref.read(activeLibraryOptionsProvider.notifier).duplicate,
-        ),
-        const LibraryEntryFilter(kind: 'status'),
-        const LibraryEntryFilter(kind: 'source'),
-      ],
-    );
-  }
+      const LibraryEntryFilter(kind: 'status'),
+      const LibraryEntryFilter(kind: 'source'),
+    ],
+  );
 }
 
-/// Counts each active tri-state, rating threshold, category/tag filter and per-tracker filter.
 int watchLibraryFilterActiveCount(WidgetRef ref) =>
     ref.watch(libraryFilterActiveCountProvider);
 
@@ -297,41 +312,58 @@ void resetLibraryFilters(WidgetRef ref) {
   }
 }
 
-class LibraryRatingFilter extends ConsumerWidget {
-  const LibraryRatingFilter({super.key});
+/// Tap a star for that rating or higher, and the same one again for any.
+class LibraryRatingStars extends ConsumerWidget {
+  const LibraryRatingStars({super.key, this.gap = 2});
+
+  final double gap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final min = ref.watch(libraryMangaFilterMinRatingProvider) ?? 0;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (int star = 1; star <= 5; star++)
+          Semantics(
+            button: true,
+            selected: star == min,
+            label: '$star/5',
+            child: InkResponse(
+              radius: 18,
+              onTap: () => ref
+                  .read(libraryMangaFilterMinRatingProvider.notifier)
+                  .update(min == star ? 0 : star),
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: gap, vertical: 2),
+                child: Icon(
+                  star <= min
+                      ? FluentIcons.star_24_filled
+                      : FluentIcons.star_24_regular,
+                  size: 22,
+                  color: star <= min
+                      ? brandStarColor(context.theme.brightness)
+                      : context.theme.unselectedWidgetColor,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class LibraryRatingFilter extends StatelessWidget {
+  const LibraryRatingFilter({super.key});
+
+  @override
+  Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
         FilterSectionHeading(context.l10n.minimumRating),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (int star = 1; star <= 5; star++)
-              InkResponse(
-                radius: 18,
-                onTap: () => ref
-                    .read(libraryMangaFilterMinRatingProvider.notifier)
-                    .update(min == star ? 0 : star),
-                child: Padding(
-                  padding: const EdgeInsets.all(2),
-                  child: Icon(
-                    star <= min
-                        ? FluentIcons.star_24_filled
-                        : FluentIcons.star_24_regular,
-                    size: 22,
-                    color: star <= min
-                        ? brandStarColor(context.theme.brightness)
-                        : context.theme.unselectedWidgetColor,
-                  ),
-                ),
-              ),
-          ],
-        ),
+        const LibraryRatingStars(),
       ],
     );
   }
@@ -478,14 +510,15 @@ class LibraryCategoryFilter extends ConsumerWidget {
 /// Three ~36 px rows before the right column starts scrolling as a whole.
 const _minTagListHeight = 112.0;
 
-bool? _nextTagValue(bool? current) {
-  if (current == null) return true;
-  if (current == true) return false;
-  return null;
-}
+/// A tap goes round: show only these, hide these, either.
+bool? nextFilterValue(bool? current) => switch (current) {
+  null => true,
+  true => false,
+  false => null,
+};
 
-class _TagFilterData {
-  const _TagFilterData({
+class LibraryTagFilterData {
+  const LibraryTagFilterData({
     required this.isLoading,
     required this.tags,
     required this.counts,
@@ -506,7 +539,25 @@ class _TagFilterData {
   final VoidCallback clear;
 }
 
-_TagFilterData _readTagFilterData(WidgetRef ref, String rawQuery) {
+/// How many titles have each tag, by its lower-case name. Counted once per
+/// list: a library can hold thousands of titles.
+Map<String, int> _countTags(List<MangaDto>? mangaList) {
+  final counts = <String, int>{};
+  for (final manga in mangaList ?? const <MangaDto>[]) {
+    final tags = {
+      for (final genre in manga.genre) genre.toLowerCase(),
+      for (final tag in (manga.metaData.userTags ?? const <String>[]))
+        tag.toLowerCase(),
+    };
+    for (final tag in tags) {
+      counts[tag] = (counts[tag] ?? 0) + 1;
+    }
+  }
+  return counts;
+}
+
+/// Call from a hook widget.
+LibraryTagFilterData useLibraryTagFilter(WidgetRef ref, String rawQuery) {
   final tagsAsync = ref.watch(libraryTagListProvider);
   final includeSet =
       (ref.watch(libraryFilterTagsIncludeProvider) ?? const <String>[]).toSet();
@@ -521,7 +572,7 @@ _TagFilterData _readTagFilterData(WidgetRef ref, String rawQuery) {
   }
 
   void toggle(String tag) {
-    final next = _nextTagValue(stateFor(tag));
+    final next = nextFilterValue(stateFor(tag));
     final newInclude = Set<String>.from(includeSet)..remove(tag);
     final newExclude = Set<String>.from(excludeSet)..remove(tag);
     if (next == true) newInclude.add(tag);
@@ -543,26 +594,13 @@ _TagFilterData _readTagFilterData(WidgetRef ref, String rawQuery) {
     ref.read(libraryFilterTagsProvider.notifier).update(false);
   }
 
-  final counts = <String, int>{};
-  if (mangaList != null) {
-    for (final manga in mangaList) {
-      final tags = {
-        for (final genre in manga.genre) genre.toLowerCase(),
-        for (final tag in (manga.metaData.userTags ?? const <String>[]))
-          tag.toLowerCase(),
-      };
-      for (final tag in tags) {
-        counts[tag] = (counts[tag] ?? 0) + 1;
-      }
-    }
-  }
-
+  final counts = useMemoized(() => _countTags(mangaList), [mangaList]);
   final allTags = tagsAsync.value ?? const <String>[];
   final q = rawQuery.trim().toLowerCase();
   final tags = q.isEmpty
       ? allTags
       : allTags.where((t) => t.toLowerCase().contains(q)).toList();
-  return _TagFilterData(
+  return LibraryTagFilterData(
     isLoading: tagsAsync.isLoading,
     tags: tags,
     counts: counts,
@@ -660,7 +698,7 @@ class _TagSearchHeader extends StatelessWidget {
 class _TagListView extends StatelessWidget {
   const _TagListView({required this.data, this.shrinkWrap = false});
 
-  final _TagFilterData data;
+  final LibraryTagFilterData data;
   final bool shrinkWrap;
 
   @override
@@ -695,36 +733,8 @@ class _TagListView extends StatelessWidget {
   }
 }
 
-class LibraryTagFilter extends HookConsumerWidget {
-  const LibraryTagFilter({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final query = useState('');
-    final data = _readTagFilterData(ref, query.value);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _TagSearchHeader(onQueryChanged: (value) => query.value = value),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 150),
-          child: _TagListView(data: data, shrinkWrap: true),
-        ),
-      ],
-    );
-  }
-}
-
-/// null ignores a category, true includes, false excludes; any selection enables the filter.
 class CategoryFilterDialog extends ConsumerWidget {
   const CategoryFilterDialog({super.key});
-
-  static bool? _nextValue(bool? current) {
-    if (current == null) return true;
-    if (current == true) return false;
-    return null;
-  }
 
   Widget _leadingIcon(BuildContext context, bool? value) {
     final activeColor = context.theme.colorScheme.primary;
@@ -760,7 +770,7 @@ class CategoryFilterDialog extends ConsumerWidget {
 
     void toggle(int id) {
       final s = id.toString();
-      final next = _nextValue(stateFor(id));
+      final next = nextFilterValue(stateFor(id));
       final newInclude = Set<String>.from(includeSet)..remove(s);
       final newExclude = Set<String>.from(excludeSet)..remove(s);
       if (next == true) newInclude.add(s);
@@ -808,6 +818,27 @@ class CategoryFilterDialog extends ConsumerWidget {
   }
 }
 
+/// What [kind] ('status' or 'source') can be filtered by, by name.
+List<MapEntry<String, String>> libraryEntryLabels(
+  BuildContext context,
+  String kind,
+  List<MangaDto> library,
+) {
+  final labels = kind == 'status'
+      ? {
+          for (final status in MangaStatus.values)
+            status.title: status.toLocale(context),
+        }
+      : {
+          for (final manga in library)
+            manga.sourceId:
+                manga.source?.displayName ??
+                manga.source?.name ??
+                manga.sourceId,
+        };
+  return labels.entries.toList()..sort((a, b) => a.value.compareTo(b.value));
+}
+
 class LibraryEntryFilter extends ConsumerWidget {
   const LibraryEntryFilter({super.key, required this.kind});
   final String kind;
@@ -817,20 +848,7 @@ class LibraryEntryFilter extends ConsumerWidget {
     final options = ref.watch(activeLibraryOptionsProvider);
     final selected = (kind == 'status' ? options.status : options.source)!;
     final all = ref.watch(libraryMangaListProvider).value ?? const [];
-    final labels = kind == 'status'
-        ? {
-            for (final status in MangaStatus.values)
-              status.title: status.toLocale(context),
-          }
-        : {
-            for (final manga in all)
-              manga.sourceId:
-                  manga.source?.displayName ??
-                  manga.source?.name ??
-                  manga.sourceId,
-          };
-    final entries = labels.entries.toList()
-      ..sort((a, b) => a.value.compareTo(b.value));
+    final entries = libraryEntryLabels(context, kind, all);
     return FluentExpansionTile(
       title: Text(
         kind == 'status' ? context.l10n.trackStatus : context.l10n.source,
@@ -846,11 +864,11 @@ class LibraryEntryFilter extends ConsumerWidget {
             title: Text(entry.value),
             onTap: () => ref
                 .read(activeLibraryOptionsProvider.notifier)
-                .entryFilter(kind, entry.key, switch (selected[entry.key]) {
-                  null => true,
-                  true => false,
-                  false => null,
-                }),
+                .entryFilter(
+                  kind,
+                  entry.key,
+                  nextFilterValue(selected[entry.key]),
+                ),
           ),
       ],
     );

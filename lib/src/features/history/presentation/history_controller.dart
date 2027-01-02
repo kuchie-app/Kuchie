@@ -11,6 +11,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../constants/db_keys.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/mixin/shared_preferences_client_mixin.dart';
+import '../../library/data/server_library_changes.dart';
 import '../../library/presentation/library/controller/library_manga_list.dart';
 import '../../library/presentation/library/controller/source_groups.dart';
 import '../../local_collection/data/local_history_bridge.dart';
@@ -24,34 +25,72 @@ import '../domain/history_item.dart';
 
 part 'history_controller.g.dart';
 
+/// What was read, in the Server's library or in this iPhone's ([local]).
+/// Each keeps its own rows: after a switch the other one's series are not
+/// here, so its rows had no cover and opened a page that never loaded.
 @riverpod
 class ReadingHistory extends _$ReadingHistory {
   @override
-  Future<List<HistoryItemDto>?> build() async {
+  Future<List<HistoryItemDto>?> build({required bool local}) async {
     // Local mode: this iPhone's history, in the same shape.
-    if (ref.watch(localLibraryActiveProvider)) {
+    if (local) {
       return (await ref.watch(localHistoryIndexProvider.future)).items;
     }
-    final items = await ref
-        .watch(historyRepositoryProvider)
-        .getReadingHistory();
-    // The provider may be disposed during fetch; keepAlive requires a mounted ref.
-    if (ref.mounted) ref.keepAlive();
-    return items;
+    // Back on the server: its rows show at once, and are read again.
+    ref.listen(localLibraryActiveProvider, (_, away) {
+      if (!away) ref.invalidateSelf();
+    });
+    // What was read on this iPhone reached the server.
+    reloadOnServerLibraryChange(ref);
+    final repository = ref.watch(historyRepositoryProvider);
+    // Reading a file must not ask the server again: its rows join the ones
+    // at hand.
+    ref.listen(fileHistoryProvider, (_, files) {
+      if (_fromServer != null && files.hasValue) state = AsyncData(_merged());
+    });
+    try {
+      _fromServer = await repository.getReadingHistory();
+      // The provider may be disposed during fetch; keepAlive requires a mounted ref.
+      if (ref.mounted) ref.keepAlive();
+      return _merged();
+    } catch (_) {
+      // Files read on this device show without the server.
+      if (ref.mounted && state.value == null) {
+        final files = await ref.read(fileHistoryProvider.future);
+        if (ref.mounted && files.isNotEmpty) state = AsyncData(files);
+      }
+      rethrow;
+    }
   }
+
+  List<HistoryItemDto>? _fromServer;
+
+  /// The server's rows and the imported files', newest first.
+  List<HistoryItemDto> _merged() {
+    final items = _fromServer ?? const <HistoryItemDto>[];
+    final files = ref.mounted ? ref.read(fileHistoryProvider).value : null;
+    if (files == null || files.isEmpty) return items;
+    return [...items, ...files]
+      ..sort((a, b) => _readTime(b).compareTo(_readTime(a)));
+  }
+
+  static int _readTime(HistoryItemDto item) =>
+      item.readAt?.millisecondsSinceEpoch ?? 0;
 
   /// Off the screen at once; the store follows.
   void hide(Set<int> mangaIds) {
     final items = state.value;
     if (items == null) return;
-    state = AsyncData([
-      for (final item in items)
+    List<HistoryItemDto> without(List<HistoryItemDto> rows) => [
+      for (final item in rows)
         if (!mangaIds.contains(item.mangaId)) item,
-    ]);
+    ];
+    if (_fromServer case final rows?) _fromServer = without(rows);
+    state = AsyncData(without(items));
   }
 
   Future<void> refresh() async {
-    if (ref.read(localLibraryActiveProvider)) {
+    if (local) {
       // The spinner stays until the new history is in and laid out, so the
       // list does not rebuild during the slide back.
       ref.invalidate(localHistoryIndexProvider);
@@ -65,7 +104,9 @@ class ReadingHistory extends _$ReadingHistory {
     );
     if (!ref.mounted) return;
     final items = result.asData?.value;
-    if (items != null) state = AsyncData(items);
+    if (items == null) return;
+    _fromServer = items;
+    state = AsyncData(_merged());
   }
 }
 
@@ -133,8 +174,11 @@ List<HistoryItemDto> _asEntries(
 
 @riverpod
 List<HistoryGroup> historyGroupedByDate(Ref ref) {
+  final history = readingHistoryProvider(
+    local: ref.watch(localLibraryActiveProvider),
+  );
   final historyItems = _asEntries(
-    ref.watch(readingHistoryProvider).value ?? [],
+    ref.watch(history).value ?? [],
     ref.watch(sourceGroupsProvider),
     ref.watch(libraryMangaListProvider).value ?? const [],
     ref.watch(combinedSeriesProvider),

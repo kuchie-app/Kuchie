@@ -15,6 +15,8 @@ import '../../utils/desktop/linux_button_layout.dart';
 import '../../utils/extensions/custom_extensions.dart';
 import '../../utils/motion/reduce_motion.dart';
 import '../../utils/platform/platform_runtime.dart';
+import '../ios/side_bar.dart';
+import '../newest_switcher_layout.dart';
 import '../shell/desktop_sidebar.dart';
 import '../shell/sidebar_expanded.dart';
 import 'desktop_brand.dart';
@@ -187,8 +189,43 @@ Widget titleTopBarSlot({
   List<Widget> actions = const [],
   double? minWidth,
   required Widget child,
-}) => Builder(
-  builder: (context) {
+}) => _TitleTopBarSlot(
+  topBar: topBar,
+  leading: leading,
+  title: title,
+  actions: actions,
+  minWidth: minWidth,
+  child: child,
+);
+
+class _TitleTopBarSlot extends StatefulWidget {
+  const _TitleTopBarSlot({
+    required this.topBar,
+    required this.leading,
+    required this.title,
+    required this.actions,
+    required this.minWidth,
+    required this.child,
+  });
+
+  final bool topBar;
+  final Widget? leading;
+  final Widget title;
+  final List<Widget> actions;
+  final double? minWidth;
+  final Widget child;
+
+  @override
+  State<_TitleTopBarSlot> createState() => _TitleTopBarSlotState();
+}
+
+class _TitleTopBarSlotState extends State<_TitleTopBarSlot> {
+  /// The page moves between the shapes below when a phone unfolds.
+  final _pageKey = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) {
+    final page = KeyedSubtree(key: _pageKey, child: widget.child);
     final pane = SettingsPaneScope.maybeOf(context);
     if (pane != null) {
       return Column(
@@ -200,16 +237,16 @@ Widget titleTopBarSlot({
               child: Row(
                 children: [
                   if (pane.nested)
-                    leading ?? BackButton(onPressed: pane.onBack),
+                    widget.leading ?? BackButton(onPressed: pane.onBack),
                   Expanded(
                     child: DefaultTextStyle(
                       style: Theme.of(context).textTheme.titleLarge!,
                       child: pane.tabs != null && !pane.nested
                           ? Text(context.l10n.server)
-                          : title,
+                          : widget.title,
                     ),
                   ),
-                  ...actions,
+                  ...widget.actions,
                   CloseButton(onPressed: pane.onClose),
                 ],
               ),
@@ -219,25 +256,27 @@ Widget titleTopBarSlot({
           Expanded(
             child: Padding(
               padding: const EdgeInsets.only(bottom: 24),
-              child: child,
+              child: page,
             ),
           ),
         ],
       );
     }
-    return topBar
+    return widget.topBar
         ? TopBarSlot(
             content: DesktopTitleSlot(
-              leading: leading,
-              title: title,
-              actions: actions,
+              leading: widget.leading,
+              title: widget.title,
+              actions: widget.actions,
             ),
-            minWidth: minWidth ?? titleTopBarSlotMinWidth(actions.length),
-            child: child,
+            minWidth:
+                widget.minWidth ??
+                titleTopBarSlotMinWidth(widget.actions.length),
+            child: page,
           )
-        : child;
-  },
-);
+        : page;
+  }
+}
 
 const double kDesktopToolbarSlotHPadding = 12.0;
 
@@ -247,34 +286,48 @@ Widget desktopToolbarRow({
   required Widget search,
   required List<Widget> actions,
   Widget? leading,
+  Widget? back,
   int spacedActionCount = 0,
   double gap = kDesktopTopBarGap,
-}) => Padding(
-  padding: const EdgeInsets.symmetric(horizontal: kDesktopToolbarSlotHPadding),
-  child: Row(
-    spacing: gap,
-    crossAxisAlignment: CrossAxisAlignment.center,
-    children: [
-      ?leading,
-      Expanded(
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: kDesktopSearchMaxWidth),
-            child: _desktopToolbarIconTheme(search),
+}) => SideControls(
+  leading: back ?? leading,
+  actions: actions,
+  // The boxes stay beside the search field.
+  staysInBar: (action) =>
+      !SideControls.isIcon(action) &&
+      actions.take(spacedActionCount).contains(action),
+  plain: true,
+  builder: (context, moving, stay) => Padding(
+    padding: const EdgeInsets.symmetric(
+      horizontal: kDesktopToolbarSlotHPadding,
+    ),
+    child: Row(
+      spacing: gap,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        ?(back == null ? moving : leading),
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: kDesktopSearchMaxWidth,
+              ),
+              child: _desktopToolbarIconTheme(search),
+            ),
           ),
         ),
-      ),
-      ...actions.take(spacedActionCount),
-      if (actions.length > spacedActionCount)
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final action in actions.skip(spacedActionCount))
-              _desktopToolbarIconButton(action),
-          ],
-        ),
-    ],
+        ...stay.take(spacedActionCount),
+        if (stay.length > spacedActionCount)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final action in stay.skip(spacedActionCount))
+                _desktopToolbarIconButton(action),
+            ],
+          ),
+      ],
+    ),
   ),
 );
 
@@ -327,27 +380,33 @@ class DesktopTitleSlot extends StatelessWidget {
     // An iPad bar reads like an iPadOS one: the 48pt round back button and
     // a 17pt semibold title.
     final iPad = context.usesTopTabBar;
-    return _desktopToolbarIconTheme(
-      Row(
-        children: [
-          if (leading != null)
-            iPad ? leading! : _desktopToolbarIconButton(leading!),
-          if (leading != null && iPad) const SizedBox(width: 8),
-          Expanded(
-            child: iPad
-                ? DefaultTextStyle.merge(
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    child: title,
-                  )
-                : title,
-          ),
-          ...actions,
-        ],
+    return SideControls(
+      leading: leading,
+      actions: actions,
+      plain: true,
+      builder: (context, back, actions) => _desktopToolbarIconTheme(
+        Row(
+          children: [
+            // Its button gone, the title keeps clear of the screen's corner.
+            if (leading != null && back == null) const SizedBox(width: 12),
+            if (back != null) iPad ? back : _desktopToolbarIconButton(back),
+            if (back != null && iPad) const SizedBox(width: 8),
+            Expanded(
+              child: iPad
+                  ? DefaultTextStyle.merge(
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      child: title,
+                    )
+                  : title,
+            ),
+            ...actions,
+          ],
+        ),
       ),
     );
   }
@@ -497,7 +556,11 @@ class _TopBarSlotState extends ConsumerState<TopBarSlot> {
     for (final page in pages.skip(index + 1)) {
       if (page is! CustomTransitionPage || page.opaque) return true;
     }
-    return false;
+    // A page pushed on the navigator itself is not in [pages]. Only pages
+    // move the one below them, dialogs and menus don't.
+    return index == pages.length - 1 &&
+        route is PageRoute &&
+        !(route.secondaryAnimation?.isDismissed ?? true);
   }
 
   // A covered route with only window pages above it is still visible.
@@ -809,6 +872,7 @@ class _DesktopTopBarState extends ConsumerState<DesktopTopBar> {
     if (entry == null || !visible) return const SizedBox.shrink();
     final key = '$location#${entry.slotKey}';
     return AnimatedSwitcher(
+      layoutBuilder: newestSwitcherLayout,
       duration: context.reduceMotion
           ? Duration.zero
           : const Duration(milliseconds: 150),

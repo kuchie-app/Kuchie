@@ -4,26 +4,25 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../../constants/db_keys.dart';
 import '../../../../../../../constants/enum.dart';
 import '../../../../../../../utils/extensions/custom_extensions.dart';
-import '../../../../../../../utils/motion/reduce_motion.dart';
-import '../../../../../../../widgets/compact_switch.dart';
-import '../../../../../../settings/presentation/reader/widgets/long_strip_width_limit_slider/long_strip_width_limit_slider.dart';
+import '../../../../../../../widgets/panel/panel_rows.dart';
 import '../../../../../../settings/presentation/reader/widgets/reader_auto_webtoon_mode/reader_auto_webtoon_mode.dart';
 import '../../../../../../settings/presentation/reader/widgets/reader_mode_tile/reader_mode_tile.dart';
 import '../../../../../../settings/presentation/reader/widgets/reader_navigation_layout_tile/reader_navigation_layout_tile.dart';
-import '../../../../../../settings/presentation/reader/widgets/reader_padding_slider/reader_padding_slider.dart';
 import '../../../../../../settings/presentation/reader/widgets/reader_tap_invert/reader_tap_invert.dart';
+import '../../../../../domain/manga/manga_model.dart';
 import '../../../../manga_details/controller/manga_details_controller.dart';
 import '../../../controller/auto_webtoon.dart';
 import '../../../controller/reader_mode_adapter.dart';
 import '../../../controller/reader_settings_model.dart';
 import '../../../utils/reader_mode_kind.dart';
-import 'int_slider_tile.dart';
+import '../reader_panel_rows.dart';
 
 /// The mode automatic webtoon detection picks for this series, or null when
 /// it is off or the series is not a webtoon.
@@ -42,6 +41,8 @@ ReaderMode? sessionAutoMode(
     seriesMode: settings.readerMode,
     genres: localFormat?.genres ?? manga?.genre,
     sourceName: localFormat?.sourceName ?? manga?.source?.name,
+    appMode: ref.watch(readerModeKeyProvider)?.appWide,
+    rightToLeft: manga?.readsRightToLeft,
   );
 }
 
@@ -132,117 +133,107 @@ class ReadingModeTab extends ConsumerWidget {
             : ref.watch(pagedTapInvertKeyProvider)) ??
         TapInvert.none;
 
-    return ListView(
-      primary: false,
-      padding: const EdgeInsets.only(bottom: 12),
+    return PanelScroll(
       children: [
-        _GroupHeading(context.l10n.general, separate: false),
-        _SectionLabel(context.l10n.readerSectionReadingMode),
-        _ChipRow(
+        PanelHeading(context.l10n.general),
+        PanelCard(
           children: [
-            for (final chip in ReadingModeChip.values)
+            PanelMenuRow<ReadingModeChip?>(
+              title: context.l10n.readerSectionReadingMode,
               // Default only meant "follow Settings"; the choice is now Settings itself.
-              if (chip != ReadingModeChip.defaultChip)
-                FilterChip(
-                  selected: storedChip == chip,
-                  showCheckmark: false,
-                  label: Text(chip.toLocale(context)),
-                  onSelected: (_) => model.setReaderMode(
-                    ReaderModeAdapter.fromChip(chip),
-                    overrideAuto: autoApplies,
-                  ),
-                ),
-            if (storedChip == null)
-              FilterChip(
-                selected: true,
-                showCheckmark: false,
-                label: Text(context.l10n.readerModeChipLegacyContinuous),
-                onSelected: (_) {},
+              options: [
+                for (final chip in ReadingModeChip.values)
+                  if (chip != ReadingModeChip.defaultChip)
+                    (chip, chip.toLocale(context)),
+              ],
+              value: storedChip,
+              valueLabel: storedChip == null
+                  ? context.l10n.readerModeChipLegacyContinuous
+                  : storedChip.toLocale(context),
+              onChanged: (chip) => model.setReaderMode(
+                ReaderModeAdapter.fromChip(chip!),
+                overrideAuto: autoApplies,
               ),
+            ),
+            // Auto mode still opens manhwa, manhua and webtoons as webtoons.
+            PanelSwitchRow(
+              title: context.l10n.autoWebtoonMode,
+              subtitle: context.l10n.autoWebtoonModeSubtitle,
+              value: autoWebtoon,
+              onChanged: ref.read(autoWebtoonModeProvider.notifier).update,
+            ),
+            _MenuRow(
+              title: context.l10n.readerSectionRotation,
+              values: ReaderOrientation.values,
+              labelOf: (orientation) => orientation.toLocale(context),
+              value: settings.readerOrientation,
+              onChanged: model.setReaderOrientation,
+            ),
+            _MenuRow(
+              title: context.l10n.readerSectionTapZones,
+              values: ReaderNavigationLayout.displayOrder,
+              labelOf: (layout) => layout.toLocale(context),
+              value: tapZones,
+              onChanged: (layout) =>
+                  model.setNavigationLayout(layout, longStrip: longStripViewer),
+            ),
+            if (resolvedNav != ReaderNavigationLayout.disabled)
+              _MenuRow(
+                title: context.l10n.readerSectionTapInvert,
+                values: TapInvert.values,
+                labelOf: (invert) => invert.toLocale(context),
+                value: tapInvert,
+                onChanged: (invert) =>
+                    model.setTapInvert(invert, longStrip: longStripViewer),
+              ),
+            ReaderSidePaddingRow(
+              longStrip: longStripViewer,
+              landscape: context.isLandscape,
+            ),
           ],
         ),
-        // Auto mode still opens manhwa, manhua and webtoons as webtoons.
-        CompactSwitchListTile(
-          title: Text(context.l10n.autoWebtoonMode),
-          subtitle: Text(context.l10n.autoWebtoonModeSubtitle),
-          value: autoWebtoon,
-          onChanged: ref.read(autoWebtoonModeProvider.notifier).update,
-        ),
-        _SectionLabel(context.l10n.readerSectionRotation),
-        _ChipRow(
-          children: [
-            for (final orientation in ReaderOrientation.values)
-              FilterChip(
-                selected: settings.readerOrientation == orientation,
-                showCheckmark: false,
-                label: Text(orientation.toLocale(context)),
-                onSelected: (_) => model.setReaderOrientation(orientation),
-              ),
-          ],
-        ),
-        _SectionLabel(context.l10n.readerSectionTapZones),
-        _ChipRow(
-          children: [
-            for (final layout in ReaderNavigationLayout.displayOrder)
-              FilterChip(
-                selected: tapZones == layout,
-                showCheckmark: false,
-                label: Text(layout.toLocale(context)),
-                onSelected: (_) => model.setNavigationLayout(
-                  layout,
-                  longStrip: longStripViewer,
-                ),
-              ),
-          ],
-        ),
-        if (resolvedNav != ReaderNavigationLayout.disabled) ...[
-          _SectionLabel(context.l10n.readerSectionTapInvert),
-          _ChipRow(
-            children: [
-              for (final invert in TapInvert.values)
-                FilterChip(
-                  selected: tapInvert == invert,
-                  showCheckmark: false,
-                  label: Text(invert.toLocale(context)),
-                  onSelected: (_) =>
-                      model.setTapInvert(invert, longStrip: longStripViewer),
-                ),
-            ],
-          ),
-        ],
-        ReaderSidePaddingSlider(
-          showIcon: true,
-          longStrip: longStripViewer,
-          landscape: context.isLandscape,
-        ),
-        _GroupHeading(
+        PanelHeading(
           isLongStrip
               ? context.l10n.readerGroupWebtoonViewer
               : context.l10n.readerGroupPagerViewer,
         ),
-        AnimatedSwitcher(
-          duration: context.reduceMotion
-              ? Duration.zero
-              : const Duration(milliseconds: 200),
-          child: isLongStrip
-              ? _LongStripSection(
-                  key: const ValueKey('longStrip'),
-                  mangaId: mangaId,
-                  localSeriesId: localSeriesId,
-                )
-              : _PagedSection(
-                  key: const ValueKey('paged'),
-                  mangaId: mangaId,
-                  localSeriesId: localSeriesId,
-                ),
-        ),
+        if (isLongStrip)
+          _LongStripSection(mangaId: mangaId, localSeriesId: localSeriesId)
+        else
+          _PagedSection(mangaId: mangaId, localSeriesId: localSeriesId),
       ],
     );
   }
 }
 
+/// A [PanelMenuRow] over the values of an enum.
+class _MenuRow<T> extends StatelessWidget {
+  const _MenuRow({
+    required this.title,
+    required this.values,
+    required this.labelOf,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String title;
+  final List<T> values;
+  final String Function(T value) labelOf;
+  final T value;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) => PanelMenuRow<T>(
+    title: title,
+    options: [for (final value in values) (value, labelOf(value))],
+    value: value,
+    valueLabel: labelOf(value),
+    onChanged: onChanged,
+  );
+}
+
 class _PagedSection extends ConsumerWidget {
-  const _PagedSection({super.key, required this.mangaId, this.localSeriesId});
+  const _PagedSection({required this.mangaId, this.localSeriesId});
 
   final int mangaId;
   final String? localSeriesId;
@@ -258,142 +249,113 @@ class _PagedSection extends ConsumerWidget {
         localSeriesId: localSeriesId,
       ).notifier,
     );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return PanelCard(
       children: [
-        _SectionLabel(context.l10n.imageScaleType),
-        _ChipRow(
-          children: [
-            for (final scale in ImageScaleType.values)
-              FilterChip(
-                selected: settings.imageScaleType == scale,
-                showCheckmark: false,
-                label: Text(scale.toLocale(context)),
-                onSelected: (_) => model.setImageScaleType(scale),
-              ),
-          ],
+        _MenuRow(
+          title: context.l10n.imageScaleType,
+          values: ImageScaleType.values,
+          labelOf: (scale) => scale.toLocale(context),
+          value: settings.imageScaleType,
+          onChanged: model.setImageScaleType,
         ),
-        _SectionLabel(context.l10n.pageLayout),
-        _ChipRow(
-          children: [
-            for (final layout in PageLayout.values)
-              FilterChip(
-                selected: settings.pageLayout == layout,
-                showCheckmark: false,
-                label: Text(layout.toLocale(context)),
-                onSelected: (_) => model.setPageLayout(layout),
-              ),
-          ],
+        _MenuRow(
+          title: context.l10n.pageLayout,
+          values: PageLayout.values,
+          labelOf: (layout) => layout.toLocale(context),
+          value: settings.pageLayout,
+          onChanged: model.setPageLayout,
         ),
-        _SectionLabel(context.l10n.centerMarginType),
-        _ChipRow(
-          children: [
-            for (final margin in CenterMarginType.values)
-              FilterChip(
-                selected: settings.centerMarginType == margin,
-                showCheckmark: false,
-                label: Text(margin.toLocale(context)),
-                onSelected: (_) => model.setCenterMarginType(margin),
-              ),
-          ],
+        _MenuRow(
+          title: context.l10n.centerMarginType,
+          values: CenterMarginType.values,
+          labelOf: (margin) => margin.toLocale(context),
+          value: settings.centerMarginType,
+          onChanged: model.setCenterMarginType,
         ),
-        IntSliderTile(
+        PanelSliderRow(
           title: context.l10n.autoAdvanceInterval,
-          valueLabel: context.l10n.autoScrollSeconds(
-            settings.autoAdvanceIntervalSeconds,
-          ),
-          value: settings.autoAdvanceIntervalSeconds,
+          value: settings.autoAdvanceIntervalSeconds.toDouble(),
           min: 1,
           max: 30,
-          onChanged: model.setAutoAdvanceIntervalSeconds,
+          divisions: 29,
+          labelOf: (value) => context.l10n.autoScrollSeconds(value.round()),
+          onChanged: (value) =>
+              model.setAutoAdvanceIntervalSeconds(value.round()),
         ),
-        CompactSwitchListTile(
-          controlAffinity: ListTileControlAffinity.trailing,
-          title: Text(context.l10n.smallerTapZones),
+        PanelSwitchRow(
+          title: context.l10n.smallerTapZones,
           value: settings.smallerTapZones,
           onChanged: model.setSmallerTapZones,
         ),
-        CompactSwitchListTile(
-          controlAffinity: ListTileControlAffinity.trailing,
-          title: Text(context.l10n.cropBorders),
+        PanelSwitchRow(
+          title: context.l10n.cropBorders,
           value: settings.cropBorders,
           onChanged: model.setCropBorders,
         ),
-        CompactSwitchListTile(
-          controlAffinity: ListTileControlAffinity.trailing,
-          title: Text(context.l10n.splitWidePages),
+        PanelSwitchRow(
+          title: context.l10n.splitWidePages,
           value: settings.dualPageSplitPaged,
           onChanged: model.setDualPageSplitPaged,
         ),
         if (settings.dualPageSplitPaged)
-          _SubSwitchTile(
+          PanelSwitchRow(
             title: context.l10n.invertSplitPagesPlacement,
             value: settings.dualPageInvertPaged,
             onChanged: model.setDualPageInvertPaged,
           ),
-        CompactSwitchListTile(
-          controlAffinity: ListTileControlAffinity.trailing,
-          title: Text(context.l10n.rotateWidePagesToFit),
+        PanelSwitchRow(
+          title: context.l10n.rotateWidePagesToFit,
           value: settings.rotateWidePages,
           onChanged: model.setRotateWidePages,
         ),
         if (settings.rotateWidePages)
-          _SubSwitchTile(
+          PanelSwitchRow(
             title: context.l10n.invertWidePageRotation,
             value: settings.rotateWideInvert,
             onChanged: model.setRotateWideInvert,
           ),
-        CompactSwitchListTile(
-          controlAffinity: ListTileControlAffinity.trailing,
-          title: Text(context.l10n.animatePageTransitions),
+        PanelSwitchRow(
+          title: context.l10n.animatePageTransitions,
           value: settings.animatePageTransitions,
           onChanged: model.setAnimatePageTransitions,
         ),
-        CompactSwitchListTile(
-          controlAffinity: ListTileControlAffinity.trailing,
-          title: Text(context.l10n.invertDoublePages),
+        PanelSwitchRow(
+          title: context.l10n.invertDoublePages,
           value: settings.invertDoublePages,
           onChanged: model.setInvertDoublePages,
         ),
-        CompactSwitchListTile(
-          controlAffinity: ListTileControlAffinity.trailing,
-          title: Text(context.l10n.offsetDoublePages),
+        PanelSwitchRow(
+          title: context.l10n.offsetDoublePages,
           value: settings.offsetDoublePages,
           onChanged: model.setOffsetDoublePages,
         ),
-        CompactSwitchListTile(
-          controlAffinity: ListTileControlAffinity.trailing,
-          title: Text(context.l10n.dualPageSpreadInLandscape),
+        PanelSwitchRow(
+          title: context.l10n.dualPageSpreadInLandscape,
           value: settings.trueDualPageSpread,
           onChanged: model.setTrueDualPageSpread,
         ),
-        CompactSwitchListTile(
-          controlAffinity: ListTileControlAffinity.trailing,
-          title: Text(context.l10n.doubleTapToZoom),
+        PanelSwitchRow(
+          title: context.l10n.doubleTapToZoom,
           value: settings.pagedDoubleTapToZoom,
           onChanged: model.setPagedDoubleTapToZoom,
         ),
-        CompactSwitchListTile(
-          controlAffinity: ListTileControlAffinity.trailing,
-          title: Text(context.l10n.pinchToZoom),
+        PanelSwitchRow(
+          title: context.l10n.pinchToZoom,
           value: settings.pagedPinchToZoom,
           onChanged: model.setPagedPinchToZoom,
         ),
-        CompactSwitchListTile(
-          controlAffinity: ListTileControlAffinity.trailing,
-          title: Text(context.l10n.disableZoomIn),
+        PanelSwitchRow(
+          title: context.l10n.disableZoomIn,
           value: settings.disableZoomIn,
           onChanged: model.setDisableZoomIn,
         ),
-        CompactSwitchListTile(
-          controlAffinity: ListTileControlAffinity.trailing,
-          title: Text(context.l10n.disableZoomOut),
+        PanelSwitchRow(
+          title: context.l10n.disableZoomOut,
           value: settings.pagedDisableZoomOut,
           onChanged: model.setPagedDisableZoomOut,
         ),
-        CompactSwitchListTile(
-          controlAffinity: ListTileControlAffinity.trailing,
-          title: Text(context.l10n.navigateToPan),
+        PanelSwitchRow(
+          title: context.l10n.navigateToPan,
           value: settings.navigateToPan,
           onChanged: model.setNavigateToPan,
         ),
@@ -403,11 +365,7 @@ class _PagedSection extends ConsumerWidget {
 }
 
 class _LongStripSection extends ConsumerWidget {
-  const _LongStripSection({
-    super.key,
-    required this.mangaId,
-    this.localSeriesId,
-  });
+  const _LongStripSection({required this.mangaId, this.localSeriesId});
 
   final int mangaId;
   final String? localSeriesId;
@@ -423,24 +381,17 @@ class _LongStripSection extends ConsumerWidget {
         localSeriesId: localSeriesId,
       ).notifier,
     );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return PanelCard(
       children: [
-        _SectionLabel(context.l10n.webtoonScaleType),
-        _ChipRow(
-          children: [
-            for (final scale in WebtoonScaleType.values)
-              FilterChip(
-                selected: settings.webtoonScaleType == scale,
-                showCheckmark: false,
-                label: Text(scale.toLocale(context)),
-                onSelected: (_) => model.setWebtoonScaleType(scale),
-              ),
-          ],
+        _MenuRow(
+          title: context.l10n.webtoonScaleType,
+          values: WebtoonScaleType.values,
+          labelOf: (scale) => scale.toLocale(context),
+          value: settings.webtoonScaleType,
+          onChanged: model.setWebtoonScaleType,
         ),
-        LongStripWidthLimitSlider(
-          // Greyed under Original size: native-size pages never widen, so a
-          // width cap has nothing to do.
+        // Original size never widens a page, so there is nothing to limit.
+        _WidthLimitRow(
           enabled: settings.webtoonScaleType != WebtoonScaleType.originalSize,
           usePixels: settings.longStripWidthLimitUsePixels,
           percent: settings.longStripWidthLimitPercent,
@@ -449,67 +400,55 @@ class _LongStripSection extends ConsumerWidget {
           onPercentCommitted: model.setLongStripWidthLimitPercent,
           onPxCommitted: model.setLongStripWidthLimitPx,
         ),
-        CompactSwitchListTile(
-          controlAffinity: ListTileControlAffinity.trailing,
-          title: Text(context.l10n.smallerTapZones),
+        PanelSwitchRow(
+          title: context.l10n.smallerTapZones,
           value: settings.smallerTapZones,
           onChanged: model.setSmallerTapZones,
         ),
-        CompactSwitchListTile(
-          controlAffinity: ListTileControlAffinity.trailing,
-          title: Text(context.l10n.cropBorders),
+        PanelSwitchRow(
+          title: context.l10n.cropBorders,
           value: settings.cropBordersWebtoon,
           onChanged: model.setCropBordersWebtoon,
         ),
-        CompactSwitchListTile(
-          controlAffinity: ListTileControlAffinity.trailing,
-          title: Text(context.l10n.smoothAutoScroll),
+        PanelSwitchRow(
+          title: context.l10n.smoothAutoScroll,
           value: settings.smoothAutoScroll,
           onChanged: model.setSmoothAutoScroll,
         ),
-        IntSliderTile(
+        PanelSliderRow(
           title: context.l10n.autoScrollInterval,
-          valueLabel: context.l10n.autoScrollSeconds(
-            settings.autoScrollIntervalSeconds,
-          ),
-          value: settings.autoScrollIntervalSeconds,
+          value: settings.autoScrollIntervalSeconds.toDouble(),
           min: 1,
           max: 30,
-          onChanged: model.setAutoScrollIntervalSeconds,
+          divisions: 29,
+          labelOf: (value) => context.l10n.autoScrollSeconds(value.round()),
+          onChanged: (value) =>
+              model.setAutoScrollIntervalSeconds(value.round()),
         ),
-        _SectionLabel(context.l10n.scrollAmount),
-        _ChipRow(
-          children: [
-            for (final amount in ReaderScrollAmount.values)
-              FilterChip(
-                selected: settings.readerScrollAmount == amount,
-                showCheckmark: false,
-                label: Text(amount.toLocale(context)),
-                onSelected: (_) => model.setReaderScrollAmount(amount),
-              ),
-          ],
+        _MenuRow(
+          title: context.l10n.scrollAmount,
+          values: ReaderScrollAmount.values,
+          labelOf: (amount) => amount.toLocale(context),
+          value: settings.readerScrollAmount,
+          onChanged: model.setReaderScrollAmount,
         ),
-        CompactSwitchListTile(
-          controlAffinity: ListTileControlAffinity.trailing,
-          title: Text(context.l10n.animatePageTransitions),
+        PanelSwitchRow(
+          title: context.l10n.animatePageTransitions,
           value: settings.animatePageTransitions,
           onChanged: model.setAnimatePageTransitions,
         ),
-        CompactSwitchListTile(
-          controlAffinity: ListTileControlAffinity.trailing,
-          title: Text(context.l10n.doubleTapToZoom),
+        PanelSwitchRow(
+          title: context.l10n.doubleTapToZoom,
           value: settings.longStripDoubleTapToZoom,
           onChanged: model.setLongStripDoubleTapToZoom,
         ),
-        CompactSwitchListTile(
-          controlAffinity: ListTileControlAffinity.trailing,
-          title: Text(context.l10n.pinchToZoom),
+        PanelSwitchRow(
+          title: context.l10n.pinchToZoom,
           value: settings.longStripPinchToZoom,
           onChanged: model.setLongStripPinchToZoom,
         ),
-        CompactSwitchListTile(
-          controlAffinity: ListTileControlAffinity.trailing,
-          title: Text(context.l10n.disableZoomOut),
+        PanelSwitchRow(
+          title: context.l10n.disableZoomOut,
           value: settings.longStripDisableZoomOut,
           onChanged: model.setLongStripDisableZoomOut,
         ),
@@ -518,93 +457,75 @@ class _LongStripSection extends ConsumerWidget {
   }
 }
 
-class _SubSwitchTile extends StatelessWidget {
-  const _SubSwitchTile({
-    required this.title,
-    required this.value,
-    required this.onChanged,
+/// How wide a long strip may get, in % of the screen or in pixels. The strip
+/// is laid out again only once the slider is let go.
+class _WidthLimitRow extends HookWidget {
+  const _WidthLimitRow({
+    required this.enabled,
+    required this.usePixels,
+    required this.percent,
+    required this.px,
+    required this.onUnitChanged,
+    required this.onPercentCommitted,
+    required this.onPxCommitted,
   });
 
-  final String title;
-  final bool value;
-  final ValueChanged<bool> onChanged;
+  final bool enabled;
+  final bool usePixels;
+  final int percent;
+  final int px;
+  final ValueChanged<bool> onUnitChanged;
+  final ValueChanged<int> onPercentCommitted;
+  final ValueChanged<int> onPxCommitted;
 
   @override
   Widget build(BuildContext context) {
-    return CompactSwitchListTile(
-      controlAffinity: ListTileControlAffinity.trailing,
-      contentPadding: const EdgeInsetsDirectional.only(start: 32, end: 16),
-      title: Text(title),
-      value: value,
-      onChanged: onChanged,
-    );
-  }
-}
-
-class _GroupHeading extends StatelessWidget {
-  const _GroupHeading(this.text, {this.separate = true});
-
-  final String text;
-  final bool separate;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16, separate ? 14 : 6, 16, 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (separate) ...[
-            const Divider(height: 1),
-            const SizedBox(height: 12),
+    final l10n = context.l10n;
+    final drag = useState<double?>(null);
+    useEffect(() {
+      drag.value = null;
+      return null;
+    }, [usePixels, enabled]);
+    // Older saved values may lie outside the slider or between its steps.
+    final saved = usePixels
+        ? ((px.clamp(200, 2000) - 200) / 50).round() * 50 + 200
+        : percent.clamp(10, 100);
+    final rows = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        PanelSegmentRow<bool>(
+          title: l10n.longStripWidthLimit,
+          options: [
+            (false, l10n.longStripWidthLimitUnitPercent),
+            (true, l10n.longStripWidthLimitUnitPixels),
           ],
-          Semantics(
-            header: true,
-            child: Text(
-              text,
-              style: context.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-        child: Text(
-          text,
-          style: context.textTheme.labelLarge?.copyWith(
-            color: context.colorScheme.onSurfaceVariant,
-          ),
+          value: usePixels,
+          onChanged: onUnitChanged,
         ),
-      ),
+        PanelSliderRow(
+          semanticLabel: l10n.longStripWidthLimit,
+          value: drag.value ?? saved.toDouble(),
+          min: usePixels ? 200 : 10,
+          max: usePixels ? 2000 : 100,
+          divisions: usePixels ? 36 : 90,
+          labelOf: (value) => usePixels
+              ? l10n.longStripWidthLimitPx(value.round())
+              : value >= 100
+              ? l10n.longStripWidthLimitFullWidth
+              : l10n.longStripWidthLimitPercent(value.round()),
+          onChanged: enabled ? (value) => drag.value = value : null,
+          onChangeEnd: (value) {
+            (usePixels ? onPxCommitted : onPercentCommitted)(value.round());
+            drag.value = null;
+          },
+        ),
+      ],
     );
-  }
-}
-
-class _ChipRow extends StatelessWidget {
-  const _ChipRow({required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      child: Wrap(spacing: 8, runSpacing: 4, children: children),
-    );
+    return enabled
+        ? rows
+        : Semantics(
+            enabled: false,
+            child: IgnorePointer(child: Opacity(opacity: .38, child: rows)),
+          );
   }
 }

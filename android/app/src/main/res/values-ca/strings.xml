@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reading_widget_name">Continua llegint</string>
+    <string name="reading_widget_description">Reprèn on ho vas deixar.</string>
+    <string name="reading_widget_empty">Llegeix alguna cosa a Kuchie per veure-la aquí.</string>
+</resources>

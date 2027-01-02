@@ -43,8 +43,9 @@ fi
 printf '%s\n' "$port" > "$data_dir/runtime.port"
 
 # Restart the host when its sources change, so it always matches this build.
-stamp="$(cat "$runtime_source/ExtensionRuntime.java" "$runtime_source/DexJarCache.java" \
+stamp="$(cat "$runtime_source/model/"*.java "$runtime_source/SourceFrames.java" "$runtime_source/ExtensionRuntime.java" "$runtime_source/DexJarCache.java" \
   "$runtime_source/ConstructorRestorer.java" "$runtime_source/InvocationLanes.java" \
+  "$runtime_source/SourceApi.java" "$runtime_source/QuickJs.java" \
   "$runtime_source/BytecodeOverlay.java" "$runtime_source/fetch_server.sh" \
   "$root_dir/tool/qa/extension_runtime_host.sh" | shasum -a 256 | cut -d ' ' -f 1)"
 stamp_file="$data_dir/host.stamp"

@@ -77,7 +77,8 @@ enum SyncOutcome {
   actionNeeded,
   failed,
 
-  /// Stopped when the app went to the background. What was sent is kept.
+  /// Stopped when the app went to the background. What was sent and what came
+  /// in is kept.
   cancelled,
 }
 
@@ -89,6 +90,9 @@ enum SyncSeriesError {
 
   /// A request for it failed; it goes again next cycle.
   requestFailed,
+
+  /// The cycle ended before its turn; the next one goes on here.
+  interrupted,
 }
 
 class _Cancelled implements Exception {
@@ -183,11 +187,24 @@ class SyncEngine {
   Future<SyncReport>? _running;
   bool _rerun = false;
   bool _rerunManual = false;
-  bool _cancelled = false;
+
+  /// One per cycle, completed when it is stopped.
+  var _stopped = Completer<void>();
+  bool get _cancelled => _stopped.isCompleted;
+  bool _dropped = false;
   int _failures = 0;
   DateTime? _retryAt;
 
   bool get isRunning => _running != null;
+
+  /// The cycle running now, if any.
+  Future<SyncReport>? get running => _running;
+
+  /// The server answers again: the wait its silence set is over.
+  void forgetFailures() {
+    _failures = 0;
+    _retryAt = null;
+  }
 
   /// Whether a server is connected: a sync method is on, or a server was
   /// just connected and waits for its first sync. Paused or not.
@@ -206,7 +223,8 @@ class SyncEngine {
       _rerunManual |= manual;
       return running;
     }
-    _cancelled = false;
+    _stopped = Completer();
+    _dropped = false;
     final run = _loop(manual);
     _running = run;
     return run.whenComplete(() => _running = null).then((report) {
@@ -228,13 +246,22 @@ class SyncEngine {
     if (connected) (await _catalog()).journalEnabled = true;
   }
 
-  /// Stops the running cycle at the next batch.
-  void cancel() => _cancelled = true;
+  /// Stops the running cycle: it asks the server for nothing more, keeps what
+  /// came in and leaves the rest for the next one. A sync asked for after this
+  /// follows as soon as it ended. Without [keep] nothing more is written.
+  void cancel({bool keep = true}) {
+    if (!_cancelled) _stopped.complete();
+    _dropped = !keep;
+    _rerun = _rerunManual = false;
+  }
 
   Future<SyncReport> _loop(bool manual) async {
     var report = await _guarded(manual);
-    while (_rerun && !_cancelled && report.outcome == SyncOutcome.synced) {
-      _rerun = false;
+    while (_rerun &&
+        (report.outcome == SyncOutcome.synced ||
+            report.outcome == SyncOutcome.cancelled)) {
+      _stopped = Completer();
+      _rerun = _dropped = false;
       final rerunManual = _rerunManual;
       _rerunManual = false;
       report = await _guarded(rerunManual);
@@ -280,7 +307,7 @@ class SyncEngine {
       }
       return report;
     } on _Cancelled {
-      onStatus?.call(await _restingStatus(_store.seriesErrors.keys.toSet()));
+      onStatus?.call(await _restingStatus());
       return const SyncReport(SyncOutcome.cancelled);
     } catch (error) {
       if (isSyncAuthFailure(error)) {
@@ -290,19 +317,17 @@ class SyncEngine {
       await _store.recordError('$error');
       _scheduleRetry();
       onStatus?.call(await _waitingStatus());
-      return SyncReport(SyncOutcome.failed, error: error);
+      return SyncReport(
+        isSyncConnectionError(error)
+            ? SyncOutcome.unreachable
+            : SyncOutcome.failed,
+        error: error,
+      );
     }
   }
 
-  /// Adds [report] to the sync log, and keeps why series did not sync for
-  /// Needs attention.
+  /// Adds [report] to the sync log.
   Future<void> _record(SyncReport report) async {
-    if (report.outcome == SyncOutcome.synced) {
-      await _store.setSeriesErrors({
-        for (final MapEntry(:key, :value) in report.seriesErrors.entries)
-          key: value.name,
-      });
-    }
     await _store.appendLog(
       SyncLogEntry(
         at: _clock(),
@@ -322,30 +347,39 @@ class SyncEngine {
     _retryAt = _clock().add(wait);
   }
 
-  /// Changes waiting to be sent. Those of series that did not sync, [held],
-  /// wait for that series instead: the Suwayomi page lists them.
-  Future<int> _pendingCount(Set<String> held) async {
+  /// Changes waiting to be sent. Those of series that could not sync wait for
+  /// that series instead: the Suwayomi page lists them.
+  Future<int> _pendingCount() async {
     final catalog = await _catalog();
-    return [
-      for (final change in await SyncJournal(catalog).coalesced())
-        if (!held.contains(syncChangeSeries(change))) change,
-    ].length;
+    final held = {
+      for (final MapEntry(:key, :value) in _store.seriesErrors.entries)
+        if (value != SyncSeriesError.interrupted.name) key,
+    };
+    final journal = SyncJournal(catalog);
+    final changes = await journal.coalesced();
+    // Imported files stay on this device: nothing of theirs waits.
+    held.addAll(
+      await journal.onlyHere({...changes.map(syncChangeSeries).nonNulls}),
+    );
+    return changes
+        .where((change) => !held.contains(syncChangeSeries(change)))
+        .length;
   }
 
   Future<SyncStatus> _waitingStatus() async => SyncWaitingForServer(
     lastSuccessAt: _store.lastSuccessAt,
-    pending: await _pendingCount(_store.seriesErrors.keys.toSet()),
+    pending: await _pendingCount(),
   );
 
-  Future<SyncStatus> _restingStatus(Set<String> held) async {
-    final pending = await _pendingCount(held);
+  Future<SyncStatus> _restingStatus() async {
+    final pending = await _pendingCount();
     return pending > 0
         ? SyncPending(pending)
         : SyncIdle(lastSuccessAt: _store.lastSuccessAt);
   }
 
-  void _checkCancelled() {
-    if (_cancelled) throw const _Cancelled();
+  void _checkDropped() {
+    if (_dropped) throw const _Cancelled();
   }
 
   Future<SyncReport> _cycle(bool manual) async {
@@ -391,13 +425,33 @@ class SyncEngine {
     );
     final report = await run.run();
     final now = _clock();
-    await _store.recordSuccess(now);
+    final whole = report.outcome == SyncOutcome.synced;
+    // Why series did not sync, for Needs attention and the next cycle.
+    if (whole || report.seriesErrors.isNotEmpty) {
+      await _store.setSeriesErrors({
+        for (final MapEntry(:key, :value) in report.seriesErrors.entries)
+          key: value.name,
+      });
+    }
+    // Broken off, it leaves the time of the last whole one: that tells what
+    // was read since. A first one is over, though: starting it again would
+    // drop what was added here meanwhile. Only this iPhone's library as the
+    // choice starts again, as the server isn't like it yet.
+    if (whole || (run.firstSync && run.choice != ConnectChoice.useLocal)) {
+      await _store.recordSuccess(now);
+    }
     if (run.thorough) await _store.setLastFullSyncAt(now);
     if (run.cursor case final cursor?) await _store.setChapterCursor(cursor);
     if (_store.method != SyncMethod.suwayomi) {
       await _store.setMethod(SyncMethod.suwayomi);
     }
-    onStatus?.call(await _restingStatus(report.seriesErrors.keys.toSet()));
+    if (!whole && report.outcome != SyncOutcome.cancelled) {
+      await _store.recordError('${report.error}');
+      _scheduleRetry();
+      onStatus?.call(await _waitingStatus());
+      return report;
+    }
+    onStatus?.call(await _restingStatus());
     return report;
   }
 }
@@ -473,10 +527,6 @@ class _Cycle {
   SyncStateStore get store => engine._store;
 
   late final bool firstSync = store.lastSuccessAt == null;
-  late final ConnectChoice progressChoice = firstSync
-      ? store.progressChoice
-      : ConnectChoice.merge;
-  late final Set<String> progressSeries = store.progressSeries;
   late final ConnectChoice choice = firstSync
       ? store.connectChoice ?? ConnectChoice.merge
       : ConnectChoice.merge;
@@ -498,6 +548,51 @@ class _Cycle {
   var _pushed = 0;
 
   String get _key => backend.key;
+
+  /// The error that showed the server had gone silent in this cycle. What
+  /// came in before it is kept, and the rest left for the next cycle.
+  Object? _silence;
+  Future<SuwayomiReachability>? _probing;
+
+  /// Whether the server went silent or Kuchie was left: nothing more is asked
+  /// in this cycle.
+  bool get _brokenOff => _silence != null || engine._cancelled;
+
+  /// What [request] brings, or null when Kuchie is left first: the system may
+  /// give what came in only seconds to be written.
+  Future<T?> _unlessLeft<T extends Object>(Future<T> request) =>
+      Future.any<T?>([request, engine._stopped.future.then((_) => null)]);
+
+  /// The answer to [request], or null once the cycle was broken off.
+  Future<T?> _unlessBrokenOff<T extends Object>(
+    Future<T> Function() request,
+  ) async {
+    if (_brokenOff) return null;
+    try {
+      return await request();
+    } catch (error) {
+      if (await _wentSilent(error)) return null;
+      rethrow;
+    }
+  }
+
+  /// Whether [error] came from the server going silent, or answering at its
+  /// other address now, not from one series: every request left would fail
+  /// the same way. So it does from the system closing the connections of an
+  /// app that was left.
+  Future<bool> _wentSilent(Object error) async {
+    if (!isSyncConnectionError(error)) return false;
+    if (engine._cancelled) return true;
+    if (_silence == null) {
+      final answer = await (_probing ??= engine._probe().whenComplete(
+        () => _probing = null,
+      ));
+      if (answer is! SuwayomiReachable || answer.baseUrl != baseUrl) {
+        _silence ??= error;
+      }
+    }
+    return _silence != null;
+  }
 
   void _seen(DateTime? readAt) {
     if (readAt == null) return;
@@ -594,6 +689,10 @@ class _Cycle {
             change.kind == SyncRecordKind.membership)
           change.key: change.changedAt,
     };
+    final changedHere = {
+      for (final change in changes)
+        if (change.kind == SyncRecordKind.chapterState) change.key,
+    };
     final changedChapters = <String>{
       for (final change in changes)
         if (change.kind == SyncRecordKind.chapterState)
@@ -611,7 +710,7 @@ class _Cycle {
     if (await _settlePlaceholders(localSeries, links, remoteLibrary, sources)) {
       localSeries = await catalog.syncSeries();
     }
-    engine._checkCancelled();
+    engine._checkDropped();
 
     // 3. Map.
     final localById = {for (final series in localSeries) series.id: series};
@@ -746,21 +845,30 @@ class _Cycle {
     // report says: the server would list it without a cover or chapters.
     final serverSources = lookups.isEmpty
         ? const <String>{}
-        : await backend.sourceIds();
+        : await _unlessBrokenOff(backend.sourceIds);
     for (final lookup in lookups) {
-      engine._checkCancelled();
       final (series, sourceId, url) = lookup;
-      if (!serverSources.contains(sourceId)) {
+      if (serverSources != null && !serverSources.contains(sourceId)) {
         _errors[series.id] = SyncSeriesError.notOnServer;
         continue;
       }
-      final found = await backend.findSeries(sourceId, url);
-      found == null ? create.add(lookup) : linkFound(series, found);
+      final answer = serverSources == null
+          ? null
+          : await _unlessBrokenOff(
+              () async => (await backend.findSeries(sourceId, url),),
+            );
+      switch (answer) {
+        case null:
+          _errors[series.id] = SyncSeriesError.interrupted;
+        case (final found?,):
+          linkFound(series, found);
+        case (null,):
+          create.add(lookup);
+      }
     }
     if (create.isNotEmpty) {
-      engine._checkCancelled();
-      final created = {
-        for (final series in await backend.createSeries([
+      final answer = await _unlessBrokenOff(
+        () => backend.createSeries([
           for (final (series, sourceId, url) in create)
             NewRemoteSeries(
               sourceId: sourceId,
@@ -768,12 +876,34 @@ class _Cycle {
               title: series.title,
               sourceName: series.source?.sourceName ?? '',
             ),
-        ]))
+        ]),
+      );
+      final created = {
+        for (final series in answer ?? const <RemoteSeries>[])
           (series.sourceId, series.url): series,
       };
       for (final (series, sourceId, url) in create) {
-        linkFound(series, created[(sourceId, url)]);
+        if (answer == null) {
+          _errors[series.id] = SyncSeriesError.interrupted;
+        } else {
+          linkFound(series, created[(sourceId, url)]);
+        }
       }
+    }
+    engine._checkDropped();
+    // Those the last cycle ended before.
+    final interrupted = {
+      for (final MapEntry(:key, :value) in store.seriesErrors.entries)
+        if (value == SyncSeriesError.interrupted.name) key,
+    };
+    // Linked once, a series counts as known: whatever ends this cycle, the
+    // next one still asks for its chapters. A full pass does in any case.
+    if (newLinks.isNotEmpty && store.lastFullSyncAt != null) {
+      await store.setSeriesErrors({
+        ...store.seriesErrors,
+        for (final pair in newLinks)
+          pair.localId: SyncSeriesError.interrupted.name,
+      });
     }
     for (final id in retired) {
       await journal.removeLink(_key, SyncLinkKind.series, id);
@@ -837,20 +967,31 @@ class _Cycle {
           if (full ||
               fresh.contains(pair.localId) ||
               waiting.contains(pair.localId) ||
+              interrupted.contains(pair.localId) ||
               changedChapters.contains(pair.localId))
             pair,
       ],
       SyncEngine.parallelRequests,
       (pair) async {
-        engine._checkCancelled();
+        engine._checkDropped();
+        if (_brokenOff) {
+          _errors[pair.localId] = SyncSeriesError.interrupted;
+          return;
+        }
         List<RemoteChapter> chapters;
         try {
-          chapters = await backend.chaptersOf(pair.remoteId);
+          final held = await _unlessLeft(backend.chaptersOf(pair.remoteId));
+          if (held == null) {
+            _errors[pair.localId] = SyncSeriesError.interrupted;
+            return;
+          }
+          chapters = held;
           // A manga the server never opened has no chapters yet (spike S3).
           // One whose source failed is asked again by hand or once a day.
           final failed = waiting.contains(pair.localId);
           final open =
               fresh.contains(pair.localId) ||
+              interrupted.contains(pair.localId) ||
               toOpen.contains(pair.localId) ||
               (failed && thorough);
           if (chapters.isEmpty && (open || failed)) {
@@ -865,12 +1006,15 @@ class _Cycle {
             opened++;
             unanswered.add(pair.localId);
             final answer = await Future.any<List<RemoteChapter>?>([
-              backend.refreshChapters(pair.remoteId),
+              _unlessLeft(backend.refreshChapters(pair.remoteId)),
               engine._stopOpening.future.then((_) => null),
             ]);
             if (answer == null) {
-              // Disconnecting: the server goes on asking the source alone.
-              _errors[pair.localId] = SyncSeriesError.requestFailed;
+              // Left or disconnecting: the server goes on asking the source
+              // alone.
+              _errors[pair.localId] = engine._cancelled
+                  ? SyncSeriesError.interrupted
+                  : SyncSeriesError.requestFailed;
               return;
             }
             chapters = answer;
@@ -879,8 +1023,10 @@ class _Cycle {
           if (open || failed) arrived++;
         } catch (error) {
           if (isSyncAuthFailure(error)) rethrow;
-          // Its source is down on the server; the library still syncs.
-          _errors[pair.localId] = SyncSeriesError.requestFailed;
+          // Else its source is down on the server; the library still syncs.
+          _errors[pair.localId] = await _wentSilent(error)
+              ? SyncSeriesError.interrupted
+              : SyncSeriesError.requestFailed;
           return;
         }
         pair
@@ -916,6 +1062,25 @@ class _Cycle {
     final chapterPushes = <ChapterPatch, List<_ChapterPush>>{};
     final lastSuccessAt = store.lastSuccessAt;
     final chapterBases = await journal.bases(_key, SyncRecordKind.chapterState);
+    // Whose reading progress the reader chose to keep. A first sync broken off
+    // leaves it standing for the series it never compared.
+    final progressChoice = store.progressChoice;
+    final progressSeries = store.progressSeries;
+    final compared = {
+      if (!firstSync &&
+          interrupted.isNotEmpty &&
+          progressChoice != ConnectChoice.merge)
+        for (final key in chapterBases.keys) ?parseChapterStateKey(key)?.$1,
+    };
+    final chosen = {
+      if (progressChoice != ConnectChoice.merge)
+        for (final pair in active)
+          if (progressSeries.contains(pair.remoteId) &&
+              (firstSync ||
+                  interrupted.contains(pair.localId) &&
+                      !compared.contains(pair.localId)))
+            pair.localId,
+    };
     final seriesBases = await journal.bases(_key, SyncRecordKind.series);
     final syncsLibrary = store.includes(SyncDataKind.library);
     final syncsProgress = store.includes(SyncDataKind.progress);
@@ -964,6 +1129,11 @@ class _Cycle {
     }
 
     for (final pair in active) {
+      // What was read never came: nothing is decided about it now.
+      if (_errors[pair.localId] == SyncSeriesError.interrupted &&
+          seriesBases.containsKey(pair.localId)) {
+        continue;
+      }
       // Chapters first: reading since the last sync decides a removal.
       var localReadSince = false, remoteReadSince = false;
       if (pair.chapters.isNotEmpty) {
@@ -1013,7 +1183,9 @@ class _Cycle {
             remote: remote,
           ).value;
           // Reading progress has its own choice; bookmarks always merge.
-          final merged = switch (progressSeries.contains(pair.remoteId)
+          // So does what was read here since the first sync was broken off.
+          final merged = switch (chosen.contains(pair.localId) &&
+                  (firstSync || !changedHere.contains(key))
               ? progressChoice
               : ConnectChoice.merge) {
             ConnectChoice.useServer => remote,
@@ -1286,7 +1458,7 @@ class _Cycle {
         seriesBase[pair.localId] = agreed;
       }
     }
-    engine._checkCancelled();
+    engine._checkDropped();
 
     // "Needs server" series follow the name and site the server gives.
     final renamed = [
@@ -1319,7 +1491,7 @@ class _Cycle {
     final added = [
       for (final pair in active)
         if (pair.remote?.thumbnailUrl case final thumbnail?)
-          if (full
+          if (full || interrupted.isNotEmpty
               ? pair.remote!.inLibrary
               : pair.local == null &&
                     seriesWrites.any(
@@ -1327,7 +1499,11 @@ class _Cycle {
                     ))
             (seriesId: pair.localId, thumbnailUrl: thumbnail),
     ];
-    if (added.isNotEmpty) engine.onNewSeries?.call(baseUrl, added);
+    // A cycle broken off leaves the covers to the one that goes on from it.
+    if (added.isNotEmpty &&
+        !_errors.containsValue(SyncSeriesError.interrupted)) {
+      engine.onNewSeries?.call(baseUrl, added);
+    }
     for (final MapEntry(key: id, value: values) in readerMetaWrites.entries) {
       await readerMeta?.replaceSynced(id, values);
     }
@@ -1348,15 +1524,19 @@ class _Cycle {
       Iterable<String> localIds,
       Future<void> Function() request,
     ) async {
-      engine._checkCancelled();
-      try {
-        await request();
-      } catch (error) {
-        if (isSyncAuthFailure(error)) rethrow;
-        for (final id in localIds) {
-          seriesFailed.add(id);
-          _errors[id] = SyncSeriesError.requestFailed;
+      engine._checkDropped();
+      var reason = SyncSeriesError.interrupted;
+      if (!_brokenOff) {
+        try {
+          return await request();
+        } catch (error) {
+          if (isSyncAuthFailure(error)) rethrow;
+          if (!await _wentSilent(error)) reason = SyncSeriesError.requestFailed;
         }
+      }
+      for (final id in localIds) {
+        seriesFailed.add(id);
+        _errors[id] = reason;
       }
     }
 
@@ -1418,7 +1598,7 @@ class _Cycle {
         // Creating a category failed; those series retry next cycle.
         for (final pair in group) {
           seriesFailed.add(pair.localId);
-          _errors[pair.localId] = SyncSeriesError.requestFailed;
+          _errors[pair.localId] ??= SyncSeriesError.requestFailed;
         }
         continue;
       }
@@ -1501,7 +1681,12 @@ class _Cycle {
       },
     );
     return SyncReport(
-      SyncOutcome.synced,
+      _silence != null
+          ? SyncOutcome.unreachable
+          : _errors.containsValue(SyncSeriesError.interrupted)
+          ? SyncOutcome.cancelled
+          : SyncOutcome.synced,
+      error: _silence,
       pulled: _pulled,
       pushed: _pushed,
       seriesErrors: Map.unmodifiable(_errors),

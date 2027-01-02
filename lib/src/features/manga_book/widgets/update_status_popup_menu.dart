@@ -15,6 +15,7 @@ import '../../../utils/motion/reduce_motion.dart';
 import '../../../widgets/ios/apple_glass_capability.dart';
 import '../../../widgets/ios/apple_glass_popup_button.dart';
 import '../../../widgets/ios/apple_glass_toolbar.dart';
+import '../../../widgets/ios/side_bar.dart';
 import '../../../widgets/shell/update_banner_state.dart';
 import '../../library/data/default_category.dart';
 import '../../library/domain/category/category_model.dart';
@@ -42,6 +43,7 @@ class UpdateStatusPopupMenu extends ConsumerWidget {
     final defaultId = ref.watch(settledDefaultCategoryIdProvider);
     final failedCount = ref.watch(failedUpdateCountProvider).value ?? 0;
     final local = ref.watch(localLibraryActiveProvider);
+    final page = SideControls.pageOf(context);
     void update([int? categoryId]) {
       if (local) {
         ref.read(localLibraryActionsProvider).checkUpdates?.call(categoryId);
@@ -55,7 +57,9 @@ class UpdateStatusPopupMenu extends ConsumerWidget {
       BuildContext menuContext, {
       bool showCategoryName = false,
     }) {
-      final category = getCategory?.call();
+      final open = getCategory?.call();
+      // The File tab has no source to ask for updates.
+      final category = open?.id == filesTabId ? null : open;
       return [
         if (onSelect case final select?)
           AppleGlassToolbarMenuItem(
@@ -88,7 +92,7 @@ class UpdateStatusPopupMenu extends ConsumerWidget {
             title: menuContext.l10n.openRandomEntry,
             symbol: 'shuffle',
             fallbackIcon: FluentIcons.arrow_shuffle_24_regular,
-            onSelected: randomLibraryEntryAction(menuContext, ref),
+            onSelected: randomLibraryEntryAction(page, ref),
           ),
         if (library)
           AppleGlassToolbarMenuItem(
@@ -105,13 +109,12 @@ class UpdateStatusPopupMenu extends ConsumerWidget {
           fallbackIcon: FluentIcons.error_circle_24_regular,
           onSelected: () => const LibraryUpdateErrorsRoute().push(menuContext),
         ),
-        // Only this device's own library takes files.
-        if (library && local)
-          if (ref.read(localLibraryActionsProvider).importManga
+        if (library)
+          if (ref.read(localLibraryActionsProvider).importFiles
               case final import?)
             AppleGlassToolbarMenuItem(
               id: 'local-file-import',
-              title: localText(menuContext, 'Import manga', 'Impor manga'),
+              title: localText(menuContext, 'Import files', 'Impor file'),
               symbol: 'folder.badge.plus',
               fallbackIcon: Icons.create_new_folder_outlined,
               onSelected: import,
@@ -119,7 +122,9 @@ class UpdateStatusPopupMenu extends ConsumerWidget {
       ];
     }
 
-    if (supportsAppleGlass(context)) {
+    // Beside the page it also takes the buttons that have no room there.
+    if (supportsAppleGlass(context) ||
+        (SideBarAxis.uprightOf(context) && !SideBarAxis.onGlassOf(context))) {
       Widget nativeMenu(BuildContext context) => AppleGlassToolbarButton(
         id: 'update-overflow',
         symbol: 'ellipsis',
@@ -130,7 +135,7 @@ class UpdateStatusPopupMenu extends ConsumerWidget {
       );
       final tabs = getCategory == null
           ? null
-          : DefaultTabController.maybeOf(context);
+          : DefaultTabController.maybeOf(page);
       return tabs == null
           ? nativeMenu(context)
           : ListenableBuilder(

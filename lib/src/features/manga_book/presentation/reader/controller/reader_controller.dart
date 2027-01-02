@@ -8,6 +8,8 @@ import 'dart:async';
 
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../../../local_collection/data/files/files_beside_server.dart';
+import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../offline/data/background/background_download_controller_shim.dart';
 import '../../../../offline/data/offline_download_providers.dart';
 import '../../../../offline/data/offline_read_fallback.dart';
@@ -19,7 +21,9 @@ import '../../../../settings/presentation/koreader_sync/data/koreader_sync_repos
 import '../../../data/manga_book/manga_book_repository.dart';
 import '../../../domain/chapter/chapter_model.dart';
 import '../../../domain/chapter_page/chapter_page_model.dart';
+import '../../manga_details/controller/shown_marks.dart';
 import '../utils/reader_progress_queue.dart';
+import 'recent_chapter_pages.dart';
 
 part 'reader_controller.g.dart';
 
@@ -35,6 +39,11 @@ class Chapter extends _$Chapter {
     // Watch before await so endpoint/header changes rebuild with the new repository.
     final repository = ref.watch(mangaBookRepositoryProvider);
     final queue = ref.read(readerProgressQueuesProvider)[chapterId];
+    // An imported file is on this device; no server is asked about it.
+    if (repository.onDevice(chapterId) != null) {
+      await queue?.idle;
+      return repository.getChapter(chapterId: chapterId);
+    }
     // Downloaded chapters must open from the catalog when the server is unreachable.
     return chapterMetaWithOfflineFallback(
       fetch: () async {
@@ -59,12 +68,27 @@ class Chapter extends _$Chapter {
       },
     );
   }
+
+  /// Shows the bookmark on or off before it is saved.
+  void showBookmark(bool isBookmarked) {
+    final chapter = state.value;
+    if (chapter == null) return;
+    state = AsyncData(
+      withMarks(chapter, (
+        isRead: null,
+        lastPageRead: null,
+        isBookmarked: isBookmarked,
+      )),
+    );
+  }
 }
 
 @riverpod
 Future<ChapterPagesDto?> chapterPages(Ref ref, {required int chapterId}) async {
   // Complete on-device downloads use file:// pages; otherwise fall back to the server.
-  final offlineDb = ref.watch(offlineReadDatabaseProvider);
+  final offlineDb = canBeServerId(chapterId)
+      ? ref.watch(offlineReadDatabaseProvider)
+      : null;
   if (offlineDb != null) {
     var local = await ref
         .watch(offlineRepositoryProvider)
@@ -94,9 +118,30 @@ Future<ChapterPagesDto?> chapterPages(Ref ref, {required int chapterId}) async {
       );
     }
   }
-  return ref
-      .watch(mangaBookRepositoryProvider)
-      .getChapterPages(chapterId: chapterId);
+  final repository = ref.watch(mangaBookRepositoryProvider);
+  Future<ChapterPagesDto?> ask() =>
+      repository.getChapterPages(chapterId: chapterId);
+  // This device's own chapters are known to its repository.
+  if (repository.onDevice(chapterId) != null) return ask();
+
+  final recent = ref.watch(recentChapterPagesProvider);
+  final known = recent[chapterId];
+  recent.late.remove(chapterId);
+  if (known == null) return recent.keep(chapterId, await ask());
+  // Asked again behind the pages: the server's links to those not read yet
+  // stay good, and another device's place in KOReader is still offered.
+  unawaited(() async {
+    try {
+      final pages = recent.keep(chapterId, await ask());
+      if (pages?.syncConflict case final conflict?) {
+        recent.late[chapterId] = conflict;
+        recent.arrived.value++;
+      }
+    } catch (_) {
+      // What is known still opens.
+    }
+  }());
+  return known;
 }
 
 @riverpod

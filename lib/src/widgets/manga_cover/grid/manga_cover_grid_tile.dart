@@ -17,6 +17,7 @@ import '../../../constants/enum.dart';
 import '../../../features/manga_book/domain/manga/manga_model.dart';
 import '../../../features/manga_book/presentation/manga_thumbnail_viewer/cover_viewer.dart';
 import '../../../utils/extensions/custom_extensions.dart';
+import '../../../utils/motion/motion_tier.dart';
 import '../../../utils/theme/brand.dart';
 import '../../custom_circular_progress_indicator.dart';
 import '../../server_image.dart';
@@ -89,7 +90,6 @@ class MangaCoverGridTile extends StatefulWidget {
     this.showCountBadges = false,
     this.showDarkOverlay = true,
     this.selected = false,
-    this.showSelectedCheck = true,
     this.gridStyle = LibraryGridStyle.uniform,
     this.outlineOnCovers = false,
     this.borderRadius,
@@ -136,7 +136,6 @@ class MangaCoverGridTile extends StatefulWidget {
   final bool showDarkOverlay;
 
   final bool selected;
-  final bool showSelectedCheck;
 
   /// Uniform fills the cell; freeform styles derive height from the cover art.
   final LibraryGridStyle gridStyle;
@@ -161,7 +160,14 @@ class MangaCoverGridTile extends StatefulWidget {
   State<MangaCoverGridTile> createState() => _MangaCoverGridTileState();
 }
 
-class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
+class _MangaCoverGridTileState extends State<MangaCoverGridTile>
+    with SingleTickerProviderStateMixin {
+  /// Made with the first touch: a cover nobody presses has nothing to run.
+  AnimationController? _press;
+
+  /// How small a cover gets under the finger.
+  static const _pressedScale = .96;
+
   var _hovered = false;
   var _focused = false;
   var _pointerFocused = false;
@@ -190,7 +196,30 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
   void dispose() {
     FocusManager.instance.removeHighlightModeListener(_onHighlightModeChanged);
     _focusNode.dispose();
+    _press?.dispose();
     super.dispose();
+  }
+
+  /// The cover gives way under the finger, so a touch is answered at once.
+  void _sink() {
+    if (context.motionTier == MotionTier.off) return;
+    (_press ??= AnimationController(vsync: this))
+      ..duration = context.motionDuration(const Duration(milliseconds: 100))
+      ..reverseDuration = context.motionDuration(
+        const Duration(milliseconds: 240),
+      )
+      ..forward();
+  }
+
+  void _rise() {
+    final press = _press;
+    if (press == null) return;
+    if (press.status == AnimationStatus.forward) {
+      // A quick tap is over as soon as it is known: show it all the same.
+      press.forward().whenComplete(press.reverse);
+    } else {
+      press.reverse();
+    }
   }
 
   void _onHighlightModeChanged(FocusHighlightMode mode) {
@@ -241,7 +270,6 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
       widget.showBadges,
       widget.showDarkOverlay,
       widget.selected,
-      widget.showSelectedCheck,
       widget.gridStyle,
       widget.outlineOnCovers,
       widget.borderRadius,
@@ -271,7 +299,12 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
         highlightColor: Colors.transparent,
         splashColor: Colors.transparent,
         focusColor: Colors.transparent,
-        onTapDown: (_) => setState(() => _pointerFocused = true),
+        onTapDown: (_) {
+          _sink();
+          setState(() => _pointerFocused = true);
+        },
+        onTapUp: (_) => _rise(),
+        onTapCancel: _rise,
         onHover: (hovered) => setState(() => _hovered = hovered),
         onFocusChange: (focused) => setState(() {
           _focused = focused;
@@ -287,60 +320,67 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
           // Manga-less cards always set onPressed, so there is no default tap.
         },
         onLongPress: widget.onLongPress,
-        child: freeform
-            // Avoid vertical stretch; bottom-align variable covers within each aligned-grid row.
-            ? Column(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment:
-                    widget.gridStyle == LibraryGridStyle.nonUniform
-                    ? MainAxisAlignment.end
-                    : MainAxisAlignment.start,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  card,
-                  if (widget.titleBelow)
-                    _TitleBlock(
-                      title: _title,
-                      limitLines: widget.limitTitleLines,
-                      subtitle: widget.subtitle,
-                      subtitleSuffix: widget.subtitleSuffix,
-                      dimmed: widget.dimmed,
-                    ),
-                ],
-              )
-            : widget.titleBelow
-            ? LayoutBuilder(
-                builder: (context, constraints) {
-                  final textLines = _titleBlockHeight(
-                    context,
-                    widget.subtitle == null ? 2 : 3,
-                  );
-                  final cap = constraints.hasBoundedHeight
-                      ? constraints.maxHeight * _kMaxTitleShare
-                      : textLines;
-                  final blockHeight = widget.limitTitleLines
-                      ? min(textLines, cap)
-                      : cap;
-                  return Column(
-                    // A narrow cover must not shrink its card.
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(child: card),
-                      SizedBox(
-                        height: blockHeight,
-                        child: _TitleBlock(
-                          title: _title,
-                          limitLines: widget.limitTitleLines,
-                          subtitle: widget.subtitle,
-                          subtitleSuffix: widget.subtitleSuffix,
-                          dimmed: widget.dimmed,
-                        ),
+        child: ScaleTransition(
+          scale:
+              _press
+                  ?.drive(CurveTween(curve: Curves.easeOut))
+                  .drive(Tween(begin: 1, end: _pressedScale)) ??
+              kAlwaysCompleteAnimation,
+          child: freeform
+              // Avoid vertical stretch; bottom-align variable covers within each aligned-grid row.
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment:
+                      widget.gridStyle == LibraryGridStyle.nonUniform
+                      ? MainAxisAlignment.end
+                      : MainAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    card,
+                    if (widget.titleBelow)
+                      _TitleBlock(
+                        title: _title,
+                        limitLines: widget.limitTitleLines,
+                        subtitle: widget.subtitle,
+                        subtitleSuffix: widget.subtitleSuffix,
+                        dimmed: widget.dimmed,
                       ),
-                    ],
-                  );
-                },
-              )
-            : card,
+                  ],
+                )
+              : widget.titleBelow
+              ? LayoutBuilder(
+                  builder: (context, constraints) {
+                    final textLines = _titleBlockHeight(
+                      context,
+                      widget.subtitle == null ? 2 : 3,
+                    );
+                    final cap = constraints.hasBoundedHeight
+                        ? constraints.maxHeight * _kMaxTitleShare
+                        : textLines;
+                    final blockHeight = widget.limitTitleLines
+                        ? min(textLines, cap)
+                        : cap;
+                    return Column(
+                      // A narrow cover must not shrink its card.
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: card),
+                        SizedBox(
+                          height: blockHeight,
+                          child: _TitleBlock(
+                            title: _title,
+                            limitLines: widget.limitTitleLines,
+                            subtitle: widget.subtitle,
+                            subtitleSuffix: widget.subtitleSuffix,
+                            dimmed: widget.dimmed,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                )
+              : card,
+        ),
       ),
     );
   }
@@ -417,7 +457,7 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
                 padding: kCoverBadgeInsets,
               ),
             ),
-          if (widget.selected && widget.showSelectedCheck)
+          if (widget.selected)
             Positioned(
               top: 4,
               right: 4,
@@ -452,31 +492,48 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
   Widget _overlayTitleBar(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final fontSize = overlayTitleFontSize(constraints.maxWidth);
-      return ListTile(
-        contentPadding: const EdgeInsets.fromLTRB(9, 0, 8, 0),
-        dense: true,
-        title: Text(
-          _title,
-          overflow: TextOverflow.ellipsis,
-          maxLines: 2,
-          // Cover-art text stays white over a black scrim, independent of the theme.
-          style: TextStyle(
-            color: OnImage.text,
-            fontSize: fontSize,
-            letterSpacing: fontSize == kOverlayTitleFontSize
-                ? kOverlayTitleTracking
-                : 0,
-            height: 1.3,
-            shadows: const [Shadow(color: OnImage.shadow, blurRadius: 3)],
+      // Measures as a dense ListTile, which it was: its ink, focus and
+      // animated text took a third of building a cover, for nothing.
+      return ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(9, 8, 8, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: DefaultTextStyle(
+                  style: Theme.of(context).textTheme.bodyLarge!,
+                  child: Text(
+                    _title,
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 2,
+                    // Cover-art text stays white over a black scrim,
+                    // independent of the theme.
+                    style: TextStyle(
+                      color: OnImage.text,
+                      fontSize: fontSize,
+                      letterSpacing: fontSize == kOverlayTitleFontSize
+                          ? kOverlayTitleTracking
+                          : 0,
+                      height: 1.3,
+                      shadows: const [
+                        Shadow(color: OnImage.shadow, blurRadius: 3),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              if (widget.onContinueReading != null) ...[
+                const SizedBox(width: 16),
+                ContinueReadingButton(
+                  onPressed: _continueReading,
+                  size: 28,
+                  iconSize: 16,
+                ),
+              ],
+            ],
           ),
         ),
-        trailing: widget.onContinueReading != null
-            ? ContinueReadingButton(
-                onPressed: _continueReading,
-                size: 28,
-                iconSize: 16,
-              )
-            : null,
       );
     },
   );
@@ -487,7 +544,7 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
       // As ServerImage shows a cover that fails to load.
       final fallback = Center(
         child: Icon(
-          FluentIcons.image_off_24_regular,
+          noCoverIcon(isDocument: widget.manga?.isDocument ?? false),
           color: context.colorScheme.onSurfaceVariant,
         ),
       );
@@ -672,19 +729,21 @@ class _CountBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = context.theme.colorScheme;
+    final theme = context.theme;
     return Container(
       height: 20,
       alignment: Alignment.center,
       padding: const EdgeInsets.symmetric(horizontal: kCoverBadgeTextInset),
       decoration: BoxDecoration(
-        color: scheme.primary,
+        color: theme.accent,
         borderRadius: BorderRadius.circular(kCoverBadgeRadius),
       ),
       child: Text(
         '$count',
         textAlign: TextAlign.center,
-        style: coverBadgeText(scheme.onPrimary),
+        style: coverBadgeText(theme.onAccent),
+        // As much as the 20 points hold.
+        textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.2),
       ),
     );
   }

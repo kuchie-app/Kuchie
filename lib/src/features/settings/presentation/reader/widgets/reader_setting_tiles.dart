@@ -8,6 +8,7 @@ import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoSlidingSegmentedControl;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../../routes/navigation.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/compact_switch.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
@@ -71,7 +72,7 @@ class ReaderChoiceChips<T> extends StatelessWidget {
         title: label,
         value: labelOf(selected),
         onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
+          AppPageRoute<void>(
             builder: (page) => SettingsListPage(
               title: label,
               children: [

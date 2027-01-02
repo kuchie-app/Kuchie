@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../../../routes/navigation.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../widgets/app_bottom_sheet.dart';
 import '../../../../../../widgets/desktop/desktop_page_frame.dart';
@@ -26,7 +27,7 @@ class DownloadIslandSettingsTile extends StatelessWidget {
       // iOS: its own page with the island and the Lock Screen moving.
       onTap: settingsUseIOSGroups(context)
           ? () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
+              AppPageRoute<void>(
                 builder: (_) => const _DownloadIslandSheet(page: true),
               ),
             )

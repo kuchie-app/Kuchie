@@ -1,11 +1,11 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../../../utils/platform/platform_runtime.dart';
 import 'local_collection_providers.dart';
 import 'local_download_queue.dart';
 import 'local_preferences.dart';
@@ -14,7 +14,7 @@ import 'local_preferences.dart';
 /// to running downloads when Kuchie leaves the screen.
 ///
 /// With background downloads on, iOS lends Kuchie a short stretch of time to
-/// keep going. When that runs out, or with the setting off, the queue pauses
+/// keep going, and Android up to six hours a day behind a notification. When that runs out, or with the setting off, the queue pauses
 /// and the same chapters resume once Kuchie is back on screen. Pausing first
 /// keeps a suspended download from ending up as failed.
 class LocalDownloadLifecycle {
@@ -27,7 +27,7 @@ class LocalDownloadLifecycle {
        _channel = channel ?? const MethodChannel('kuchie/background_downloads'),
        _supportsBackgroundTime =
            supportsBackgroundTime ??
-           (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS);
+           isMobileRuntime;
 
   final LocalDownloadQueue queue;
   final LocalPreferences _preferences;

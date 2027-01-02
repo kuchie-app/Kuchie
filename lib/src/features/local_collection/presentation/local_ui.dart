@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/local_text.dart';
 import '../../../utils/device_name.dart';
+import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/misc/toast/toast.dart';
 import '../../../widgets/popup_widgets/app_dialog.dart';
 import '../data/local_mihon_runtime.dart';
@@ -149,7 +150,80 @@ String localErrorMessage(BuildContext context, Object error) => switch (error) {
     'This file or repository is invalid or unsupported.',
     'File atau repositori ini tidak valid atau belum didukung.',
   ),
-  StateError(:final message) => message,
+  StateError(:final message) => _stateMessage(context, message),
+  _ => localText(
+    context,
+    'Could not complete the action. Try again.',
+    'Tindakan gagal. Silakan coba lagi.',
+  ),
+};
+
+/// The states a reader can act on; the others are written for the code.
+String _stateMessage(BuildContext context, String message) => switch (message) {
+  'The source is unavailable.' || 'This source has no settings.' => localText(
+    context,
+    'The source is unavailable.',
+    'Sumber tidak tersedia.',
+  ),
+  'Extension is missing or disabled.' ||
+  'Extension is not installed.' => localText(
+    context,
+    'Extension is missing or disabled.',
+    'Ekstensi tidak ada atau dinonaktifkan.',
+  ),
+  'The extension APK is missing. Install it again.' => localText(
+    context,
+    'The extension APK is missing. Install it again.',
+    'APK ekstensi tidak ada. Pasang lagi.',
+  ),
+  'Refresh the extension list and try again.' ||
+  'No store lists this extension.' => localText(
+    context,
+    'Refresh the extension list and try again.',
+    'Muat ulang daftar ekstensi, lalu coba lagi.',
+  ),
+  'The extension repository was removed.' ||
+  'Repository is not saved.' => localText(
+    context,
+    'The extension repository was removed.',
+    'Repositori ekstensi sudah dihapus.',
+  ),
+  'A newer version is already installed.' ||
+  'A changed extension must use a newer version.' => localText(
+    context,
+    'A newer version is already installed.',
+    'Versi yang lebih baru sudah terpasang.',
+  ),
+  'This ID is already installed from a different source.' => localText(
+    context,
+    'This extension is already installed from another repository.',
+    'Ekstensi ini sudah terpasang dari repositori lain.',
+  ),
+  'The source changed. Open the manga from its catalog again.' => localText(
+    context,
+    'The source changed. Open the series from its catalog again.',
+    'Sumbernya berubah. Buka lagi seri ini dari katalognya.',
+  ),
+  'The series is no longer here.' ||
+  'The selected series no longer exists.' => localText(
+    context,
+    'The series is no longer here.',
+    'Seri ini sudah tidak ada.',
+  ),
+  'The chapter is no longer listed.' => localText(
+    context,
+    'The chapter is no longer listed.',
+    'Chapter ini sudah tidak ada di daftar.',
+  ),
+  'This device has too many local repositories.' ||
+  'This device has too many installed extensions.' ||
+  'Local extension storage is full.' => localText(
+    context,
+    'Too many extensions or repositories. Remove some first.',
+    'Terlalu banyak ekstensi atau repositori. Hapus sebagian dulu.',
+  ),
+  'Session expired' ||
+  'Authentication session has ended' => context.l10n.serverSignedOutSubtitle,
   _ => localText(
     context,
     'Could not complete the action. Try again.',

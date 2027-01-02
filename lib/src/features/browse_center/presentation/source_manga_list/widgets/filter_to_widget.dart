@@ -12,7 +12,8 @@ import '../../../../../constants/app_constants.dart';
 import '../../../../../constants/app_sizes.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/fluent_expansion_tile.dart';
-import '../../../../../widgets/ios/apple_glass_dropdown.dart';
+import '../../../../../widgets/panel/panel_rows.dart';
+import '../../../../../widgets/panel/panel_theme.dart';
 import '../../../../../widgets/search_field.dart';
 import '../../../../../widgets/sort_list_tile.dart';
 import '../../../domain/filter/filter_model.dart';
@@ -25,14 +26,12 @@ class FilterToWidget extends StatelessWidget {
     required this.onChanged,
     this.singleLineLabels = false,
     this.inSheet = false,
-    this.fieldPath,
   });
   final PrimitiveFilter filter;
   final List<FilterChange> currentChanges;
   final ValueChanged<List<FilterChange>> onChanged;
   final bool singleLineLabels;
   final bool inSheet;
-  final String? fieldPath;
 
   @override
   Widget build(BuildContext context) {
@@ -50,12 +49,24 @@ class FilterToWidget extends StatelessWidget {
             : const Divider(),
       FilterText(name: String? name, textState: String? state) => Padding(
         padding: inSheet
-            ? const EdgeInsets.symmetric(horizontal: 12, vertical: 6)
+            ? const EdgeInsets.symmetric(horizontal: 16, vertical: 8)
             : KEdgeInsets.h16v4.size,
         child: inSheet
             ? TextFormField(
                 initialValue: firstCurrentChange?.textState ?? state,
-                decoration: InputDecoration(labelText: name),
+                decoration: InputDecoration(
+                  labelText: name,
+                  filled: true,
+                  fillColor: PanelColors.of(context).track,
+                  border: const OutlineInputBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(12)),
+                    borderSide: BorderSide.none,
+                  ),
+                  enabledBorder: const OutlineInputBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(12)),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
                 onChanged: (value) => onChanged([
                   FilterChange(
                     textState: value,
@@ -109,7 +120,8 @@ class FilterToWidget extends StatelessWidget {
         displayValues: List<String> values,
       ) =>
         FluentExpansionTile(
-          title: Text(name, style: context.textTheme.labelLarge),
+          title: _groupTitle(context, name, inSheet: inSheet),
+          shape: inSheet ? const Border() : null,
           children: [
             for (int i = 0; i < (values.length).getValueOnNullOrNegative(); i++)
               SortListTile(
@@ -164,7 +176,6 @@ class FilterToWidget extends StatelessWidget {
           onChanged: onChanged,
           singleLineLabels: singleLineLabels,
           inSheet: inSheet,
-          fieldPath: fieldPath,
         ),
       PrimitiveFilter() => throw UnimplementedError(),
     };
@@ -179,49 +190,15 @@ class FilterToWidget extends StatelessWidget {
     void select(int? index) => onChanged([
       FilterChange(selectState: index, position: kPositionPlaceholder),
     ]);
-    final items = [
-      for (var i = 0; i < choices.length; i++)
-        DropdownMenuItem(
-          value: i,
-          child: Text(
-            choices[i],
-            maxLines: inSheet ? 3 : 2,
-            overflow: TextOverflow.ellipsis,
-            style: inSheet ? null : context.textTheme.bodySmall,
-          ),
-        ),
-    ];
     final selected = value >= 0 && value < choices.length ? value : null;
-    const icon = Icon(FluentIcons.chevron_down_24_regular);
     if (inSheet) {
-      final fallback = InputDecorator(
-        decoration: InputDecoration(labelText: name),
-        child: DropdownButtonHideUnderline(
-          child: DropdownButton<int>(
-            icon: icon,
-            isExpanded: true,
-            isDense: true,
-            itemHeight: null,
-            value: selected,
-            items: items,
-            onChanged: select,
-          ),
-        ),
-      );
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        child: AppleGlassDropdown<int>(
-          id: 'source-filter-${fieldPath ?? name}',
-          label: name,
-          showLabel: true,
-          options: [
-            for (final (index, title) in choices.indexed)
-              (value: index, title: title),
-          ],
-          value: selected,
-          onSelected: select,
-          fallback: fallback,
-        ),
+      return PanelMenuRow<int>(
+        title: name,
+        options: [
+          for (final (index, choice) in choices.indexed) (index, choice),
+        ],
+        value: selected ?? -1,
+        onChanged: select,
       );
     }
     return Row(
@@ -236,11 +213,22 @@ class FilterToWidget extends StatelessWidget {
             padding: KEdgeInsets.h16.size,
             child: DropdownButtonHideUnderline(
               child: DropdownButton<int>(
-                icon: icon,
+                icon: const Icon(FluentIcons.chevron_down_24_regular),
                 isExpanded: true,
                 value: selected,
                 hint: Text(name),
-                items: items,
+                items: [
+                  for (final (index, choice) in choices.indexed)
+                    DropdownMenuItem(
+                      value: index,
+                      child: Text(
+                        choice,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.textTheme.bodySmall,
+                      ),
+                    ),
+                ],
                 onChanged: select,
               ),
             ),
@@ -250,6 +238,16 @@ class FilterToWidget extends StatelessWidget {
     );
   }
 }
+
+/// A group of filters that opens in place, named like the rows around it.
+Widget _groupTitle(
+  BuildContext context,
+  String name, {
+  required bool inSheet,
+}) => Text(
+  name,
+  style: inSheet ? context.textTheme.bodyLarge : context.textTheme.labelLarge,
+);
 
 class _FilterLabel extends StatelessWidget {
   const _FilterLabel(this.text);
@@ -283,7 +281,6 @@ class FilterGroupWidget extends HookWidget {
     this.expanded = false,
     this.singleLineLabels = false,
     this.inSheet = false,
-    this.fieldPath,
   });
 
   final String name;
@@ -293,7 +290,6 @@ class FilterGroupWidget extends HookWidget {
   final bool expanded;
   final bool singleLineLabels;
   final bool inSheet;
-  final String? fieldPath;
 
   void onChangedWrapper(Map<int, List<FilterChange>> filterChangeMap) {
     final filterChanges = filterChangeMap.values.fold(<FilterChange>[], (
@@ -339,7 +335,6 @@ class FilterGroupWidget extends HookWidget {
       currentChanges: filterChangeMap.value[index] ?? const [],
       singleLineLabels: singleLineLabels,
       inSheet: inSheet,
-      fieldPath: '${fieldPath ?? name}.$index',
       onChanged: (groupFilter) {
         final updatedGroupFilters = <FilterChange>[];
         for (final filter in groupFilter) {
@@ -372,7 +367,8 @@ class FilterGroupWidget extends HookWidget {
       );
     }
     return FluentExpansionTile(
-      title: Text(name, style: context.textTheme.labelLarge),
+      title: _groupTitle(context, name, inSheet: inSheet),
+      shape: inSheet ? const Border() : null,
       children: [
         for (int index = 0; index < filters.length; index++) item(index),
       ],

@@ -158,12 +158,24 @@ void main() {
     return repo;
   }
 
-  testWidgets('a failed server write keeps the dialog open', (tester) async {
+  testWidgets('closes at once; a failed write leaves the order as it was', (
+    tester,
+  ) async {
     await pumpDialog(tester, repo: _FailingRepo());
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(_DialogHost)),
+    );
+    final preferred = mangaPreferredScanlatorsProvider(mangaId: 1);
+    final seen = <List<String>>[];
+    container.listen(preferred, (_, next) => seen.add(next));
 
+    await tester.tap(find.text('A'));
+    await tester.pump();
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(ScanlatorPreferenceDialog), findsOneWidget);
+    expect(find.byType(ScanlatorPreferenceDialog), findsNothing);
+    expect(seen.first, ['B', 'A']);
+    expect(container.read(preferred), ['B']);
   });
 }

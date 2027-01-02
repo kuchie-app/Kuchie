@@ -23,6 +23,7 @@ import '../../../../utils/misc/toast/toast.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/kuchie_logo.dart';
+import '../../../../widgets/settings_list_view.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../widgets/web_selection_area.dart';
 import '../../../settings/presentation/settings/settings_pane_scope.dart';
@@ -153,7 +154,7 @@ class AboutScreen extends HookConsumerWidget {
           child: Center(
             child: ConstrainedBox(
               constraints: settingsPageConstraints(context),
-              child: ListView(
+              child: SettingsListView(
                 padding: settingsPagePadding(context),
                 children: [
                   if (inSettingsWindow)

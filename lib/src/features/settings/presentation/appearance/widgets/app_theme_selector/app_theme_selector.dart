@@ -1,19 +1,28 @@
-import 'package:flex_color_picker/flex_color_picker.dart';
+import 'dart:math' as math;
+
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../constants/app_theme.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
-import '../../../../../../utils/theme/app_color_scheme.dart';
-import '../../../../../../utils/theme/theme_tokens.dart';
+import '../../../../../../utils/theme/app_theme_builder.dart';
+import '../../../../../../utils/theme/custom_color.dart';
+import '../../../../../../utils/theme/material_you.dart';
+import '../../../../../../utils/theme/oklch_contrast.dart';
 import '../../../../../../widgets/ios/apple_glass_capability.dart';
+import '../../../../widgets/settings_group_card/settings_group_card.dart';
 import '../is_true_black/is_true_black_tile.dart';
 import 'app_theme_providers.dart';
+import 'custom_color_picker.dart';
+
+Color _customColor(WidgetRef ref) =>
+    Color(ref.watch(customThemeColorProvider) ?? 0xFF7C7BFF);
 
 /// A row of theme cards the reader swipes through; the last visible card is
 /// cut in half to show that the row scrolls. [title] goes above the cards.
-class ThemeSelector extends ConsumerWidget {
+class ThemeSelector extends HookConsumerWidget {
   const ThemeSelector({super.key, this.title, this.bleed = 0});
 
   final Widget? title;
@@ -25,31 +34,53 @@ class ThemeSelector extends ConsumerWidget {
 
   static const _cardsHeight = 132.0;
 
+  /// Between two cards, half of it on each side of a card.
+  static const _gap = 12.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selected = ref.watch(appThemeKeyProvider) ?? AppTheme.indigoNight;
+    final customColor = _customColor(ref);
+    // Enum indices are persisted; keep display order independent.
+    final themes = [
+      if (wallpaperPalettes.value != null) AppTheme.materialYou,
+      ...AppTheme.values.where((t) => t.hasTokens),
+      AppTheme.custom,
+    ];
+    final scroll = useRef<ScrollController?>(null);
+    useEffect(
+      () =>
+          () => scroll.value?.dispose(),
+      const [],
+    );
     final cards = SizedBox(
       height: _cardsHeight,
       child: LayoutBuilder(
         builder: (context, constraints) {
           // A half-visible card signals that the row scrolls.
           const slot = 104.0;
-          final inset = bleed > 0 ? bleed : 10.0;
+          final inset = bleed > 0 ? bleed - _gap / 2 : 10.0;
           final full = constraints.maxWidth + 2 * bleed;
           final width = full - inset;
           final whole = (width / slot - 0.5).floor().clamp(1, 100);
-          final cardWidth = width / (whole + 0.5) - 12;
+          final cardWidth = width / (whole + 0.5) - _gap;
+          // The row opens with the theme in use in sight, in the middle when
+          // there is room on both sides.
+          final step = cardWidth + _gap;
+          final end = math.max(0.0, step * themes.length + 2 * inset - full);
           final row = ListView(
+            controller: scroll.value ??= ScrollController(
+              initialScrollOffset:
+                  (inset + step * (themes.indexOf(selected) + .5) - full / 2)
+                      .clamp(0.0, end),
+            ),
             scrollDirection: Axis.horizontal,
             padding: EdgeInsets.symmetric(horizontal: inset),
             children: [
-              // Enum indices are persisted; keep display order independent.
-              for (final theme in [
-                ...AppTheme.values.where((t) => t != AppTheme.custom),
-                AppTheme.custom,
-              ])
+              for (final theme in themes)
                 _ThemeCard(
                   theme: theme,
+                  customColor: customColor,
                   width: cardWidth,
                   selected: theme == selected,
                   onTap: () {
@@ -96,30 +127,26 @@ class ThemeSelector extends ConsumerWidget {
 class _ThemeCard extends StatelessWidget {
   const _ThemeCard({
     required this.theme,
+    required this.customColor,
     required this.width,
     required this.selected,
     required this.onTap,
   });
 
   final AppTheme theme;
+  final Color customColor;
   final double width;
   final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final brightness = Theme.of(context).brightness;
-    // Custom has no fixed tokens; preview its swatch on a neutral background.
-    final ColorScheme preview = theme == AppTheme.custom
-        ? (brightness == Brightness.dark
-              ? const ColorScheme.dark()
-              : const ColorScheme.light())
-        : schemeFromTokens(tokensFor(theme, brightness), brightness);
+    final preview = schemeFor(theme, Theme.of(context).brightness, customColor);
     final (accent, accent2) = theme == AppTheme.custom
-        ? theme.swatch
+        ? (customColor, preview.secondary)
         : (preview.primary, preview.secondary);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6),
+      padding: const EdgeInsets.symmetric(horizontal: ThemeSelector._gap / 2),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: onTap,
@@ -130,7 +157,7 @@ class _ThemeCard extends StatelessWidget {
             color: preview.surface,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: selected ? accent : preview.outline,
+              color: selected ? preview.primary : preview.outline,
               width: selected ? 2.5 : 1,
             ),
           ),
@@ -139,15 +166,15 @@ class _ThemeCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  _dot(accent),
+                  _dot(accent, preview),
                   const SizedBox(width: 6),
-                  _dot(accent2),
+                  _dot(accent2, preview),
                   const Spacer(),
                   if (selected)
                     Icon(
                       FluentIcons.checkmark_circle_24_filled,
                       size: 18,
-                      color: accent,
+                      color: preview.primary,
                     ),
                 ],
               ),
@@ -168,10 +195,17 @@ class _ThemeCard extends StatelessWidget {
     );
   }
 
-  Widget _dot(Color c) => Container(
+  Widget _dot(Color color, ColorScheme preview) => Container(
     width: 16,
     height: 16,
-    decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+    decoration: BoxDecoration(
+      color: color,
+      shape: BoxShape.circle,
+      // White would be gone on a white card.
+      border: contrastRatio(color, preview.surface) < 1.5
+          ? Border.all(color: preview.outline)
+          : null,
+    ),
   );
 }
 
@@ -180,28 +214,37 @@ class CustomColorTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colorInt = ref.watch(customThemeColorProvider) ?? 0xFF7C7BFF;
-    final color = Color(colorInt);
-    return ListTile(
-      title: Text(context.l10n.customColor),
-      trailing: Container(
-        width: 28,
-        height: 28,
-        decoration: BoxDecoration(
-          color: color,
-          shape: BoxShape.circle,
-          border: Border.all(color: Theme.of(context).colorScheme.outline),
-        ),
+    final color = _customColor(ref);
+    final colors = context.theme.colorScheme;
+    final code = '#${hexOf(color)}';
+    return SettingsGroupRow(
+      title: context.l10n.customColor,
+      subtitle: settingsUseAndroidGroups ? code : null,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (!settingsUseAndroidGroups)
+            Text(
+              code,
+              style: TextStyle(fontSize: 16, color: colors.onSurfaceVariant),
+            ),
+          const SizedBox(width: 10),
+          Container(
+            width: 26,
+            height: 26,
+            decoration: BoxDecoration(
+              color: color,
+              shape: BoxShape.circle,
+              border: Border.all(color: colors.outline),
+            ),
+          ),
+          const SizedBox(width: 4),
+          const SettingsChevron(),
+        ],
       ),
       onTap: () async {
-        final picked = await showColorPickerDialog(
-          context,
-          color,
-          title: Text(context.l10n.customColor),
-          pickersEnabled: const {ColorPickerType.wheel: true},
-          enableShadesSelection: false,
-        );
-        if (!context.mounted) return;
+        final picked = await showCustomColorPicker(context, color);
+        if (picked == null || !context.mounted) return;
         ref.read(customThemeColorProvider.notifier).update(picked.toARGB32());
       },
     );

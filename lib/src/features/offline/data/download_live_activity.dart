@@ -6,13 +6,13 @@
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../graphql/__generated__/schema.graphql.dart';
+import '../../../utils/platform/platform_runtime.dart';
 import '../../account/data/account_providers.dart';
 import '../../account/domain/account_access.dart';
 import '../../auth/data/auth_state.dart';
@@ -24,6 +24,7 @@ import '../../manga_book/presentation/downloads/widgets/only_my_downloads.dart';
 import '../../onboarding/data/onboarding_complete.dart';
 import '../../sync/controller/server_transfers.dart';
 import 'offline_download_progress.dart';
+import 'offline_download_providers.dart';
 import 'offline_repository.dart';
 import 'offline_settings_providers.dart';
 
@@ -54,6 +55,8 @@ final downloadLiveActivityPendingProvider = StreamProvider.autoDispose<int>((
 });
 
 final _deviceSnapshotProvider = Provider.autoDispose<_DownloadSnapshot?>((ref) {
+  // Android's background service shows these itself, as it must.
+  if (ref.watch(backgroundDownloadsPlatformProvider)) return null;
   if (!ref.watch(offlineActiveProvider)) return null;
   if (ref.watch(offlineDownloadsPausedProvider) ?? false) return null;
   final active = ref.watch(offlineDownloadProgressProvider);
@@ -152,7 +155,7 @@ class DownloadLiveActivityHost extends HookConsumerWidget {
       return null;
     }, [updates, reduceMotion]);
     useEffect(() {
-      if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return null;
+      if (!isMobileRuntime) return null;
 
       _DownloadSnapshot? serverSnapshot;
       LocalDownloadQueue? queue;

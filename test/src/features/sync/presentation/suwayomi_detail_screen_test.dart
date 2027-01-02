@@ -27,10 +27,15 @@ void main() {
         _series('missing'),
         _series('failed'),
         _series('new'),
+        _series('interrupted'),
         _series('synced'),
       ],
-      linked: {'failed', 'synced'},
-      errors: {'missing': 'notOnServer', 'failed': 'requestFailed'},
+      linked: {'failed', 'interrupted', 'synced'},
+      errors: {
+        'missing': 'notOnServer',
+        'failed': 'requestFailed',
+        'interrupted': 'interrupted',
+      },
     );
     expect(
       {for (final entry in result) entry.series.id: entry.reason},
@@ -40,7 +45,58 @@ void main() {
         'missing': UnsyncedReason.notOnServer,
         'failed': UnsyncedReason.requestFailed,
         'new': UnsyncedReason.waiting,
+        'interrupted': UnsyncedReason.waiting,
       },
+    );
+  });
+
+  testWidgets('imported files take one line, not one each', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          unsyncedSeriesProvider.overrideWith(
+            (ref) async => [
+              for (var n = 0; n < 40; n++)
+                UnsyncedSeries(
+                  _series('File $n', source: null),
+                  UnsyncedReason.importedFile,
+                ),
+              UnsyncedSeries(_series('Lost'), UnsyncedReason.notOnServer),
+            ],
+          ),
+        ],
+        child: const MaterialApp(home: UnsyncedSeriesScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('40 files only on this iPhone'), findsOneWidget);
+    expect(find.textContaining('File 1'), findsNothing);
+    expect(find.text('Lost'), findsOneWidget);
+  });
+
+  testWidgets('3,000 series only here build only those in sight', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          unsyncedSeriesProvider.overrideWith(
+            (ref) async => [
+              for (var n = 0; n < 3000; n++)
+                UnsyncedSeries(_series('Lost $n'), UnsyncedReason.notOnServer),
+            ],
+          ),
+        ],
+        child: const MaterialApp(home: UnsyncedSeriesScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Lost 0'), findsOneWidget);
+    expect(
+      find.textContaining('Lost ', skipOffstage: false).evaluate().length,
+      lessThan(100),
     );
   });
 
@@ -79,7 +135,12 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     final store = SyncStateStore(prefs);
     await store.appendLog(
-      SyncLogEntry(at: DateTime.utc(2026, 11, 28, 8), outcome: 'unreachable'),
+      SyncLogEntry(
+        at: DateTime.utc(2026, 11, 28, 8),
+        outcome: 'unreachable',
+        // Some errors have nothing to say.
+        message: '',
+      ),
     );
     await store.appendLog(
       SyncLogEntry(
@@ -96,5 +157,6 @@ void main() {
         .toList();
     expect(titles, ['Synced', 'Server not reachable']);
     expect(find.textContaining('2 in, 3 out'), findsOneWidget);
+    expect(find.textContaining('·'), findsOneWidget);
   });
 }

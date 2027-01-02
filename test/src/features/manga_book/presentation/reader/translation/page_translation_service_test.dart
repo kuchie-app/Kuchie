@@ -50,7 +50,7 @@ class _FakeChannel extends PageTranslationChannel {
       PageTranslationCapabilities(ocr: ocr, translate: appleTranslation);
 
   @override
-  Future<RecognizedPage> recognizeFile(String path) async {
+  Future<RecognizedPage> recognizeFile(String path, {String? language}) async {
     recognized.add(path);
     return pages[path]!;
   }

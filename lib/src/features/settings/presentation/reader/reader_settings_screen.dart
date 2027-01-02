@@ -23,6 +23,7 @@ import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../widgets/ios/scroll_under_scaffold.dart';
+import '../../../../widgets/settings_list_view.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../local_collection/presentation/local_ui.dart';
 import '../../../manga_book/presentation/reader/translation/page_translation_settings.dart';
@@ -31,6 +32,7 @@ import '../../search/settings_search_registry.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
 import '../more/more_split_view.dart';
 import 'widgets/long_strip_width_limit_slider/long_strip_width_limit_slider.dart';
+import 'widgets/page_sharpen/page_sharpen_tile.dart';
 import 'widgets/reader_auto_webtoon_mode/reader_auto_webtoon_mode.dart';
 import 'widgets/reader_force_horizontal_seekbar_tile/reader_force_horizontal_seekbar_tile.dart';
 import 'widgets/reader_general_prefs/reader_general_prefs.dart';
@@ -149,17 +151,9 @@ class ReaderSettingsScreen extends ConsumerWidget {
             child: ReaderOrientationTile(),
           ),
           if (!kIsWeb)
-            SettingsHighlightTarget(
+            const SettingsHighlightTarget(
               id: 'pageSharpen',
-              child: ReaderChoiceChips<PageSharpen>(
-                label: context.l10n.pageSharpen,
-                values: PageSharpen.choices,
-                selected:
-                    enumOf(pageSharpenKeyProvider) ??
-                    DBKeys.pageSharpen.initial,
-                labelOf: (v) => v.toLocale(context),
-                onSelected: setEnum(pageSharpenKeyProvider.notifier),
-              ),
+              child: PageSharpenTile(),
             ),
         ],
       ),
@@ -210,7 +204,7 @@ class ReaderSettingsScreen extends ConsumerWidget {
                       : null,
                   trailing: page == ReaderSettingsSection.translation
                       ? const TranslationRowTrailing()
-                      : const Icon(FluentIcons.chevron_right_24_regular),
+                      : const RowChevron(),
                   onTap: () => ReaderSettingsRoute(section: page).push(context),
                 ),
         ],
@@ -799,7 +793,7 @@ class ReaderSettingsScreen extends ConsumerWidget {
         child: Center(
           child: ConstrainedBox(
             constraints: settingsPageConstraints(context),
-            child: ListView(
+            child: SettingsListView(
               padding: settingsPagePadding(context),
               children: [
                 const DesktopPageLeadingGap(16),
@@ -841,7 +835,7 @@ class ReaderSettingsScreen extends ConsumerWidget {
 
 /// Off, on (with the language) or "Needs iOS 18" on older iPhones.
 /// Page translation uses Apple's Vision and Translation: iPhone and iPad.
-bool get translationOnThisPlatform => !kIsWeb && Platform.isIOS;
+bool get translationOnThisPlatform => isMobileRuntime;
 
 /// More › Translation, right under Reader in Server and Local mode alike:
 /// an important setting, not one to dig for.

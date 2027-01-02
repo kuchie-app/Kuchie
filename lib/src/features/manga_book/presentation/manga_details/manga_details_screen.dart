@@ -5,7 +5,6 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'dart:async';
-import 'dart:math';
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/foundation.dart';
@@ -16,7 +15,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../../../../constants/app_sizes.dart';
+import '../../../../routes/navigation.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/toast/toast.dart';
@@ -32,8 +31,9 @@ import '../../../../widgets/desktop/desktop_window.dart';
 import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/in_app_web_view.dart';
 import '../../../../widgets/ios/apple_glass_capability.dart';
-import '../../../../widgets/ios/apple_glass_popover.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
+import '../../../../widgets/ios/side_bar.dart';
+import '../../../../widgets/keeps_list_place.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../browse_center/presentation/source_manga_list/controller/source_manga_controller.dart';
 import '../../../library/presentation/category/controller/edit_category_controller.dart';
@@ -41,7 +41,7 @@ import '../../../library/presentation/library/combine_picker_screen.dart';
 import '../../../library/presentation/library/controller/library_controller.dart';
 import '../../../library/presentation/library/controller/library_manga_list.dart';
 import '../../../library/presentation/library/controller/source_groups.dart';
-import '../../../local_collection/data/local_library_bridge.dart';
+import '../../../local_collection/data/files/files_beside_server.dart';
 import '../../../local_collection/presentation/local_ui.dart';
 import '../../../migration/domain/migration_models.dart';
 import '../../../migration/presentation/screens/migration_global_search_screen.dart';
@@ -56,6 +56,7 @@ import '../../domain/chapter/chapter_model.dart';
 import '../../domain/manga/manga_model.dart';
 import '../../widgets/chapter_actions/chapter_bulk_actions.dart';
 import '../../widgets/chapter_actions/multi_chapters_actions_bottom_app_bar.dart';
+import 'controller/chapter_list_entry.dart';
 import 'controller/manga_details_controller.dart';
 import 'controller/resume_chapter.dart';
 import 'controller/series_chapters.dart';
@@ -64,8 +65,9 @@ import 'manga_notes_screen.dart';
 import 'server_web_url.dart';
 import 'widgets/add_to_library_category.dart';
 import 'widgets/big_screen_manga_details.dart';
-import 'widgets/chapter_context_menu.dart';
 import 'widgets/chapter_download_presets_button.dart';
+import 'widgets/chapter_grid_tile.dart';
+import 'widgets/chapter_list_tile.dart';
 import 'widgets/edit_manga_category_dialog.dart';
 import 'widgets/manga_chapter_organizer.dart';
 import 'widgets/manga_description.dart';
@@ -129,7 +131,9 @@ class MangaDetailsScreen extends HookConsumerWidget {
     final selecting = selectMode.value || selectedChapters.value.isNotEmpty;
     final offline = ref.watch(serverUnreachableProvider);
     final twoColumn = context.windowSizeClass >= WindowSizeClass.expanded;
+    final chapterPlace = useMemoized(GlobalKey.new, [mangaId]);
     final compactGlass = !twoColumn && supportsAppleGlass(context);
+    final aside = SideControls.aside(context);
     // Liquid Glass devices keep Start in the page unless asked to float it.
     // On its side a phone never floats it: it would cover the chapter list.
     final floatingStart = ref.watch(floatingStartButtonProvider).ifNull();
@@ -163,25 +167,26 @@ class MangaDetailsScreen extends HookConsumerWidget {
     // Capture the container so deferred invalidations survive screen disposal.
     final providerContainer = ProviderScope.containerOf(context, listen: false);
 
-    final mangaRefresh = useCallback(([bool onlineFetch = false]) async {
-      await ref.read(mangaProvider.notifier).refresh();
-      // Screen may be disposed during the refresh → don't invalidate a dead ref.
-      if (!context.mounted) return;
-      // Defer invalidation past the frame; an await may resume during build.
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => providerContainer.invalidate(categoryControllerProvider),
-      );
-    }, [mangaProvider, providerContainer]);
+    // Kept ready for the heart, whose picker opens with the tap. Whatever
+    // changes the categories has them loaded again.
+    ref.listen(categoryControllerProvider, (_, _) {});
 
-    final chapterListRefresh = useCallback(
-      ([bool onlineFetch = false]) => Future.wait([
+    final mangaRefresh = useCallback(
+      ([bool onlineFetch = false]) =>
+          ref.read(mangaProvider.notifier).refresh(),
+      [mangaProvider],
+    );
+
+    final chapterListRefresh = useCallback(([bool onlineFetch = false]) async {
+      // An action saved after the page closed.
+      if (!context.mounted) return;
+      await Future.wait([
         for (final id in sources?.mangaIds ?? [mangaId])
           ref
               .read(mangaChapterListProvider(mangaId: id).notifier)
               .refresh(onlineFetch),
-      ]),
-      [mangaId, sources],
-    );
+      ]);
+    }, [context, mangaId, sources]);
 
     final refresh = useCallback(([bool onlineFetch = false]) async {
       // Bulk callbacks may arrive after the screen has been disposed.
@@ -315,7 +320,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
         );
       } else {
         Navigator.of(context).push(
-          MaterialPageRoute(
+          TypingPageRoute<void>(
             builder: (_) => MangaNotesScreen(
               mangaId: mangaId,
               seriesTitle: manga.title,
@@ -362,8 +367,13 @@ class MangaDetailsScreen extends HookConsumerWidget {
         ? ref.watch(sourceProvider(sourceId!)).value?.homeUrl
         : null;
     final page = PopScope(
+      canPop: !selecting,
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop) refreshLibraryAfterExit();
+        if (didPop) {
+          refreshLibraryAfterExit();
+        } else {
+          selectedChapters.value = {};
+        }
       },
       child: manga.showUiWhenData(
         context,
@@ -386,26 +396,10 @@ class MangaDetailsScreen extends HookConsumerWidget {
               );
           void openChapterFilters() => showAppBottomSheet<void>(
             context: context,
+            toBottomEdge: true,
             builder: (_) =>
                 MangaChapterOrganizer(mangaId: mangaId, inSheet: true),
           );
-          // The bar below selects all.
-          final selectionActions = [
-            IconButton(
-              onPressed: () {
-                final chapterList = [...?filteredChapterList.value];
-                selectedChapters.value = ({
-                  for (ChapterDto i in chapterList)
-                    if (!selectedChapters.value.containsKey(i.id)) i.id: i,
-                });
-              },
-              icon: const Icon(FluentIcons.arrow_swap_24_regular),
-            ),
-            MultiSelectPopupButton(
-              filteredChapterList: filteredChapterList,
-              selectedChapters: selectedChapters,
-            ),
-          ];
           final webSources = webViewSources(ref, mangaId);
           final canReset = chapters?.any(chapterStarted) ?? false;
           final overflowMenu = <AppleGlassToolbarMenuItem>[
@@ -485,7 +479,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
                   context,
                   ref,
                   sources?.mangaIds ?? [mangaId],
-                  refresh: chapterListRefresh,
+                  refresh: (_) => chapterListRefresh(),
                 ),
               ),
             if (inLibrary)
@@ -499,16 +493,10 @@ class MangaDetailsScreen extends HookConsumerWidget {
                 symbol: 'trash',
                 fallbackIcon: FluentIcons.delete_24_regular,
                 destructive: true,
-                onSelected: () async {
-                  final toast = ref.read(toastProvider);
-                  final removed = await AsyncValue.guard(
-                    () => removeFromLibraryAsked(context, mangaId),
-                  );
-                  removed.showToastOnError(toast);
-                  await mangaRefresh();
-                },
+                onSelected: () =>
+                    unawaited(removeFromLibraryAsked(context, mangaId)),
               ),
-            if (data != null)
+            if (data != null && !isImportedFile(ref.read, mangaId))
               AppleGlassToolbarMenuItem(
                 id: 'web-view',
                 title: localText(context, 'Open in WebView', 'Buka di WebView'),
@@ -533,7 +521,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
                     ),
                 ],
               ),
-            if (!ref.watch(localLibraryActiveProvider))
+            if (!answeredHere(ref.watch, mangaId))
               AppleGlassToolbarMenuItem(
                 id: 'open-server',
                 title: context.l10n.openOnServer,
@@ -541,7 +529,8 @@ class MangaDetailsScreen extends HookConsumerWidget {
                 fallbackIcon: FluentIcons.server_24_regular,
                 onSelected: openOnServer,
               ),
-            if (ref.watch(showRecommendationsProvider).ifNull(true) &&
+            if (data?.isDocument != true &&
+                ref.watch(showRecommendationsProvider).ifNull(true) &&
                 ref.watch(recommendsInOverflowProvider).ifNull(false))
               AppleGlassToolbarMenuItem(
                 id: 'recommendations',
@@ -572,26 +561,31 @@ class MangaDetailsScreen extends HookConsumerWidget {
               menu: overflowMenu,
             ),
           ];
+          // The strip beside an open iPhone Duo's page has room for Edit and
+          // More; the menu holds the rest.
+          final gathered = twoColumn && aside;
           final pageActions = [
-            if (twoColumn && inLibrary && data != null)
+            if (gathered)
+              AppleGlassToolbar(joined: true, actions: groupedActions),
+            if (twoColumn && !gathered && inLibrary && data != null)
               IconButton(
                 tooltip: context.l10n.notes,
                 icon: const Icon(FluentIcons.note_edit_24_regular),
                 onPressed: () => openMangaNotes(context, data),
               ),
-            if (twoColumn && inLibrary)
+            if (twoColumn && !gathered && inLibrary)
               IconButton(
                 tooltip: context.l10n.migrate,
                 icon: const Icon(FluentIcons.arrow_swap_24_regular),
                 onPressed: () => startSeriesMigration(context, mangaId, data),
               ),
-            if (twoColumn && inLibrary)
+            if (twoColumn && !gathered && inLibrary)
               IconButton(
                 tooltip: context.l10n.editInfo,
                 icon: const Icon(FluentIcons.edit_24_regular),
                 onPressed: () => openMangaEdit(context, mangaId),
               ),
-            if (twoColumn && inLibrary)
+            if (twoColumn && !gathered && inLibrary)
               AppleGlassToolbarButton(
                 id: 'manga-edit-category',
                 symbol: 'tag',
@@ -599,7 +593,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
                 fallbackIcon: FluentIcons.tag_24_regular,
                 onPressed: openEditCategories,
               ),
-            if (twoColumn && siteUrl != null)
+            if (twoColumn && !gathered && siteUrl != null)
               IconButton(
                 tooltip: context.l10n.share,
                 icon: const Icon(FluentIcons.share_24_regular),
@@ -628,6 +622,18 @@ class MangaDetailsScreen extends HookConsumerWidget {
               else
                 AppleGlassToolbar(joined: true, actions: groupedActions),
           ];
+          final barActions = selecting && !twoColumn
+              ? [
+                  AppleGlassToolbar(
+                    joined: true,
+                    actions: chapterSelectionTools(
+                      context,
+                      chapters: filteredChapterList.value ?? const [],
+                      selected: selectedChapters,
+                    ),
+                  ),
+                ]
+              : pageActions;
           final scaffold = FocusScope(
             node: pageScope,
             onKeyEvent: (node, event) {
@@ -642,25 +648,10 @@ class MangaDetailsScreen extends HookConsumerWidget {
             child: Scaffold(
               extendBodyBehindAppBar:
                   !twoColumn &&
-                  !selecting &&
                   !offline &&
-                  (!compactGlass || coverBehindBar),
+                  (!compactGlass || coverBehindBar || aside),
               appBar: topBar
                   ? null
-                  : selecting && !twoColumn
-                  ? AppBar(
-                      leading: AppleGlassToolbarButton(
-                        id: 'manga-close-chapter-selection',
-                        symbol: 'xmark',
-                        label: context.l10n.close,
-                        fallbackIcon: FluentIcons.dismiss_24_regular,
-                        onPressed: () => selectedChapters.value = ({}),
-                      ),
-                      title: Text(
-                        context.l10n.numSelected(selectedChapters.value.length),
-                      ),
-                      actions: selectionActions,
-                    )
                   : MangaDetailsAppBar(
                       title: twoColumn
                           ? SeriesAppBarTitle(
@@ -670,7 +661,8 @@ class MangaDetailsScreen extends HookConsumerWidget {
                       scrollOffset: scrollPx,
                       coverBehindBar: coverBehindBar,
                       twoColumn: twoColumn,
-                      actions: pageActions,
+                      aside: aside,
+                      actions: barActions,
                     ),
               endDrawerEnableOpenDragGesture: false,
               floatingActionButton: showResumeFab
@@ -701,66 +693,94 @@ class MangaDetailsScreen extends HookConsumerWidget {
                             }
                             return false;
                           },
-                          child: data != null
-                              ? twoColumn
-                                    ? BigScreenMangaDetails(
-                                        expansion: infoExpansion,
-                                        chapterList: chapterListEntries,
-                                        manga: data,
-                                        mangaId: mangaId,
-                                        onRefresh: refresh,
-                                        onDescriptionRefresh: mangaRefresh,
-                                        onMigrate: () => startSeriesMigration(
-                                          context,
-                                          mangaId,
-                                          data,
-                                        ),
-                                        onListRefresh: chapterListRefresh,
-                                        selectedChapters: selectedChapters,
-                                      )
-                                    : SmallScreenMangaDetails(
-                                        showResumeFab: showResumeFab,
-                                        onOpenChapterFilters: compactGlass
-                                            ? openChapterFilters
-                                            : null,
-                                        continueReading:
-                                            inlineStart &&
-                                                !selecting &&
-                                                firstUnreadChapter != null
-                                            ? (
-                                                // In the page there is room
-                                                // to say it in full.
-                                                label: started
-                                                    ? context
-                                                          .l10n
-                                                          .continueReading
-                                                    : context.l10n.startReading,
-                                                chapter:
-                                                    firstUnreadChapter.name,
-                                                open: openNextChapter,
-                                              )
-                                            : null,
-                                        chapterList: chapterListEntries,
-                                        manga: data,
-                                        mangaId: mangaId,
-                                        onRefresh: refresh,
-                                        onDescriptionRefresh: mangaRefresh,
-                                        onMigrate: () => startSeriesMigration(
-                                          context,
-                                          mangaId,
-                                          data,
-                                        ),
-                                        onListRefresh: chapterListRefresh,
-                                        selectedChapters: selectedChapters,
-                                        selecting: selecting,
-                                      )
-                              : Emoticons(
-                                  title: context.l10n.noMangaFound,
-                                  button: TextButton(
-                                    onPressed: refresh,
-                                    child: Text(context.l10n.refresh),
+                          // One column and two each have a chapter list of
+                          // their own, which would open at the first chapter.
+                          child: KeepsListPlace(
+                            key: chapterPlace,
+                            layout: twoColumn
+                                ? 'two columns'
+                                : (
+                                    context.windowSizeClass,
+                                    context.isLandscapePhone,
                                   ),
-                                ),
+                            idOf: (widget) => switch (widget) {
+                              ChapterListTile(:final chapter) => chapter.id,
+                              ChapterGridTile(:final chapter) => chapter.id,
+                              _ => null,
+                            },
+                            ids: () => [
+                              for (final entry
+                                  in chapterListEntries.value ??
+                                      const <MangaChapterListEntry>[])
+                                if (entry is MangaChapterEntry)
+                                  entry.chapter.id,
+                            ],
+                            child: data != null
+                                ? twoColumn
+                                      ? BigScreenMangaDetails(
+                                          expansion: infoExpansion,
+                                          chapterList: chapterListEntries,
+                                          manga: data,
+                                          mangaId: mangaId,
+                                          onRefresh: refresh,
+                                          onDescriptionRefresh: mangaRefresh,
+                                          onMigrate: () => startSeriesMigration(
+                                            context,
+                                            mangaId,
+                                            data,
+                                          ),
+                                          onListRefresh: chapterListRefresh,
+                                          selectedChapters: selectedChapters,
+                                        )
+                                      : SmallScreenMangaDetails(
+                                          showResumeFab: showResumeFab,
+                                          onOpenChapterFilters: compactGlass
+                                              ? openChapterFilters
+                                              : null,
+                                          continueReading:
+                                              inlineStart &&
+                                                  firstUnreadChapter != null
+                                              ? (
+                                                  // In the page there is room
+                                                  // to say it in full.
+                                                  label: started
+                                                      ? context
+                                                            .l10n
+                                                            .continueReading
+                                                      : context
+                                                            .l10n
+                                                            .startReading,
+                                                  chapter:
+                                                      firstUnreadChapter.name,
+                                                  // Dimmed, not gone: the
+                                                  // rows stay under the finger.
+                                                  open: selecting
+                                                      ? null
+                                                      : openNextChapter,
+                                                )
+                                              : null,
+                                          chapterList: chapterListEntries,
+                                          manga: data,
+                                          mangaId: mangaId,
+                                          onRefresh: refresh,
+                                          onDescriptionRefresh: mangaRefresh,
+                                          onMigrate: () => startSeriesMigration(
+                                            context,
+                                            mangaId,
+                                            data,
+                                          ),
+                                          onListRefresh: chapterListRefresh,
+                                          selectedChapters: selectedChapters,
+                                          selecting: selecting,
+                                        )
+                                : Emoticons(
+                                    title: context.l10n.noMangaFound,
+                                    button: TextButton(
+                                      onPressed: refresh,
+                                      child: Text(context.l10n.refresh),
+                                    ),
+                                  ),
+                          ),
                         ),
                         if (selecting && !twoColumn)
                           Positioned(
@@ -771,12 +791,16 @@ class MangaDetailsScreen extends HookConsumerWidget {
                               top: false,
                               bottom: false,
                               child: MultiChaptersActionsBottomAppBar(
-                                // The bar on top holds the count.
-                                showCount: false,
                                 seriesUrl: data?.realUrl,
                                 afterOptionSelected: chapterListRefresh,
                                 selectedChapters: selectedChapters,
                                 chapterList: filteredChapterList.value,
+                                onSelectAll: () => selectedChapters.value = {
+                                  for (final chapter
+                                      in filteredChapterList.value ??
+                                          const <ChapterDto>[])
+                                    chapter.id: chapter,
+                                },
                               ),
                             ),
                           ),
@@ -787,30 +811,13 @@ class MangaDetailsScreen extends HookConsumerWidget {
               ),
             ),
           );
-          if (topBar && !twoColumn && selecting) {
-            return TopBarSlot(
-              slotKey: 'selection',
-              content: DesktopTitleSlot(
-                leading: IconButton(
-                  onPressed: () => selectedChapters.value = ({}),
-                  icon: const Icon(FluentIcons.dismiss_24_regular),
-                ),
-                title: Text(
-                  context.l10n.numSelected(selectedChapters.value.length),
-                ),
-                actions: selectionActions,
-              ),
-              minWidth: titleTopBarSlotMinWidth(selectionActions.length),
-              child: scaffold,
-            );
-          }
           return titleTopBarSlot(
             topBar: topBar,
             leading: detailNavigationBackButton(context),
             title: twoColumn
                 ? SeriesAppBarTitle(title: data?.title ?? context.l10n.manga)
                 : Text(data?.title ?? context.l10n.manga),
-            actions: pageActions,
+            actions: barActions,
             child: scaffold,
           );
         },
@@ -819,7 +826,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
           final topBar = showsMergedTopBar(context);
           final title = Text(context.l10n.manga);
           final scaffold = Scaffold(
-            appBar: topBar ? null : AppBar(title: title),
+            appBar: topBar ? null : SideAppBar(AppBar(title: title)),
             body: body,
           );
           return titleTopBarSlot(
@@ -838,120 +845,85 @@ class MangaDetailsScreen extends HookConsumerWidget {
   }
 }
 
-class MultiSelectPopupButton extends StatelessWidget {
-  const MultiSelectPopupButton({
-    super.key,
-    required this.filteredChapterList,
-    required this.selectedChapters,
-  });
-
-  final AsyncValue<List<ChapterDto>?> filteredChapterList;
-  final ValueNotifier<Map<int, ChapterDto>> selectedChapters;
-
-  @override
-  Widget build(BuildContext context) {
-    List<PopupMenuEntry<void>> items(BuildContext context) => [
-      PopupMenuItem<void>(
-        onTap: () {
-          List<ChapterDto> chapterList = [...?filteredChapterList.value];
-          final lastId = selectedChapters.value.keys.lastOrNull;
-          final lastIndex = chapterList.lastIndexWhere(
-            (chapter) => chapter.id == lastId,
-          );
-          if (lastIndex < 0) return;
-          final maxIndex = min(chapterList.length, lastIndex + 11);
-          selectedChapters.value = ({
-            ...selectedChapters.value,
-            for (int i = lastIndex + 1; i < maxIndex; i++)
-              chapterList[i].id: chapterList[i],
-          });
-        },
-        child: Text(context.l10n.selectNext10),
-      ),
-      PopupMenuItem<void>(
-        onTap: () {
-          final chapterList = [...?filteredChapterList.value];
-
-          selectedChapters.value = ({
-            for (ChapterDto i in chapterList)
-              if (!i.user.isRead.ifNull()) i.id: i,
-          });
-        },
-        child: ChapterMenuRow(
-          icon: FluentIcons.multiselect_ltr_24_regular,
-          label: context.l10n.selectUnread,
+/// What the bar on top offers while chapters are picked. The bar below counts
+/// them, selects all and closes.
+List<AppleGlassToolbarAction> chapterSelectionTools(
+  BuildContext context, {
+  required List<ChapterDto> chapters,
+  required ValueNotifier<Map<int, ChapterDto>> selected,
+}) {
+  final none = selected.value.isEmpty;
+  void pick(Iterable<ChapterDto> picked, {bool keep = false}) =>
+      selected.value = {
+        if (keep) ...selected.value,
+        for (final chapter in picked) chapter.id: chapter,
+      };
+  bool isPicked(ChapterDto chapter) => selected.value.containsKey(chapter.id);
+  return [
+    AppleGlassToolbarAction(
+      id: 'chapter-selection-invert',
+      symbol: 'arrow.left.arrow.right',
+      label: localText(context, 'Invert selection', 'Balik pilihan'),
+      fallbackIcon: FluentIcons.arrow_swap_24_regular,
+      onPressed: () => pick(chapters.where((chapter) => !isPicked(chapter))),
+    ),
+    AppleGlassToolbarAction(
+      id: 'chapter-selection-options',
+      symbol: 'ellipsis',
+      label: context.l10n.more,
+      fallbackIcon: FluentIcons.more_vertical_24_regular,
+      onPressed: null,
+      menu: [
+        AppleGlassToolbarMenuItem(
+          id: 'select-next-10',
+          title: context.l10n.selectNext10,
+          symbol: '10.circle',
+          fallbackIcon: FluentIcons.task_list_ltr_24_regular,
+          onSelected: none
+              ? null
+              : () {
+                  final last = selected.value.keys.last;
+                  final from = chapters.indexWhere((c) => c.id == last);
+                  if (from < 0) return;
+                  pick(chapters.skip(from + 1).take(10), keep: true);
+                },
         ),
-      ),
-      PopupMenuItem<void>(
-        onTap: () {
-          final chapterList = [...?filteredChapterList.value];
-          final selectedChapterIds = selectedChapters.value.keys.toList(
-            growable: false,
-          );
-          final firstSelectedIndex = chapterList.indexWhere(
-            (chapter) => chapter.id == selectedChapterIds.firstOrNull,
-          );
-          final lastSelectedIndex = chapterList.indexWhere(
-            (chapter) => chapter.id == selectedChapterIds.lastOrNull,
-          );
-          final firstIndex = min(firstSelectedIndex, lastSelectedIndex);
-          final lastIndex = max(firstSelectedIndex, lastSelectedIndex);
-          if (firstIndex < 0) return;
-
-          selectedChapters.value = ({
-            for (int i = firstIndex; i <= lastIndex; i++)
-              chapterList[i].id: chapterList[i],
-          });
-        },
-        child: Text(context.l10n.selectInBetween),
-      ),
-      PopupMenuItem<void>(
-        onTap: () {
-          final chapterList = [...?filteredChapterList.value];
-          final selectedIds = selectedChapters.value.keys.toSet();
-          final anchorIndex = chapterList.indexWhere(
-            (c) => selectedIds.contains(c.id),
-          );
-          if (anchorIndex < 0) return;
-          selectedChapters.value = {
-            ...selectedChapters.value,
-            for (int i = anchorIndex + 1; i < chapterList.length; i++)
-              chapterList[i].id: chapterList[i],
-          };
-        },
-        child: Text(context.l10n.selectBelow),
-      ),
-    ];
-    final shape = RoundedRectangleBorder(
-      borderRadius: KBorderRadius.r16.radius,
-    );
-    if (supportsAppleGlass(context)) {
-      return Builder(
-        builder: (context) => AppleGlassToolbarButton(
-          id: 'chapter-selection-options',
-          label: context.l10n.more,
-          symbol: 'ellipsis',
-          fallbackIcon: FluentIcons.more_vertical_24_regular,
-          onPressed: () {
-            final box = context.findRenderObject() as RenderBox?;
-            if (box == null || !box.hasSize) return;
-            showAppleGlassMenu<void>(
-              context: context,
-              position: menuAnchorForRect(
-                context,
-                box.localToGlobal(Offset.zero) & box.size,
-              ),
-              items: items(context),
-            );
-          },
+        AppleGlassToolbarMenuItem(
+          id: 'select-below',
+          title: context.l10n.selectBelow,
+          symbol: 'arrow.down',
+          fallbackIcon: FluentIcons.arrow_down_24_regular,
+          onSelected: none
+              ? null
+              : () {
+                  final from = chapters.indexWhere(isPicked);
+                  if (from < 0) return;
+                  pick(chapters.skip(from + 1), keep: true);
+                },
         ),
-      );
-    }
-    return PopupMenuButton<void>(
-      shape: shape,
-      icon: const Icon(FluentIcons.more_vertical_24_regular),
-      itemBuilder: items,
-      popUpAnimationStyle: context.motionStyle,
-    );
-  }
+        AppleGlassToolbarMenuItem(
+          id: 'select-in-between',
+          title: context.l10n.selectInBetween,
+          symbol: 'arrow.up.and.down.text.horizontal',
+          fallbackIcon: FluentIcons.arrow_autofit_height_24_regular,
+          onSelected: none
+              ? null
+              : () {
+                  final from = chapters.indexWhere(isPicked);
+                  if (from < 0) return;
+                  final to = chapters.lastIndexWhere(isPicked);
+                  pick(chapters.getRange(from, to + 1));
+                },
+        ),
+        AppleGlassToolbarMenuItem(
+          id: 'select-unread',
+          title: context.l10n.selectUnread,
+          symbol: 'checklist.unchecked',
+          fallbackIcon: FluentIcons.multiselect_ltr_24_regular,
+          onSelected: () =>
+              pick(chapters.where((c) => !c.user.isRead.ifNull())),
+        ),
+      ],
+    ),
+  ];
 }

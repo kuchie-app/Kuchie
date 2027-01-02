@@ -283,7 +283,7 @@ class DesktopLibraryFilterPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     return const Padding(
       padding: EdgeInsets.fromLTRB(20, 12, 20, 16),
-      child: LibraryFilterContent(twoColumns: true),
+      child: LibraryFilterContent(),
     );
   }
 }

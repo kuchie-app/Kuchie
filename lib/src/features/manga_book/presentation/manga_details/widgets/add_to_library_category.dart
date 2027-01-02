@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../constants/db_keys.dart';
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../library/data/default_category.dart';
@@ -33,11 +36,13 @@ import 'duplicate_manga_dialog.dart';
 import 'migrate_duplicate.dart';
 
 /// Adds [manga] to the library. Without a preferred category it asks where to
-/// keep it, starting with nothing checked. Returns true once it was added.
+/// keep it, starting with nothing checked. Returns true once it shows as
+/// added: it is saved behind the screen, and [onUndone] says that failed.
 Future<bool> addMangaToLibraryWithCategory(
   WidgetRef ref,
   BuildContext context,
   MangaDto manga, {
+  VoidCallback? onUndone,
   @visibleForTesting
   Future<bool> Function(MangaDto from, MangaDto to)? migrateDuplicate,
   @visibleForTesting
@@ -54,6 +59,7 @@ Future<bool> addMangaToLibraryWithCategory(
       container,
       context,
       manga,
+      onUndone: onUndone,
       migrateDuplicate: migrateDuplicate,
       openEntry: openEntry,
     );
@@ -67,13 +73,15 @@ Future<bool> _addToLibrary(
   ProviderContainer container,
   BuildContext context,
   MangaDto manga, {
+  VoidCallback? onUndone,
   Future<bool> Function(MangaDto from, MangaDto to)? migrateDuplicate,
   void Function(BuildContext context, MangaDto manga)? openEntry,
 }) async {
   final repo = container.read(mangaBookRepositoryProvider);
   final mangaId = manga.id;
   // Load the categories while the duplicate check runs instead of after it.
-  final categoriesFuture = _pickableCategories(container)..ignore();
+  final categories = _pickableCategories(container);
+  if (categories is Future<List<CategoryDto>>) categories.ignore();
 
   // What it is combined with, when the reader chose that over adding it apart.
   ({Map<int, SourceLink?> links, Map<int, SourceLink?> before})? combining;
@@ -93,68 +101,117 @@ Future<bool> _addToLibrary(
     final texts = sourcesCombinedTexts(context);
     // Kept where the series it joins is kept.
     final beside = links.keys.firstWhere((id) => id != mangaId);
-    await _writeLibraryChange(
-      container,
-      mangaId,
-      inLibrary: true,
-      write: () async {
-        await repo.addMangaToLibrary(mangaId);
-        final (defaultId, kept) = await (
-          container.read(defaultCategoryIdProvider.future),
-          repo.getMangaCategoryList(mangaId: beside),
-        ).wait;
-        for (final category in kept ?? const <CategoryDto>[]) {
-          if (category.id != defaultId) {
-            await repo.addMangaToCategory(mangaId, category.id);
+    _behindScreen(container, () async {
+      await _changeLibrary(
+        container,
+        mangaId,
+        LibraryPlace(inLibrary: true),
+        write: () async {
+          await repo.addMangaToLibrary(mangaId);
+          final (defaultId, kept) = await (
+            container.read(defaultCategoryIdProvider.future),
+            repo.getMangaCategoryList(mangaId: beside),
+          ).wait;
+          for (final category in kept ?? const <CategoryDto>[]) {
+            if (category.id != defaultId) {
+              await repo.addMangaToCategory(mangaId, category.id);
+            }
           }
-        }
-      },
-    );
-    await saveSourceLinks(container, links, before: before, texts: texts);
+        },
+      );
+      await saveSourceLinks(container, links, before: before, texts: texts);
+    }, onUndone: onUndone);
     return true;
   }
 
+  final filing = await askLibraryFiling(
+    container,
+    context,
+    subtitle: manga.title,
+    categories: categories,
+  );
+  if (filing == null) return false; // cancelled
+  _behindScreen(
+    container,
+    () => _changeLibrary(
+      container,
+      mangaId,
+      LibraryPlace(
+        inLibrary: true,
+        categories: filing.addTo.isEmpty ? null : filing.addTo.toSet(),
+      ),
+      write: () async {
+        await repo.addMangaToLibrary(mangaId);
+        await fileInCategories(repo, [mangaId], filing);
+      },
+    ),
+    onUndone: onUndone,
+  );
+  return true;
+}
+
+/// Where series new to the library go: into [addTo] and out of
+/// [removeFrom], which a server may have put them in by itself.
+typedef LibraryFiling = ({List<int> addTo, List<int> removeFrom});
+
+/// Where the reader keeps new series, by "Default category on add": asks
+/// when it says to, once for however many are added. Null when cancelled.
+Future<LibraryFiling?> askLibraryFiling(
+  ProviderContainer container,
+  BuildContext context, {
+  required String subtitle,
+  FutureOr<List<CategoryDto>>? categories,
+}) async {
   final pref =
       container.read(libraryDefaultCategoryProvider) ??
       DBKeys.libraryDefaultCategory.initial;
-  final categories = await categoriesFuture;
-  if (!context.mounted) return false;
-
-  final match = categories.where((c) => c.id == pref).toList();
-  Future<void> Function() write;
-  if (match.isNotEmpty) {
-    write = () async {
-      await repo.addMangaToLibrary(mangaId);
-      await repo.addMangaToCategory(mangaId, match.first.id);
-    };
-  } else if (pref == 0 || categories.isEmpty) {
-    // A deleted category preference falls through to the picker, not the uncategorized branch.
-    write = () => repo.addMangaToLibrary(mangaId);
-  } else {
-    final picked = await showLibraryCategoryPicker<int>(
-      context,
-      options: [for (final c in categories) (id: c.id, name: c.name)],
-      initial: const {},
-      inLibrary: false,
-      subtitle: manga.title,
-      onEditCategories: () => const EditCategoriesRoute().push(context),
-    );
-    if (picked == null) return false; // cancelled
-    write = () async {
-      await repo.addMangaToLibrary(mangaId);
-      // One request sets the exact choice, including any server auto-assignment.
-      await repo.updateMangasCategories(
-        [mangaId],
-        addTo: picked.toList(),
-        removeFrom: [
-          for (final c in categories)
-            if (!picked.contains(c.id)) c.id,
-        ],
-      );
-    };
+  final options = switch (categories ?? _pickableCategories(container)) {
+    final Future<List<CategoryDto>> loading => await loading,
+    final List<CategoryDto> known => known,
+  };
+  if (!context.mounted) return null;
+  if (options.any((c) => c.id == pref)) {
+    return (addTo: [pref], removeFrom: const <int>[]);
   }
-  await _writeLibraryChange(container, mangaId, inLibrary: true, write: write);
-  return true;
+  // A deleted category preference falls through to the picker, not the uncategorized branch.
+  if (pref == 0 || options.isEmpty) {
+    return (addTo: const <int>[], removeFrom: const <int>[]);
+  }
+  final picked = await showLibraryCategoryPicker<int>(
+    context,
+    options: [for (final c in options) (id: c.id, name: c.name)],
+    initial: const {},
+    inLibrary: false,
+    subtitle: subtitle,
+    onEditCategories: () => const EditCategoriesRoute().push(context),
+  );
+  if (picked == null) return null;
+  return (
+    addTo: picked.toList(),
+    removeFrom: [
+      for (final c in options)
+        if (!picked.contains(c.id)) c.id,
+    ],
+  );
+}
+
+/// Files [mangaIds], just added to the library, by [filing].
+Future<void> fileInCategories(
+  MangaBookRepository repo,
+  List<int> mangaIds,
+  LibraryFiling filing,
+) async {
+  final (:addTo, :removeFrom) = filing;
+  if (mangaIds.isEmpty || addTo.isEmpty) return;
+  if (mangaIds.length == 1 && addTo.length == 1 && removeFrom.isEmpty) {
+    return repo.addMangaToCategory(mangaIds.single, addTo.single);
+  }
+  // One request sets the exact choice, including any server auto-assignment.
+  await repo.updateMangasCategories(
+    mangaIds,
+    addTo: addTo,
+    removeFrom: removeFrom,
+  );
 }
 
 /// Shows where [manga] is kept, pre-checked. Changing the checks moves it
@@ -167,18 +224,18 @@ Future<void> editMangaLibraryCategories(
   final container = ProviderScope.containerOf(context, listen: false);
   final repo = container.read(mangaBookRepositoryProvider);
   final mangaId = manga.id;
-  final (categories, current) = await (
+  // The page already has both, so the picker opens with the tap.
+  final (categories, current) = switch ((
     _pickableCategories(container),
-    repo.getMangaCategoryList(mangaId: mangaId),
-  ).wait;
+    _categoriesOf(container, mangaId),
+  )) {
+    (final List<CategoryDto> all, final Set<int> own) => (all, own),
+    (final all, final own) => await (Future.value(all), Future.value(own)).wait,
+  };
   if (!context.mounted) return;
 
   if (categories.isEmpty) return removeFromLibraryAsked(context, mangaId);
-  final ids = {for (final c in categories) c.id};
-  final before = {
-    for (final c in current ?? const <CategoryDto>[])
-      if (ids.contains(c.id)) c.id,
-  };
+  final before = current.intersection({for (final c in categories) c.id});
   final picked = await showLibraryCategoryPicker<int>(
     context,
     options: [for (final c in categories) (id: c.id, name: c.name)],
@@ -195,14 +252,19 @@ Future<void> editMangaLibraryCategories(
   final addTo = picked.difference(before).toList();
   final removeFrom = before.difference(picked).toList();
   if (addTo.isEmpty && removeFrom.isEmpty) return;
-  await repo.updateMangasCategories(
-    [mangaId],
-    addTo: addTo,
-    removeFrom: removeFrom,
+  _behindScreen(
+    container,
+    () => _changeLibrary(
+      container,
+      mangaId,
+      LibraryPlace(inLibrary: true, categories: picked),
+      write: () => repo.updateMangasCategories(
+        [mangaId],
+        addTo: addTo,
+        removeFrom: removeFrom,
+      ),
+    ),
   );
-  container.invalidate(mangaCategoryListProvider(mangaId));
-  container.invalidate(categoryControllerProvider);
-  container.invalidate(libraryMangaListProvider);
 }
 
 /// Takes [mangaId] out of the library once the reader agrees; a combined
@@ -216,55 +278,118 @@ Future<void> removeFromLibraryAsked(
   final group = container.read(sourceGroupsProvider)[mangaId];
   if (group != null) {
     final ids = await _pickSourcesToRemove(context, group);
-    if (ids != null) await removeCombinedSources(container, group, ids);
+    if (ids != null) {
+      _behindScreen(
+        container,
+        () => removeCombinedSources(container, group, ids),
+      );
+    }
     return;
   }
-  if (!confirmed && !await _confirmRemoval(context)) return;
-  await _writeLibraryChange(
+  if (!confirmed && !await _confirmRemoval(context, mangaId)) return;
+  _behindScreen(
     container,
-    mangaId,
-    inLibrary: false,
-    write: () => removeMangaFromLibraryAndPurge(container, mangaId),
+    () => _changeLibrary(
+      container,
+      mangaId,
+      LibraryPlace(inLibrary: false),
+      write: () => removeMangaFromLibraryAndPurge(container, mangaId),
+    ),
   );
 }
 
 /// Categories a series can be filed under; the default category is implicit.
-Future<List<CategoryDto>> _pickableCategories(
-  ProviderContainer container,
-) async {
-  final (defaultId, categories) = await (
+/// At once when they are loaded, also while they load again.
+FutureOr<List<CategoryDto>> _pickableCategories(ProviderContainer container) {
+  List<CategoryDto> without(int? defaultId, List<CategoryDto>? categories) {
+    if (defaultId == null) throw StateError('Default category unavailable');
+    return [
+      for (final c in categories ?? const <CategoryDto>[])
+        if (c.id != defaultId) c,
+    ];
+  }
+
+  final categories = container.read(categoryControllerProvider);
+  final known = categories.value;
+  // After another server was chosen the last one's are still there.
+  if ((container.read(defaultCategoryIdProvider), known) case (
+    AsyncData(value: final int defaultId),
+    final known?,
+  ) when categories is AsyncData || ofLocalLibrary(known)) {
+    return without(defaultId, known);
+  }
+  return (
     container.read(defaultCategoryIdProvider.future),
     container.read(categoryControllerProvider.future),
-  ).wait;
-  if (defaultId == null) throw StateError('Default category unavailable');
-  return [
-    for (final c in categories ?? const <CategoryDto>[])
-      if (c.id != defaultId) c,
-  ];
+  ).wait.then((loaded) => without(loaded.$1, loaded.$2));
 }
 
-/// Flips the open series page at once and undoes it if the write fails.
-Future<void> _writeLibraryChange(
+/// The categories [mangaId] is in: from its open page, or else asked for.
+FutureOr<Set<int>> _categoriesOf(ProviderContainer container, int mangaId) {
+  final page = mangaWithIdProvider(mangaId: mangaId);
+  final shown = container.read(page.exists)
+      ? container.read(page.notifier).categories
+      : null;
+  return shown ??
+      // Not before what was chosen last is saved.
+      container.read(_libraryWritesProvider).run(() async {
+        final list = await container
+            .read(mangaBookRepositoryProvider)
+            .getMangaCategoryList(mangaId: mangaId);
+        return {for (final c in list ?? const <CategoryDto>[]) c.id};
+      });
+}
+
+/// Library changes are saved one after the other, as they were chosen.
+final _libraryWritesProvider = Provider((ref) => _LibraryWrites());
+
+class _LibraryWrites {
+  Future<void> _last = Future.value();
+
+  Future<T> run<T>(Future<T> Function() write) {
+    final result = _last.then((_) => write());
+    _last = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+}
+
+/// Runs [save], which shows its change first, without holding up the screen.
+void _behindScreen(
   ProviderContainer container,
-  int mangaId, {
-  required bool inLibrary,
+  Future<void> Function() save, {
+  VoidCallback? onUndone,
+}) {
+  final toast = container.read(toastProvider);
+  unawaited(() async {
+    final saved = await AsyncValue.guard(save);
+    if (!saved.hasError) return;
+    onUndone?.call();
+    saved.showToastOnError(toast);
+  }());
+}
+
+/// Shows [place] on the open series page at once, then saves it with [write];
+/// if that fails the page goes back.
+Future<void> _changeLibrary(
+  ProviderContainer container,
+  int mangaId,
+  LibraryPlace place, {
   required Future<void> Function() write,
 }) async {
-  final provider = mangaWithIdProvider(mangaId: mangaId);
-  void show(bool value) {
-    if (container.read(provider.exists)) {
-      container.read(provider.notifier).showInLibrary(value);
-    }
-  }
+  final page = mangaWithIdProvider(mangaId: mangaId);
+  MangaWithId? open() =>
+      container.read(page.exists) ? container.read(page.notifier) : null;
 
-  show(inLibrary);
+  open()?.showLibraryPlace(place);
+  var saved = false;
   try {
-    await write();
-  } catch (_) {
-    show(!inLibrary);
-    rethrow;
+    await container.read(_libraryWritesProvider).run(write);
+    saved = true;
+  } finally {
+    open()?.libraryPlaceSaved(place, saved: saved);
   }
   container.invalidate(mangaCategoryListProvider(mangaId));
+  container.invalidate(categoryControllerProvider);
   container.invalidate(libraryMangaListProvider);
 }
 
@@ -276,20 +401,21 @@ Future<void> removeCombinedSources(
   Set<int> ids,
 ) async {
   final repo = container.read(mangaBookRepositoryProvider);
-  for (final id in ids) {
-    await _writeLibraryChange(
-      container,
-      id,
-      inLibrary: false,
-      write: () async {
-        await repo.saveMangaMeta(
-          mangaId: id,
-          values: const {sourceGroupMetaKey: null},
-        );
-        await removeMangaFromLibraryAndPurge(container, id);
-      },
-    );
-  }
+  await Future.wait([
+    for (final id in ids)
+      _changeLibrary(
+        container,
+        id,
+        LibraryPlace(inLibrary: false),
+        write: () async {
+          await repo.saveMangaMeta(
+            mangaId: id,
+            values: const {sourceGroupMetaKey: null},
+          );
+          await removeMangaFromLibraryAndPurge(container, id);
+        },
+      ),
+  ]);
   final left = group.mangaIds.toSet().difference(ids);
   if (left.length == 1) {
     await container.read(sourceLinkChangesProvider.notifier).save({
@@ -303,18 +429,21 @@ bool _inLocalMode(BuildContext context) => ProviderScope.containerOf(
   listen: false,
 ).read(localLibraryActiveProvider);
 
-/// Asks to take [count] series out of the library, and says what happens to
-/// their downloads: Local mode keeps them, Server mode deletes them.
-String removeFromLibraryPrompt(BuildContext context, int count) =>
-    _inLocalMode(context)
-    ? localText(
-        context,
-        'Remove ${context.l10n.localEntryCount(count)} from your library? '
-            'Downloaded chapters stay on this device.',
-        'Hapus $count entri dari perpustakaan? '
-            'Chapter yang diunduh tetap ada di perangkat ini.',
-      )
-    : context.l10n.duplicatesRemoveConfirm(count);
+/// Asks to take the series [ids] out of the library, and says what happens to
+/// their downloads: Local mode keeps them, Server mode deletes them, except
+/// for imported files.
+String removeFromLibraryPrompt(BuildContext context, Iterable<int> ids) {
+  final count = ids.length;
+  return _inLocalMode(context) || !ids.any(canBeServerId)
+      ? localText(
+          context,
+          'Remove ${context.l10n.localEntryCount(count)} from your library? '
+              'Downloaded chapters stay on this device.',
+          'Hapus $count entri dari perpustakaan? '
+              'Chapter yang diunduh tetap ada di perangkat ini.',
+        )
+      : context.l10n.duplicatesRemoveConfirm(count);
+}
 
 /// Asks which sources of a combined series leave the library.
 Future<Set<int>?> _pickSourcesToRemove(
@@ -377,12 +506,12 @@ Future<Set<int>?> _pickSourcesToRemove(
   animationStyle: context.motionStyle,
 );
 
-Future<bool> _confirmRemoval(BuildContext context) async =>
+Future<bool> _confirmRemoval(BuildContext context, int mangaId) async =>
     await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AdaptiveAppAlert(
         title: Text(context.l10n.removeFromLibrary),
-        content: Text(removeFromLibraryPrompt(context, 1)),
+        content: Text(removeFromLibraryPrompt(context, [mangaId])),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),

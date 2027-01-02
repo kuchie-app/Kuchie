@@ -11,6 +11,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../../routes/navigation.dart';
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/launch_url_in_web.dart';
@@ -20,6 +21,7 @@ import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../../widgets/faq_card.dart';
 import '../../../../../widgets/ios/scroll_under_scaffold.dart';
+import '../../../../../widgets/settings_list_view.dart';
 import '../../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
 import '../../../../settings/widgets/settings_group_card/settings_group_card.dart';
@@ -33,7 +35,7 @@ void openGoogleCloudSetup(BuildContext context) => unawaited(
   openDetailOnce(
     context,
     GoogleCloudScreen,
-    () => MaterialPageRoute<void>(builder: (_) => const GoogleCloudScreen()),
+    () => AppPageRoute<void>(builder: (_) => const GoogleCloudScreen()),
   ),
 );
 
@@ -292,7 +294,7 @@ class GoogleCloudScreen extends HookConsumerWidget {
       body: Center(
         child: ConstrainedBox(
           constraints: settingsPageConstraints(context),
-          child: ListView(
+          child: SettingsListView(
             padding: settingsPagePadding(context),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             children: settingsUseIOSGroups(context)

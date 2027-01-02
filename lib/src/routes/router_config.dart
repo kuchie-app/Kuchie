@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +12,7 @@ import '../constants/db_keys.dart';
 import '../features/about/presentation/about/about_screen.dart';
 import '../features/account/presentation/account_codes_screen.dart';
 import '../features/account/presentation/manage_users_screen.dart';
+import '../features/book_reader/presentation/reader_gate.dart';
 import '../features/browse_center/domain/source/source_model.dart';
 import '../features/browse_center/presentation/browse/browse_screen.dart';
 import '../features/browse_center/presentation/extension/extension_info_screen.dart';
@@ -28,6 +31,7 @@ import '../features/library/presentation/duplicates/library_duplicates_screen.da
 import '../features/library/presentation/library/library_screen.dart';
 import '../features/local_collection/data/local_collection_platform.dart';
 import '../features/local_collection/data/local_library_bridge.dart';
+import '../features/local_collection/presentation/imported_files_host.dart';
 import '../features/local_collection/presentation/local_mode_host.dart';
 import '../features/local_collection/presentation/local_mode_screens.dart';
 import '../features/manga_book/presentation/downloads/downloads_screen.dart';
@@ -77,10 +81,14 @@ import '../features/settings/presentation/sync/sync_screen.dart';
 import '../features/tracking/presentation/settings/tracking_settings_screen.dart';
 import '../utils/extensions/custom_extensions.dart';
 import '../utils/motion/reduce_motion.dart';
+import '../utils/platform/platform_runtime.dart';
+import '../utils/theme/android_theme.dart';
 import '../widgets/desktop/desktop_page_frame.dart';
+import '../widgets/ios/side_bar.dart';
 import '../widgets/shell/detail_navigation_shell_screen.dart';
 import '../widgets/shell/nav_tabs_preference.dart';
 import '../widgets/shell/navigation_shell_screen.dart';
+import 'back_order.dart';
 import 'reader_swipe_back_route.dart';
 
 part 'detail_navigation_page.dart';
@@ -164,6 +172,16 @@ Future<T?> openDetailOnce<T>(
     return await detailNavigator(context).push(next);
   } finally {
     if (identical(_openDetail[key], next)) _openDetail.remove(key);
+    if (next case final TransitionRoute<T> page when page.navigator != null) {
+      detailPagesLeaving.value = {...detailPagesLeaving.value, page};
+      unawaited(
+        page.completed.whenComplete(
+          () =>
+              detailPagesLeaving.value = {...detailPagesLeaving.value}
+                ..remove(page),
+        ),
+      );
+    }
   }
 }
 
@@ -607,20 +625,26 @@ class QuickSearchRoute extends ShellRouteData {
   Widget builder(context, state, navigator) =>
       AnnotatedRegion<SystemUiOverlayStyle>(
         // Pages without an AppBar, as on iPad, take the status bar from here.
-        value:
-            (Theme.of(context).appBarTheme.systemOverlayStyle ??
-                    const SystemUiOverlayStyle())
-                .copyWith(
-                  systemNavigationBarColor: Theme.of(
-                    context,
-                  ).colorScheme.surface.withValues(alpha: 0.60),
-                ),
+        value: isAndroidRuntime
+            ? androidSystemBars(Theme.of(context).brightness)
+            : (Theme.of(context).appBarTheme.systemOverlayStyle ??
+                      const SystemUiOverlayStyle())
+                  .copyWith(
+                    systemNavigationBarColor: Theme.of(
+                      context,
+                    ).colorScheme.surface.withValues(alpha: 0.60),
+                  ),
         child: GlobalShortcutHost(child: SearchStackScreen(child: navigator)),
       );
 
   @override
-  Page<void> pageBuilder(context, state, navigator) =>
-      navigationShellPage(context, state, builder(context, state, navigator));
+  Page<void> pageBuilder(context, state, navigator) => navigationShellPage(
+    context,
+    state,
+    // Opened again over a page of its own, like Reader from More, this is
+    // the layer a back swipe takes away.
+    InnerPagesFirst(child: builder(context, state, navigator)),
+  );
 }
 
 class NavigationShellRoute extends StatefulShellRouteData {
@@ -632,7 +656,10 @@ class NavigationShellRoute extends StatefulShellRouteData {
   Widget builder(context, state, navigationShell) => Consumer(
     builder: (context, ref, _) {
       ref.read(navigationShellStateProvider).shell = navigationShell;
-      final shell = NavigationShellScreen(child: navigationShell);
+      final shell = ImportedFilesHost(
+        key: ValueKey(ref.watch(localLibraryActiveProvider)),
+        child: NavigationShellScreen(child: navigationShell),
+      );
       // Local mode: this iPhone's catalog behind the same screens.
       return ref.watch(localLibraryActiveProvider)
           ? LocalModeHost(child: shell)

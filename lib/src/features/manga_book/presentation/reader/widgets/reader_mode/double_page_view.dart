@@ -10,7 +10,9 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../constants/enum.dart';
+import '../../../../../../utils/page_decode_cap.dart';
 import '../../../../../../widgets/server_image.dart';
+import '../../sharpen/page_sharpness.dart';
 import '../../sharpen/sharpened_image_provider.dart';
 import '../../translation/page_translation_overlay.dart';
 import '../local_page_gate.dart';
@@ -39,7 +41,7 @@ class DoublePageView extends StatelessWidget {
     this.sharpen = PageSharpen.off,
     this.preparePage,
     this.retryCount,
-    this.localDecodeSize,
+    this.decodeCap,
   });
 
   final SpreadEntry entry;
@@ -74,7 +76,9 @@ class DoublePageView extends StatelessWidget {
   final PageSharpen sharpen;
   final Future<File> Function(String uri)? preparePage;
   final ValueListenable<int>? retryCount;
-  final Size? localDecodeSize;
+
+  /// Limits each page's decoded size on a device with little memory.
+  final PageDecodeCap? decodeCap;
 
   bool get _marginOnDouble =>
       centerMargin == CenterMarginType.doublePage ||
@@ -130,7 +134,7 @@ class DoublePageView extends StatelessWidget {
       appendApiToUrl: false,
       cropBorders: cropBorders,
       imageUrl: url,
-      localDecodeBounds: localDecodeSize,
+      decodeCap: decodeCap,
       imageBuilder: (context, imageProvider) => _SpreadImage(
         imageUrl: url,
         imageProvider: imageProvider,
@@ -215,6 +219,10 @@ class _SpreadImageState extends State<_SpreadImage> {
   );
   bool _isWide = false;
 
+  /// Whether this page has been drawn: a change of sharpening or cropping
+  /// then keeps it until the new version is ready.
+  bool _shown = false;
+
   /// The page's decoded size and cache key, for Auto sharpening.
   Size? _pixels;
   Object? _pageKey;
@@ -231,6 +239,7 @@ class _SpreadImageState extends State<_SpreadImage> {
   @override
   void didUpdateWidget(_SpreadImage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.imageUrl != widget.imageUrl) _shown = false;
     if (oldWidget.imageProvider != widget.imageProvider) _resolve();
   }
 
@@ -336,23 +345,29 @@ class _SpreadImageState extends State<_SpreadImage> {
   Widget build(BuildContext context) {
     if (widget.sharpen != PageSharpen.auto) return _page(widget.sharpen);
     return LayoutBuilder(
-      builder: (context, slot) =>
-          _page(shownSharpen(PageSharpen.auto, _scale(slot))),
+      builder: (context, slot) {
+        final scale = _scale(slot);
+        return _page(
+          shownSharpen(PageSharpen.auto, scale),
+          measured: scale != null,
+        );
+      },
     );
   }
 
-  Widget _page(PageSharpen sharpen) {
+  /// [measured] is false while Auto does not know the page's size.
+  Widget _page(PageSharpen sharpen, {bool measured = true}) {
     if (widget.half != PageHalf.full) {
       final alignment = widget.half == PageHalf.left
           ? Alignment.centerLeft
           : Alignment.centerRight;
-      return FittedBox(
-        fit: BoxFit.contain,
-        child: ClipRect(
-          child: Align(
-            alignment: alignment,
-            widthFactor: 0.5,
-            child: _image(sharpen),
+      return _image(
+        sharpen,
+        measured: measured,
+        place: (page) => FittedBox(
+          fit: BoxFit.contain,
+          child: ClipRect(
+            child: Align(alignment: alignment, widthFactor: 0.5, child: page),
           ),
         ),
       );
@@ -360,22 +375,29 @@ class _SpreadImageState extends State<_SpreadImage> {
 
     // Original size overflows the slot on purpose; the viewport clips per-page
     // and its zoom pans the overflow.
-    final Widget image = widget.naturalSize
+    Widget natural(Widget page) => widget.naturalSize
         ? OverflowBox(
             minWidth: 0,
             minHeight: 0,
             maxWidth: double.infinity,
             maxHeight: double.infinity,
             alignment: widget.alignment,
-            child: _image(sharpen),
+            child: page,
           )
-        : _image(sharpen, fit: widget.fit);
-    if (widget.rotateWide && _isWide) {
-      return RotatedBox(
-        quarterTurns: widget.rotateWideInvert ? -1 : 1,
-        child: image,
-      );
-    }
+        : page;
+    final rotated = widget.rotateWide && _isWide;
+    final image = _image(
+      sharpen,
+      measured: measured,
+      fit: widget.naturalSize ? null : widget.fit,
+      place: rotated
+          ? (page) => RotatedBox(
+              quarterTurns: widget.rotateWideInvert ? -1 : 1,
+              child: natural(page),
+            )
+          : natural,
+    );
+    if (rotated) return image;
     if (widget.naturalSize) return image;
     return PageTranslationOverlay(
       imageUrl: widget.imageUrl,
@@ -386,23 +408,54 @@ class _SpreadImageState extends State<_SpreadImage> {
     );
   }
 
-  Widget _image(PageSharpen sharpen, {BoxFit? fit}) => Image(
-    image: sharpenedPage(widget.imageProvider, sharpen),
-    // Turning sharpening on or off keeps the page until the new one is ready.
-    gaplessPlayback: true,
-    fit: fit,
-    alignment: widget.alignment,
-    errorBuilder: (context, _, _) => readerPageRetry(context, () async {
-      _stop();
-      _pageKey = null;
-      await widget.imageProvider.evict();
-      if (mounted) {
-        _resolve();
-        setState(() => _attempt++);
-      }
-    }),
-    key: ValueKey(_attempt),
-  );
+  /// The page once it can be drawn, laid out by [place]; until then its
+  /// loading sign, so decoding never looks like an empty screen.
+  Widget _image(
+    PageSharpen sharpen, {
+    required bool measured,
+    required Widget Function(Widget page) place,
+    BoxFit? fit,
+  }) {
+    final image = sharpenedPage(widget.imageProvider, sharpen);
+    void report({required bool drawn, required bool shown}) =>
+        reportPageSharpness(
+          context,
+          widget.imageUrl,
+          level: measured ? sharpen : null,
+          image: image,
+          drawn: drawn,
+          shown: shown,
+        );
+    return Image(
+      image: image,
+      // Turning sharpening on or off keeps the page until the new one is ready.
+      gaplessPlayback: true,
+      fit: fit,
+      alignment: widget.alignment,
+      frameBuilder: (context, page, frame, wasSynchronouslyLoaded) {
+        report(drawn: frame != null || wasSynchronouslyLoaded, shown: _shown);
+        if (frame == null && !wasSynchronouslyLoaded && !_shown) {
+          return Center(child: ReaderPageLoader(pageNumber: widget.raw + 1));
+        }
+        _shown = true;
+        return place(page);
+      },
+      errorBuilder: (context, _, _) {
+        report(drawn: false, shown: false);
+        return readerPageRetry(context, () async {
+          _stop();
+          _pageKey = null;
+          await widget.imageProvider.evict();
+          if (mounted) {
+            _resolve();
+            _shown = false;
+            setState(() => _attempt++);
+          }
+        });
+      },
+      key: ValueKey(_attempt),
+    );
+  }
 
   int _attempt = 0;
 }

@@ -7,7 +7,6 @@
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../constants/enum.dart';
 import '../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/motion/reduce_motion.dart';
@@ -20,7 +19,6 @@ import '../../../account/presentation/account_permission_labels.dart';
 import '../../../account/presentation/sign_out_action.dart';
 import '../../../auth/data/auth_session_status.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
-import '../server/widget/credential_popup/login_credentials_popup.dart';
 import 'inline_auth_section.dart';
 
 class ConnectionAccountSection extends ConsumerWidget {
@@ -54,9 +52,8 @@ class ConnectionAccountSection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SettingsGroupHeading(label: context.l10n.accountTitle),
-        SettingsGroupCard(
-          children: [
+        InlineAuthSection(
+          accountRows: [
             if (hasCredentials && !verified)
               ListTile(subtitle: Text(context.l10n.accountSettingsUnavailable)),
             if (hasCredentials && account != null) ...[
@@ -105,34 +102,22 @@ class ConnectionAccountSection extends ConsumerWidget {
                 ],
               ),
             ],
-            const ConnectionAuthTypeTile(),
-            const ConnectionAuthWebHint(inCard: true),
           ],
         ),
-        const InlineAuthSection(accountMode: true),
-        const SizedBox(height: 16),
-        SettingsGroupCard(
-          children: [
-            if (hasCredentials)
+        if (hasCredentials) ...[
+          const SizedBox(height: 16),
+          SettingsGroupCard(
+            children: [
               ListTile(
                 title: Text(
                   context.l10n.accountSignOut,
                   style: TextStyle(color: context.theme.colorScheme.error),
                 ),
                 onTap: () => confirmAndSignOutAccount(context, ref),
-              )
-            else
-              ListTile(
-                title: Text(context.l10n.onboardingSignIn),
-                onTap: () => showDialog<void>(
-                  context: context,
-                  builder: (_) =>
-                      const LoginCredentialsPopup(authType: AuthType.uiLogin),
-                  animationStyle: context.motionStyle,
-                ),
               ),
-          ],
-        ),
+            ],
+          ),
+        ],
       ],
     );
   }

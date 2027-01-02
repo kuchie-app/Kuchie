@@ -2,7 +2,117 @@
 
 All notable changes to Kuchie are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
-## [Unreleased]
+## [2.7.0] - 2027-01-02
+
+Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPhone Duo, new Keiyoushi extensions that work again, and lighter reading on small iPhones.
+
+### Android
+- Kuchie runs on Android 7 and later, from the same code as the iPhone app: Local and Server mode, extensions, downloads, tracking, backups and the Continue reading widget, with Material 3 controls. Material You in Settings › Appearance takes the colours from the wallpaper.
+- Extension APKs run inside Kuchie and are not installed as apps. Downloads go on after leaving the app, with one progress notification.
+- Settings › Appearance › Highest refresh rate keeps the screen at its fastest, such as 90 or 120 Hz, on phones that hold apps at 60. It is off at first and only there when the screen can do more than 60.
+- Page translation on the device reads Latin, Japanese, Korean and Chinese; Google Cloud and AI Translate work too. Clean translation redraws art behind text with the same models as on iPhone.
+
+### Your own files
+- Import files reads far more than CBZ and ZIP: CBR, CB7, CBT, PDF (also with a password), EPUB, MOBI, AZW3, FB2, DOCX, ODT, RTF, HTML, Markdown and TXT, in Local and Server mode. Pick several at once; one that fails says why and leaves the others alone.
+- Share a file to Kuchie, or open it with Kuchie, and it opens at once.
+- A large import shows that it is under way until it is done, and leaves no second copy of the file behind. Settings › Storage counts pages drawn from PDFs, and Clear cache removes them.
+- Imported files have their own Files tab in the Library. Comics whose ComicInfo names the same series become one series.
+- Books and documents open in a new text reader with text size, letters, spacing, four papers, pages or scrolling, contents, search and bookmarks. It goes on where you left off.
+- Books can't run scripts or reach the internet. Files protected by their store (DRM) can't be opened. Formats are listed in docs/files.md.
+
+### iPhone Duo and folding screens
+- On iPhone Duo, buttons and tabs stand beside the page, in line with the camera, when it is closed or open in landscape. Other iPhones and iPads look the same as before.
+- Settings › Reader › Bottom toolbar shows the buttons there as the reader does: in one column to drag up and down, with a line above those that go in the “…” menu.
+- Lists, series pages and the reader keep their place when a screen folds, unfolds or turns.
+
+### Extensions
+- New Keiyoushi builds work again on iPhone and iPad. They installed, but every request ended with "The extension could not complete the request". Extensions convert once more on first use after this update.
+- Kuchie no longer closes when an extension starts on devices with 3 GB of memory, such as iPhone XR. Extensions also use less memory there.
+- Before extensions start, Kuchie checks that there is room for them. With too little left they get less, or say that they can't start, instead of closing Kuchie.
+- An extension opens about twice as fast or better the first time after it is installed or updated.
+- Genres and other filters that an extension reads from its site appear on iPhone and iPad. Reset in the filters asks the source again and shows new filters at once.
+- Filters picked on the Filter page count from the first page of results. Before, they did nothing until the second.
+- Extensions that run JavaScript or read their settings through the source work on iPhone and iPad.
+- Install an extension from an APK file: Browse › Extensions › + › Install extension.
+- Back from a source's settings returns to the source instead of leaving it. If something was changed there, the source loads again.
+- Popular, Latest and Filter are no longer cut off on small iPhones in languages with long words: the row scrolls.
+- On iPhone and iPad, Kuchie no longer keeps the processor busy after coming back from the background with extensions running. It warmed the device and used battery until the next request.
+- With the same extension in two stores, updates come only from the store it was installed from. Update all goes on after one fails.
+
+### Reader
+- Paged reading uses far less memory on iPhones and iPads with 2 or 3 GB, such as iPhone 8, X and XR: very large scans are decoded at about twice the screen's sharpness instead of their full size. Usual pages and Original size are unchanged.
+- Those devices also keep fewer decoded pictures at once, so iOS closes Kuchie less often.
+- A series page scrolls lighter on iPhones without Liquid Glass and on Android: the blurred cover behind the title is drawn once instead of in every frame. It looks the same.
+- Covers in the download queue, Recently downloaded and Storage are decoded at the size they are shown.
+- Crop borders shows pages about ten times sooner and uses less memory.
+- Very long strip pages open much sooner on iPhone and iPad, and long webtoon pages use less memory while scrolling.
+- Translating a page no longer closes Kuchie when iOS 16 or 17 can't read it, or when a word lies outside its speech bubble. Very long pages are read with less memory on devices with 2 or 3 GB.
+- A page that is still loading always shows its loading sign, and pages are loaded ahead.
+- A chapter opened again shows its page at once until Kuchie is closed, also with a slow server. Before, it waited until the server had answered. If another device has read on meanwhile, the reader goes to that page.
+- Closing the reader, the series page shows at once where you left off. Before, it waited until the server had saved it.
+- In right-to-left languages the reader slides in and out from the side iOS uses there.
+- In Local mode, the chapters read online last stay until Kuchie is closed, so opening one again downloads nothing. Before, only six did.
+- The reader's bars come and go lighter. Every tap made all their glass buttons anew; now they stay, and the chapter list opens sooner, also with a thousand chapters. They are made once the reader has slid in.
+- Keep screen on, rotation and brightness stay as set in the next chapter.
+- The chapter button at the top of the reader stays in the middle for chapters without a web page, such as imported files. It slid to the right.
+- Sharpen pages in the reader starts with how the page on screen came out, such as “This page: High”, on the toolbar and in the settings sheet. Nothing about it lies over the page. With the iPhone on its side, all levels are in sight without scrolling.
+- Settings › Reader › Sharpen pages shows each level beside Off on one manga face, sharpened the way the reader does it, and says what the setting does.
+- Every page under More lets its rows fade out behind the title, as Settings does: Extension stores, categories, tab order, server pages and others stopped at a hard edge. Lists under fixed buttons, such as Downloads, fade out below them.
+- Going back from Google Cloud, AI Translate or Clean translation returns to Translation. Opened from More › Reader, one swipe closed Translation as well; so did a second quick back.
+
+### Sync
+- While a sync runs, pages show that they are loading instead of an error. A sync that breaks off keeps what came in and goes on from there.
+- After disconnecting from a server, History shows covers as they arrive, without a pull to refresh.
+- When the server stops answering, Kuchie goes on with this device's copy and returns to the server once it answers.
+- When the server's sign-in runs out, Kuchie goes on with this device's copy as well, without a locked page. A new sheet asks for the password, with the name filled in; close it to sign in later.
+- On the Connection page, the sign-in stands in one card with the other account rows: name, password and Test connection, with one Sign in button. Signed in and Sign out stand in cards too.
+- Going from a server with a sign-in to one without no longer locks extensions, downloads and source settings as “no permission”. Covers from that server are also kept between launches again; they loaded anew each time. Phones already in this state mend themselves once the server answers.
+- Counts on the Sync pages are never broken or cut off, up to millions of series, on the smallest iPhone and with large text. Inside the small devices in the drawings, a count that would get too small to read is shortened, such as 12K.
+- The question mark on the Sync page explains how it works in a sheet, and the page under it stays as it is. Without a sync running, its drawing rests on devices with little memory.
+
+### Appearance
+- Filters, sorting, settings while reading and other panels have a new look: one solid dark grey (light grey with white cards in the light theme) instead of glass that took on the page's colours, with their rows on cards. Tabs, buttons and menus stay glass.
+- In the Library's filters, every filter shows Any, Yes and No side by side, Reset stands there only while a filter is on, and Display shows each layout as a small drawing. The panel keeps its height between tabs and covers about half the screen, so the covers behind show what a filter changes.
+- While the reader's settings are open, the page stays as bright as it is and the bars make way, so a change shows at once.
+- The Custom theme uses exactly the colour you pick. Before, it was only a hint: white came out blue, and red pink. Where a colour can't be read on the page, such as white on white, only texts and icons take the nearest shade that can.
+- A new colour picker: drag through the shades, tap a ready colour or type a code such as FFF or FFFFFF, and see it in light and dark before saving.
+- The system's own menus and keyboard are dark or light as Kuchie is, also when the iPhone is set the other way. The theme row opens at the theme in use.
+- On iPhones with Liquid Glass, the floating tab bar gets a little smaller while a list scrolls down and grows back when it scrolls up. It stays large with Animations off.
+- Glass buttons, tabs and menus open without a hitch the first time: the system's icons for them are loaded in the background at the start, not while a page slides in.
+- With very large text, tabs, counts on covers, the search field, filter choices and the chapter button in the reader are no longer cut off. Downloads scrolls its top part when there is no room for both it and the queue, such as with the keyboard open.
+- Covers give way under the finger. The heart of a series and the reader's bookmark spring up with a light tick, and glass buttons that stand together react to the finger like single ones.
+
+### Lists
+- On iPhone and iPad, lists, pages and the back swipe follow the finger as soon as in iOS's own apps. Before, it had to move more than twice as far first. Taps, sliders and pinch to zoom work as before.
+- Marking chapters read or unread, bookmarking and downloading show at once, in Local and Server mode, also for hundreds of chapters. Saving follows in one go; what could not be saved goes back with a notice. Undo and the reader's bookmark button answer at once too.
+- Add to library, its categories and removing a series answer at once, in Local and Server mode. What could not be saved goes back with a notice.
+- Continue reading follows a chapter you read again: with 23 as the furthest, going back to chapter 3 offers chapter 3, and 4 once it is finished.
+- After many chapters are marked as read at once, Continue reading goes on after the furthest of them. A series read whole offered its first chapter.
+- Marking whole series in the Library no longer asks every series' site for its chapters first.
+- Scrolling a source or a series, and reading, take less work: bars and glass buttons are no longer drawn again at every step, covers are lighter, and the diagnostics log is written in the background. Everything looks the same.
+- While many chapters download to the device, the Library is no longer read again after each one, so scrolling stays smooth.
+- Libraries with thousands of series open and search much lighter: typing in the Library's search no longer stops the page at each letter, and covers already on the device are not looked up again at every reload. Long Updates, History and chapter lists are lighter too.
+- In Local mode, checking a large library for updates no longer redraws the list at every chapter it finds, and Updates opens with the last list much sooner.
+- In Local mode, downloading several chapters, adding extensions and their settings no longer ask for a server account while the server can't be reached.
+- The first list you scroll no longer stops for a moment while the blur under the title is made ready.
+- Touching the page right after tapping a category, or a tab in Browse, no longer goes back to the one before.
+- The bar for selected series and chapters comes up from below instead of standing there at once, and so does the tab bar after it.
+- That bar is calmer: smaller, thinner and softer symbols with more room between them, and a line after the count. Select all stands on it everywhere. Mark previous as read, and Mark as unread in the Library, are in its “…” menu.
+- Selecting several series uses one bar on every list. The heart follows Default category, asks once for all, and leaves out series already in the library.
+- Enter in Browse › Sources searches every enabled source.
+- On iPad, Edit info, notes, Combine with and Recently downloaded have one bar instead of two.
+- Texts that were still English are translated in all languages.
+- Browse › Sources: the arrows beside Pinned let you drag your pinned sources into the order you want, right in the list, until you tap Done. Search asks them in that order too. Last used stands above them, and sources and extensions in several languages are called Multi instead of All. Pins are grey now, and Latest has its own icon instead of the one of Updates.
+- Sources, Extensions and Migrate have the handle the Library has: hold it at the right edge to jump through a long list, also with more than a thousand extensions.
+- Customize tabs: switching Labels no longer moves the page up and down, and the preview has the icons of the tab bar itself. Downloads has a new icon there on Liquid Glass.
+- Adding a series to the library makes its heart bounce, with small hearts flying up from it. Lighter with light animations, and still when they are off.
+- The reader opens and closes like every other page: the page under it stays in sight and moves along, where the screen used to go black at once. A new chapter slides over the one before it, without the black either.
+- “No search results” stands at the same height in Sources, Extensions and Migrate. With the keyboard open, messages like it are in the middle of the room above it instead of under the title.
+- In Server mode, hiding, renaming and deleting categories, pinning and hiding sources, a source's settings, and removing or moving many downloads at once show right away. What the server refuses goes back with a notice.
+- The Default category can be left out of updates and automatic downloads. Kuchie showed the choice but never saved it.
+- A server's download queue and other long lists build only the rows in sight, so thousands of them open at once.
+- Notes show that they are being saved, and their page has the same back button as the others. Recommendations also load when a tracker can't be read.
+- An imported file has no WebView button, and deleting a chapter in Local mode no longer mentions a server.
 
 ## [2.6.0] - 2026-12-19
 

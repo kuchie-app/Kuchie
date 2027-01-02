@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -16,7 +18,8 @@ import 'package:material_ui/material_ui.dart';
 import 'constants/app_constants.dart';
 import 'constants/app_sizes.dart';
 import 'constants/app_theme.dart';
-import 'features/auth/presentation/reauth_banner.dart';
+import 'features/auth/data/auth_state.dart';
+import 'features/auth/presentation/sign_in_again.dart';
 import 'features/local_collection/data/local_collection_platform.dart';
 import 'features/local_collection/data/local_download_lifecycle.dart';
 import 'features/notifications/controller/notifications_controller.dart';
@@ -28,6 +31,7 @@ import 'features/security/app_security.dart';
 import 'features/settings/presentation/appearance/widgets/app_theme_selector/app_theme_providers.dart';
 import 'features/settings/presentation/appearance/widgets/is_true_black/is_true_black_tile.dart';
 import 'features/settings/presentation/appearance/widgets/liquid_glass/liquid_glass_tile.dart';
+import 'features/settings/presentation/appearance/widgets/refresh_rate/highest_refresh_rate_tile.dart';
 import 'features/settings/presentation/general/widgets/force_portrait_tile.dart';
 import 'features/settings/presentation/incognito/incognito_mode.dart';
 import 'features/settings/widgets/app_theme_mode_tile/app_theme_mode_tile.dart';
@@ -35,19 +39,24 @@ import 'features/sync/controller/server_mode.dart';
 import 'features/sync/controller/sync_scheduler.dart';
 import 'global_providers/global_providers.dart';
 import 'l10n/generated/app_localizations.dart';
+import 'routes/mode_pages.dart';
 import 'routes/router_config.dart';
 import 'utils/date_format/app_date_format.dart';
 import 'utils/extensions/custom_extensions.dart';
 import 'utils/launch_url_in_web.dart';
 import 'utils/misc/toast/toast.dart';
 import 'utils/motion/reduce_motion.dart';
+import 'utils/network/timeout_http_client.dart';
+import 'utils/platform/quick_scroll_start.dart';
+import 'utils/platform/refresh_rate.dart';
 import 'utils/theme/app_theme_builder.dart';
+import 'utils/theme/material_you.dart';
 import 'widgets/desktop/desktop_page_frame.dart';
 import 'widgets/desktop/desktop_window_scaffold.dart';
 import 'widgets/ios/apple_glass_capability.dart';
 import 'widgets/ios/apple_glass_toolbar.dart';
+import 'widgets/ios/side_bar.dart';
 import 'widgets/kuchie_character_motion.dart';
-import 'widgets/shell/nav_tabs_preference.dart';
 import 'widgets/web_page_title.dart';
 
 class KuchieApp extends HookConsumerWidget {
@@ -68,6 +77,15 @@ class KuchieApp extends HookConsumerWidget {
     );
     final routes = ref.watch(routerConfigProvider);
     final serverEnabled = ref.watch(serverCollectionRuntimeEnabledProvider);
+    // A phone keeps its screens through a sign-in, and the page or sheet it
+    // started on shows that it works. Elsewhere the app starts anew.
+    final covered = sessionChanging && !supportsLocalCollection;
+
+    // Asked first, before anything that comes back talks to the network.
+    useEffect(() {
+      final lifecycle = AppLifecycleListener(onShow: TimeoutHttpClient.appWoke);
+      return lifecycle.dispose;
+    }, const []);
 
     // iOS (Kuchie 2.1): a connected server that answers shows its own
     // screens; away from home, or with sync off, the Local library.
@@ -75,29 +93,25 @@ class KuchieApp extends HookConsumerWidget {
       if (!supportsLocalCollection) return null;
       ref.read(serverAwayWatcherProvider).start();
       // Sync runs whichever screens show: the server's or the Local ones.
-      ref.read(syncSchedulerProvider).start();
-      return null;
+      // Connecting a server makes a new scheduler, so each one is started;
+      // before, sync ran no more until Kuchie was opened again.
+      final scheduler = ref.listenManual(
+        syncServiceProvider,
+        (_, next) => scheduleMicrotask(next.start),
+        fireImmediately: true,
+      );
+      return scheduler.close;
     }, const []);
+    final mode = ref.watch(serverModeProvider.notifier);
+    final pages = ref.watch(modePagesProvider);
+    useEffect(() {
+      if (!supportsLocalCollection) return null;
+      mode.holdsReturn = () => pages.holdsReturn;
+      return () => mode.holdsReturn = null;
+    }, [mode, pages]);
     ref.listen<bool>(serverCollectionRuntimeEnabledProvider, (previous, next) {
       if (!supportsLocalCollection || previous == next) return;
-      // Both modes share one shell, so pages pushed by hand in one (Sync,
-      // the connect flow) would still be open in the other's tabs.
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _closePushedPages(ref),
-      );
-      // Both show the same screens: stay on the open tab. Going to Library
-      // threw away the last-opened tab each launch, once the server check
-      // finished.
-      final branch = ref.read(navigationShellStateProvider).shell?.currentIndex;
-      final section = AppTab.values
-          .where((tab) => tab.branch == branch)
-          .firstOrNull
-          ?.name;
-      routes.go(
-        next
-            ? serverCollectionLocation(section)
-            : localCollectionLocation(section),
-      );
+      unawaited(pages.switched(toServer: next));
     });
 
     // Initialization also drains a cold-start notification tap; Android settings are required.
@@ -157,68 +171,91 @@ class KuchieApp extends HookConsumerWidget {
     }, const []);
 
     final themeMode = ref.watch(appThemeModeProvider);
+    useEffect(() {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => unawaited(followThemeMode(themeMode ?? ThemeMode.system)),
+      );
+      return null;
+    }, [themeMode]);
     final appLocale = ref.watch(l10nProvider);
     final appTheme = ref.watch(appThemeKeyProvider) ?? AppTheme.indigoNight;
     final customSeed = ref.watch(customThemeColorProvider);
+    useValueListenable(wallpaperPalettes);
+    useOnAppLifecycleStateChange((_, state) {
+      if (state == AppLifecycleState.resumed) {
+        unawaited(readWallpaperPalettes());
+        unawaited(readAndroidRefreshRate());
+      }
+    });
     final isTrueBlack = effectiveTrueBlack(
       saved: ref.watch(isTrueBlackProvider),
       theme: appTheme,
       appleGlass: appleGlass,
     );
     applyForcePortrait(ref.watch(forcePortraitProvider).ifNull());
+    unawaited(
+      useHighestRefreshRate(ref.watch(highestRefreshRateProvider).ifNull()),
+    );
     return MaterialApp.router(
       builder: (context, child) {
         final toastWrapped = FToastBuilder()(context, child);
         final glassBars =
             appleGlass && context.windowSizeClass == WindowSizeClass.compact;
-        return AppleGlassScope(
-          available: appleGlass,
-          capability: glassCapability,
-          child: Theme(
-            data: glassBars
-                ? appleGlassBarTheme(Theme.of(context))
-                : Theme.of(context),
-            child: ScrollbarTheme(
-              data: context.windowSizeClass >= WindowSizeClass.medium
-                  ? wideScreenScrollbarTheme(Theme.of(context).colorScheme)
-                  : const ScrollbarThemeData(),
-              child: ReduceMotionScope(
-                child: AppDateFormatScope(
-                  child: DesktopWindowScaffold(
-                    child: AppSecurityGate(
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          DownloadLiveActivityHost(
-                            enabled: !sessionChanging,
-                            serverEnabled: serverEnabled,
-                          ),
-                          const LocalDownloadLifecycleHost(),
-                          ReadingWidgetHost(enabled: !sessionChanging),
-                          Offstage(
-                            offstage: sessionChanging,
-                            child: TickerMode(
+        return SideBarHost(
+          child: AppleGlassScope(
+            available: appleGlass,
+            capability: glassCapability,
+            child: Theme(
+              data: glassBars
+                  ? appleGlassBarTheme(Theme.of(context))
+                  : Theme.of(context),
+              child: ScrollbarTheme(
+                data: context.windowSizeClass >= WindowSizeClass.medium
+                    ? wideScreenScrollbarTheme(Theme.of(context).colorScheme)
+                    : const ScrollbarThemeData(),
+                child: ReduceMotionScope(
+                  child: AppDateFormatScope(
+                    child: DesktopWindowScaffold(
+                      child: AppSecurityGate(
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            DownloadLiveActivityHost(
                               enabled: !sessionChanging,
-                              child: ReauthBannerHost(
-                                enabled: serverEnabled,
-                                child: kIsWeb
-                                    ? _WebTitleBridge(
-                                        routes: routes,
-                                        child: _IncognitoNotificationBridge(
+                              serverEnabled: serverEnabled,
+                            ),
+                            const LocalDownloadLifecycleHost(),
+                            ReadingWidgetHost(enabled: !sessionChanging),
+                            Offstage(
+                              offstage: covered,
+                              child: TickerMode(
+                                enabled: !covered,
+                                child: SignInAgainHost(
+                                  // Signed out, the server's screens are gone.
+                                  enabled:
+                                      serverEnabled ||
+                                      ref.watch(needsReauthProvider),
+                                  child: kIsWeb
+                                      ? _WebTitleBridge(
+                                          routes: routes,
+                                          child: _IncognitoNotificationBridge(
+                                            child: toastWrapped,
+                                          ),
+                                        )
+                                      : _IncognitoNotificationBridge(
                                           child: toastWrapped,
                                         ),
-                                      )
-                                    : _IncognitoNotificationBridge(
-                                        child: toastWrapped,
-                                      ),
+                                ),
                               ),
                             ),
-                          ),
-                          if (sessionChanging)
-                            const Scaffold(
-                              body: Center(child: CircularProgressIndicator()),
-                            ),
-                        ],
+                            if (covered)
+                              const Scaffold(
+                                body: Center(
+                                  child: CircularProgressIndicator(),
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -363,6 +400,12 @@ class AppScrollBehavior extends MaterialScrollBehavior {
   const AppScrollBehavior();
 
   @override
+  ScrollPhysics getScrollPhysics(BuildContext context) =>
+      getPlatform(context) == TargetPlatform.iOS
+      ? QuickStartScrollPhysics(parent: super.getScrollPhysics(context))
+      : super.getScrollPhysics(context);
+
+  @override
   Widget buildScrollbar(
     BuildContext context,
     Widget child,
@@ -405,17 +448,4 @@ class AppScrollBehavior extends MaterialScrollBehavior {
     PointerDeviceKind.invertedStylus,
     PointerDeviceKind.unknown,
   };
-}
-
-/// Closes the pages pushed outside the router on every tab, leaving each
-/// tab's routed pages.
-void _closePushedPages(WidgetRef ref) {
-  final shell = ref.read(navigationShellStateProvider).shell;
-  for (final navigator in [
-    rootNavigatorKey.currentState,
-    for (final branch in shell?.route.branches ?? const <StatefulShellBranch>[])
-      branch.navigatorKey.currentState,
-  ]) {
-    navigator?.popUntil((route) => route.settings is Page);
-  }
 }

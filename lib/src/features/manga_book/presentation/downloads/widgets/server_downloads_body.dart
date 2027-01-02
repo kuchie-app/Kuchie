@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -13,8 +15,10 @@ import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/emoticons.dart';
 import '../../../../../widgets/fluent_expansion_tile.dart';
 import '../../../../../widgets/ios/apple_glass_floating_header.dart';
+import '../../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../../widgets/kuchie_character_motion.dart';
 import '../../../../../widgets/popup_widgets/confirm_action.dart';
+import '../../../../../widgets/scroll_bottom_inset.dart';
 import '../../../../../widgets/selection_action_bar.dart';
 import '../../../../account/data/account_providers.dart';
 import '../../../../browse_center/presentation/source/controller/source_controller.dart';
@@ -41,14 +45,14 @@ class ServerDownloadsBody extends HookConsumerWidget {
 
   Widget _header(
     BuildContext context,
-    bool canDownload,
+    bool denied,
     bool manageAll,
     int downloadsCount,
     Widget? pausedStatus,
   ) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      if (!canDownload)
+      if (denied)
         ListTile(subtitle: Text(context.l10n.accountPermissionDenied)),
       ?pausedStatus,
       ListTile(
@@ -64,8 +68,10 @@ class ServerDownloadsBody extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final headerInset = AppleGlassFloatingHeader.insetOf(context);
+    final endRoom = math.max(88.0, scrollBottomInset(context, extra: 8));
     final access = ref.watch(settledAccountAccessProvider);
     final canDownload = access.allows(Enum$UserPermission.DOWNLOAD_CHAPTERS);
+    final denied = access.denies(Enum$UserPermission.DOWNLOAD_CHAPTERS);
     final onlyMine = ref.watch(onlyMyDownloadsProvider).ifNull();
     final visibility = ref.watch(downloadsVisibilityProvider);
     // Single-user servers have no accounts to tell apart; they manage everything.
@@ -153,89 +159,82 @@ class ServerDownloadsBody extends HookConsumerWidget {
         }
       },
     );
+    final cancelSelected = !canDownload
+        ? null
+        : () async {
+            if (selectedIds.length > 1) {
+              if (!await confirmAction(
+                    context,
+                    title: context.l10n.cancelDownloadsTitle(
+                      selectedIds.length,
+                    ),
+                    message: context.l10n.cancelDownloadsMessage,
+                    action: context.l10n.cancelDownloads,
+                    destructive: true,
+                  ) ||
+                  !context.mounted) {
+                return;
+              }
+            }
+            final message = context.l10n.stillRequestedByAnotherAccount;
+            final result = await AsyncValue.guard(
+              () => ref
+                  .read(downloadsMapProvider.notifier)
+                  .cancelQueuedChapters(selectedIds),
+            );
+            result.showToastOnError(toast);
+            if ((result.value ?? const <int>{}).isNotEmpty) {
+              toast?.show(message);
+            }
+            clear();
+          };
+    void selectAll() => selection.value = liveIds;
     final leading = <Widget>[
       IconButton(
-        tooltip: context.l10n.cancel,
+        tooltip: context.l10n.clearSelection,
         onPressed: clear,
-        icon: const Icon(Icons.close),
+        icon: const Icon(FluentIcons.dismiss_24_regular),
       ),
       Text(
         context.l10n.numSelected(selectedIds.length),
         style: context.textTheme.titleSmall,
       ),
-    ];
-    final actions = <Widget>[
       IconButton(
         tooltip: context.l10n.selectAll,
-        icon: const Icon(Icons.select_all),
-        onPressed: () => selection.value = liveIds,
+        icon: const Icon(FluentIcons.select_all_on_24_regular),
+        onPressed: selectAll,
       ),
+    ];
+    final moves = [
       for (final toTop in [true, false])
-        if (desktop)
-          TextButton.icon(
-            icon: Icon(
-              toTop
-                  ? FluentIcons.arrow_up_24_regular
-                  : FluentIcons.arrow_down_24_regular,
-            ),
-            label: Text(
-              toTop ? context.l10n.moveToTop : context.l10n.moveToBottom,
-            ),
-            onPressed: canDownload
-                ? () => ref
-                      .read(downloadsMapProvider.notifier)
-                      .moveChapters(selectedIds, toTop: toTop)
-                : null,
-          )
-        else
-          IconButton(
-            tooltip: toTop ? context.l10n.moveToTop : context.l10n.moveToBottom,
-            icon: Icon(
-              toTop
-                  ? FluentIcons.arrow_up_24_regular
-                  : FluentIcons.arrow_down_24_regular,
-            ),
-            onPressed: canDownload
-                ? () => ref
-                      .read(downloadsMapProvider.notifier)
-                      .moveChapters(selectedIds, toTop: toTop)
-                : null,
-          ),
+        (
+          id: toTop ? 'selection-to-top' : 'selection-to-bottom',
+          label: toTop ? context.l10n.moveToTop : context.l10n.moveToBottom,
+          symbol: toTop ? 'arrow.up.to.line' : 'arrow.down.to.line',
+          icon: toTop
+              ? FluentIcons.arrow_up_24_regular
+              : FluentIcons.arrow_down_24_regular,
+          run: canDownload
+              ? () => ref
+                    .read(downloadsMapProvider.notifier)
+                    .moveChapters(selectedIds, toTop: toTop)
+              : null,
+        ),
+    ];
+    final desktopActions = <Widget>[
+      for (final move in moves)
+        TextButton.icon(
+          icon: Icon(move.icon),
+          label: Text(move.label),
+          onPressed: move.run,
+        ),
       TextButton.icon(
         style: TextButton.styleFrom(
           foregroundColor: context.theme.colorScheme.error,
         ),
         icon: const Icon(Icons.close),
         label: Text(context.l10n.cancel),
-        onPressed: !canDownload
-            ? null
-            : () async {
-                if (selectedIds.length > 1) {
-                  if (!await confirmAction(
-                        context,
-                        title: context.l10n.cancelDownloadsTitle(
-                          selectedIds.length,
-                        ),
-                        message: context.l10n.cancelDownloadsMessage,
-                        action: context.l10n.cancelDownloads,
-                        destructive: true,
-                      ) ||
-                      !context.mounted) {
-                    return;
-                  }
-                }
-                final message = context.l10n.stillRequestedByAnotherAccount;
-                final result = await AsyncValue.guard(
-                  () => ref
-                      .read(downloadsMapProvider.notifier)
-                      .cancelQueuedChapters(selectedIds),
-                );
-                result.showToastOnError(toast);
-                if ((result.value ?? const <int>{}).isNotEmpty) {
-                  toast?.show(message);
-                }
-                clear();
-              },
+        onPressed: cancelSelected,
       ),
     ];
     Map<String?, List<int>> groupBySource(List<int> ids) {
@@ -246,61 +245,73 @@ class ServerDownloadsBody extends HookConsumerWidget {
       return groups;
     }
 
-    Widget desktopGroups(List<int> ids) {
-      final groups = groupBySource(ids);
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final group in groups.entries) ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                8,
-                16,
-                8,
-                8,
-              ).onDesktopPageLine(context),
-              child: Row(
-                children: [
-                  Text(
-                    sources
-                            ?.where((source) => source.id == group.key)
-                            .firstOrNull
-                            ?.name ??
-                        context.l10n.unknownSource,
-                    style: context.textTheme.titleSmall,
-                  ),
-                  const SizedBox(width: 12),
-                  Text(
-                    '${group.value.length}',
-                    style: TextStyle(
-                      color: context.theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
+    // Rows are built as they scroll into view: a queue can hold thousands.
+    Widget queueRows(List<int> ids, {required bool canMove}) =>
+        SliverReorderableList(
+          itemCount: ids.length,
+          itemBuilder: (context, index) => queueTile(ids[index], index),
+          proxyDecorator: (child, _, animation) => AnimatedBuilder(
+            animation: animation,
+            child: child,
+            builder: (_, child) => Material(
+              elevation: 6 * Curves.easeInOut.transform(animation.value),
+              child: child,
             ),
-            ReorderableListView.builder(
-              buildDefaultDragHandles: false,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: group.value.length,
-              itemBuilder: (context, index) =>
-                  queueTile(group.value[index], index),
-              onReorderItem: !canDownload || selecting
-                  ? (_, _) {}
-                  : (oldIndex, newIndex) {
-                      final target = newIndex >= group.value.length
-                          ? downloadsChapterIds.length
-                          : downloadsChapterIds.indexOf(group.value[newIndex]);
-                      ref
-                          .read(downloadsMapProvider.notifier)
-                          .reorder(group.value[oldIndex], target);
-                    },
+          ),
+          onReorderItem: !canMove
+              ? (_, _) {}
+              : (oldIndex, newIndex) {
+                  final target = newIndex >= ids.length
+                      ? downloadsChapterIds.length
+                      : downloadsChapterIds.indexOf(ids[newIndex]);
+                  ref
+                      .read(downloadsMapProvider.notifier)
+                      .reorder(ids[oldIndex], target);
+                },
+        );
+
+    List<Widget> desktopGroups(List<int> ids) => [
+      for (final group in groupBySource(ids).entries) ...[
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              8,
+              16,
+              8,
+              8,
+            ).onDesktopPageLine(context),
+            child: Row(
+              children: [
+                Text(
+                  sources
+                          ?.where((source) => source.id == group.key)
+                          .firstOrNull
+                          ?.name ??
+                      context.l10n.unknownSource,
+                  style: context.textTheme.titleSmall,
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  '${group.value.length}',
+                  style: TextStyle(
+                    color: context.theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ),
-          ],
-        ],
-      );
-    }
+          ),
+        ),
+        queueRows(group.value, canMove: canDownload && !selecting),
+      ],
+    ];
+    Widget foreignHeader() => SliverToBoxAdapter(
+      child: FluentExpansionTile(
+        initiallyExpanded: foreignExpanded.value,
+        onExpansionChanged: (expanded) => foreignExpanded.value = expanded,
+        title: Text('${context.l10n.notInYourLibrary} (${foreignIds.length})'),
+        children: const [],
+      ),
+    );
 
     if (desktop) {
       for (final ids in [
@@ -339,72 +350,81 @@ class ServerDownloadsBody extends HookConsumerWidget {
             return DesktopCentredColumn(
               child: RefreshIndicator(
                 onRefresh: onRefresh,
-                child: SingleChildScrollView(
+                child: CustomScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(0, 8, 16, 24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (!canDownload)
-                        ListTile(
-                          subtitle: Text(context.l10n.accountPermissionDenied),
-                        ),
-                      if (selecting)
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(children: [...leading, ...actions]),
-                        )
-                      else
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 8,
-                          ).onDesktopPageLine(context),
-                          child: Row(
-                            children: [
-                              Text(
-                                context.l10n.downloadsQueue,
-                                style: context.textTheme.titleMedium,
-                              ),
-                              const SizedBox(width: 8),
-                              DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: context
-                                      .theme
-                                      .colorScheme
-                                      .secondaryContainer,
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 7,
-                                    vertical: 1,
+                  slivers: [
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(0, 8, 16, 24),
+                      sliver: SliverMainAxisGroup(
+                        slivers: [
+                          SliverToBoxAdapter(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (denied)
+                                  ListTile(
+                                    subtitle: Text(
+                                      context.l10n.accountPermissionDenied,
+                                    ),
                                   ),
-                                  child: Text(
-                                    '$downloadsCount',
-                                    style: context.textTheme.labelSmall,
+                                if (selecting)
+                                  SingleChildScrollView(
+                                    scrollDirection: Axis.horizontal,
+                                    child: Row(
+                                      children: [...leading, ...desktopActions],
+                                    ),
+                                  )
+                                else
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 8,
+                                    ).onDesktopPageLine(context),
+                                    child: Row(
+                                      children: [
+                                        Text(
+                                          context.l10n.downloadsQueue,
+                                          style: context.textTheme.titleMedium,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            color: context
+                                                .theme
+                                                .colorScheme
+                                                .secondaryContainer,
+                                            borderRadius: BorderRadius.circular(
+                                              12,
+                                            ),
+                                          ),
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 7,
+                                              vertical: 1,
+                                            ),
+                                            child: Text(
+                                              '$downloadsCount',
+                                              style:
+                                                  context.textTheme.labelSmall,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                              ),
-                            ],
+                                if (manageAll) const OnlyMyDownloadsTile(),
+                                ?pausedStatus,
+                              ],
+                            ),
                           ),
-                        ),
-                      if (manageAll) const OnlyMyDownloadsTile(),
-                      ?pausedStatus,
-                      desktopGroups(grouped ? mineIds : visibleIds),
-                      if (grouped)
-                        FluentExpansionTile(
-                          initiallyExpanded: foreignExpanded.value,
-                          onExpansionChanged: (expanded) =>
-                              foreignExpanded.value = expanded,
-                          title: Text(
-                            '${context.l10n.notInYourLibrary} '
-                            '(${foreignIds.length})',
-                          ),
-                          children: [desktopGroups(foreignIds)],
-                        ),
-                    ],
-                  ),
+                          ...desktopGroups(grouped ? mineIds : visibleIds),
+                          if (grouped) foreignHeader(),
+                          if (grouped && foreignExpanded.value)
+                            ...desktopGroups(foreignIds),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
             );
@@ -415,13 +435,13 @@ class ServerDownloadsBody extends HookConsumerWidget {
               edgeOffset: headerInset,
               child: ReorderableListView.builder(
                 buildDefaultDragHandles: false,
-                padding: EdgeInsets.only(top: headerInset, bottom: 88),
+                padding: EdgeInsets.only(top: headerInset, bottom: endRoom),
                 header: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _header(
                       context,
-                      canDownload,
+                      denied,
                       manageAll,
                       downloadsCount,
                       pausedStatus,
@@ -454,54 +474,40 @@ class ServerDownloadsBody extends HookConsumerWidget {
           return RefreshIndicator(
             onRefresh: onRefresh,
             edgeOffset: headerInset,
-            child: SingleChildScrollView(
-              padding: EdgeInsets.only(top: headerInset, bottom: 88),
+            child: CustomScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _header(
-                    context,
-                    canDownload,
-                    manageAll,
-                    downloadsCount,
-                    pausedStatus,
-                  ),
-                  const Divider(height: 1),
-                  ReorderableListView.builder(
-                    buildDefaultDragHandles: false,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    onReorderItem: !canDownload
-                        ? (_, _) {}
-                        : (oldIndex, newIndex) {
-                            final target = newIndex >= mineIds.length
-                                ? downloadsChapterIds.length
-                                : downloadsChapterIds.indexOf(
-                                    mineIds[newIndex],
-                                  );
-                            ref
-                                .read(downloadsMapProvider.notifier)
-                                .reorder(mineIds[oldIndex], target);
-                          },
-                    itemBuilder: (context, index) =>
-                        queueTile(mineIds[index], index),
-                    itemCount: mineIds.length,
-                  ),
-                  FluentExpansionTile(
-                    initiallyExpanded: foreignExpanded.value,
-                    onExpansionChanged: (expanded) =>
-                        foreignExpanded.value = expanded,
-                    title: Text(
-                      '${context.l10n.notInYourLibrary} (${foreignIds.length})',
-                    ),
-                    children: [
-                      for (var index = 0; index < foreignIds.length; index++)
-                        queueTile(foreignIds[index], index),
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.only(top: headerInset, bottom: endRoom),
+                  sliver: SliverMainAxisGroup(
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _header(
+                              context,
+                              denied,
+                              manageAll,
+                              downloadsCount,
+                              pausedStatus,
+                            ),
+                            const Divider(height: 1),
+                          ],
+                        ),
+                      ),
+                      queueRows(mineIds, canMove: canDownload),
+                      foreignHeader(),
+                      if (foreignExpanded.value)
+                        SliverList.builder(
+                          itemCount: foreignIds.length,
+                          itemBuilder: (context, index) =>
+                              queueTile(foreignIds[index], index),
+                        ),
                     ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           );
         }
@@ -512,28 +518,50 @@ class ServerDownloadsBody extends HookConsumerWidget {
       },
       showGenericError: true,
     );
-    final content = Stack(
-      children: [
-        body,
-        if (selecting && !desktop)
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: SelectionActionBar(leading: leading, actions: actions),
-          ),
-      ],
-    );
-    return PopScope(
-      canPop: !selecting,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) clear();
-      },
+    return SelectionBarHost(
+      selecting: selecting,
+      onClear: clear,
+      bar: !selecting || desktop
+          ? null
+          : SelectionActionBar(
+              count: selectedIds.length,
+              onClear: clear,
+              onSelectAll: selectAll,
+              actions: [
+                for (final move in moves)
+                  AppleGlassToolbarAction(
+                    id: move.id,
+                    symbol: move.symbol,
+                    label: move.label,
+                    fallbackIcon: move.icon,
+                    onPressed: move.run,
+                  ),
+                AppleGlassToolbarAction(
+                  id: 'selection-cancel',
+                  symbol: 'xmark.circle',
+                  label: context.l10n.cancelDownloads,
+                  color: cancelSelected == null
+                      ? null
+                      : context.colorScheme.error,
+                  fallbackIcon: FluentIcons.dismiss_circle_24_regular,
+                  onPressed: cancelSelected,
+                ),
+              ],
+            ),
       child: CallbackShortcuts(
         bindings: selecting
             ? {const SingleActivator(LogicalKeyboardKey.escape): clear}
             : const {},
-        child: Focus(focusNode: selectionFocus, child: content),
+        child: Focus(
+          focusNode: selectionFocus,
+          // A row paints its colour on the nearest Material. The page's own
+          // showed it behind the cards above the list too.
+          child: Material(
+            type: MaterialType.transparency,
+            clipBehavior: Clip.hardEdge,
+            child: body,
+          ),
+        ),
       ),
     );
   }

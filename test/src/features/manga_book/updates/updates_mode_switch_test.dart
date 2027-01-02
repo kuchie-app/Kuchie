@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/local_collection/data/local_library_bridge.dart';
@@ -30,11 +32,18 @@ class _NoLocalUpdates extends LocalUpdatesNotifier {
 }
 
 class _Server implements UpdatesRepository {
+  var answers = Completer<void>()..complete();
+
   @override
   Future<UpdatesPage?> getRecentChaptersPage({
     int pageNo = 0,
     UpdatesFilter filter = kNoUpdatesFilter,
-  }) async => (
+  }) async {
+    await answers.future;
+    return _page;
+  }
+
+  final UpdatesPage _page = (
     nodes: [
       Fragment$ChapterWithMangaDto(
         id: 1,
@@ -83,6 +92,7 @@ void main() {
   testWidgets(
     "Updates shows the server's chapters as soon as a server connects",
     (tester) async {
+      final server = _Server();
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
       final container = ProviderContainer(
@@ -92,8 +102,8 @@ void main() {
             (ref) => ref.watch(_localMode),
           ),
           localUpdatesProvider.overrideWith(_NoLocalUpdates.new),
-          updatesRepositoryProvider.overrideWithValue(_Server()),
-          serverUpdatesSnapshotProvider.overrideWithValue(_NothingSaved()),
+          updatesRepositoryProvider.overrideWithValue(server),
+          serverUpdatesSnapshotProvider.overrideWithValue(_LastTime()),
           libraryLastUpdatedProvider.overrideWith((ref) async => null),
           updateProgressSocketProvider.overrideWith(
             (ref) => Stream.value(null),
@@ -128,19 +138,33 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.text('Series from the server'), findsNothing);
+
+      // It answers again, slowly: the list it gave last time shows at once.
+      server.answers = Completer();
+      container.read(_localMode.notifier).set(false);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Series from the server'), findsOneWidget);
+      server.answers.complete();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Series from the server'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
   );
 }
 
-/// No saved first page: the list comes from the server, as on a first start.
-class _NothingSaved extends ServerUpdatesSnapshot {
+/// Nothing saved on a first start, then what the server answered last.
+class _LastTime extends ServerUpdatesSnapshot {
+  List<Fragment$ChapterWithMangaDto>? _items;
+
   @override
-  Future<List<Fragment$ChapterWithMangaDto>?> read(String key) async => null;
+  Future<List<Fragment$ChapterWithMangaDto>?> read(String key) async => _items;
 
   @override
   Future<void> write(
     String key,
     List<Fragment$ChapterWithMangaDto> items,
-  ) async {}
+  ) async => _items = items;
 }

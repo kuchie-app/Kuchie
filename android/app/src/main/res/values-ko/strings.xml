@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reading_widget_name">이어 읽기</string>
+    <string name="reading_widget_description">읽던 곳부터 이어서 읽으세요.</string>
+    <string name="reading_widget_empty">Kuchie에서 작품을 읽으면 여기에 표시됩니다.</string>
+</resources>

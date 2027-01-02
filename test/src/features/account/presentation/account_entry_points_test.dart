@@ -14,8 +14,10 @@ import 'package:kuchie/src/features/account/data/server_account_capability.dart'
 import 'package:kuchie/src/features/account/domain/account_access.dart';
 import 'package:kuchie/src/features/account/presentation/account_code_dialog.dart';
 import 'package:kuchie/src/features/auth/data/auth_session_status.dart';
+import 'package:kuchie/src/features/settings/presentation/connection/connection_account_section.dart';
 import 'package:kuchie/src/features/settings/presentation/connection/inline_auth_section.dart';
 import 'package:kuchie/src/features/settings/presentation/server/widget/credential_popup/login_credentials_popup.dart';
+import 'package:kuchie/src/features/settings/widgets/settings_group_card/settings_group_card.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
@@ -90,6 +92,66 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'Signed in and Sign out stand in a card, in line with the row above',
+    variant: const TargetPlatformVariant({
+      TargetPlatform.iOS,
+      TargetPlatform.android,
+    }),
+    (tester) async {
+      await mount(tester, const InlineAuthSection(), stored: true);
+      Finder text(Finder row) =>
+          find.descendant(of: row, matching: find.byType(Text)).first;
+      final above = tester
+          .getTopLeft(text(find.byType(ConnectionAuthTypeTile)))
+          .dx;
+      for (final row in ['Signed in', 'Sign out']) {
+        expect(
+          find.ancestor(
+            of: find.text(row),
+            matching: find.byType(SettingsGroupCard),
+          ),
+          findsOneWidget,
+        );
+        expect(tester.getTopLeft(find.text(row)).dx, above);
+      }
+    },
+  );
+
+  testWidgets(
+    'signing in is one card with the method, and offered once',
+    variant: const TargetPlatformVariant({
+      TargetPlatform.iOS,
+      TargetPlatform.android,
+    }),
+    (tester) async {
+      await mount(tester, const ConnectionAccountSection());
+      final card = find.ancestor(
+        of: find.byType(ConnectionAuthTypeTile),
+        matching: find.byType(SettingsGroupCard),
+      );
+      for (final field in ['Username', 'Password']) {
+        expect(
+          find.descendant(
+            of: card,
+            matching: find.widgetWithText(TextField, field),
+          ),
+          findsOneWidget,
+        );
+      }
+      expect(
+        find.descendant(of: card, matching: find.text('Test connection')),
+        findsOneWidget,
+      );
+      expect(find.text('Sign in'), findsOneWidget);
+      // Signed in, the fields are gone.
+      await mount(tester, const ConnectionAccountSection(), stored: true);
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('Sign in'), findsNothing);
+      expect(find.text('Sign out'), findsOneWidget);
+    },
+  );
 
   testWidgets(
     'UI login entry points reach recovery, and logout preserves mode',

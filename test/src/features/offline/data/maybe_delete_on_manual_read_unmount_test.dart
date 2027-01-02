@@ -177,7 +177,11 @@ void main() {
       // The widget that would have called this is gone — only the container
       // (obtained up front, independent of that widget) is used here, exactly
       // as multi_chapters_action_icon.dart now does.
-      await maybeDeleteOnManualLocal(h.container.read, chapterId: 10);
+      await maybeDeleteOnManualLocal(
+        h.container.read,
+        mangaId: 1,
+        chapterIds: [9, 10],
+      );
 
       final c = await h.container
           .read(offlineRepositoryProvider)

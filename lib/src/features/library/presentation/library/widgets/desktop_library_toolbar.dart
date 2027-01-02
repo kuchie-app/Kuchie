@@ -20,6 +20,7 @@ import '../controller/library_controller.dart';
 import 'desktop_library_panels.dart';
 import 'library_filter_content.dart';
 import 'library_manga_organizer.dart';
+import 'library_manga_sort_tile.dart';
 
 class DesktopToolbarBox extends StatefulWidget {
   const DesktopToolbarBox({
@@ -229,10 +230,7 @@ const kToolbarBoxBorderWidth = 2.0;
 
 double measureToolbarLabelWidth(BuildContext context, String value) {
   final painter = TextPainter(
-    text: TextSpan(
-      text: value,
-      style: DefaultTextStyle.of(context).style,
-    ),
+    text: TextSpan(text: value, style: DefaultTextStyle.of(context).style),
     textDirection: Directionality.of(context),
     textScaler: MediaQuery.textScalerOf(context),
   )..layout();
@@ -282,8 +280,8 @@ bool updatesToolbarIsCompact(
       (labelledChrome + textWidth(updateLabel) + kToolbarBoxBorderWidth) +
       (labelledChrome + textWidth(upcomingLabel) + kToolbarBoxBorderWidth) +
       (kToolbarFilterFullChrome +
-              textWidth(filterLabel) +
-              kToolbarBoxBorderWidth) +
+          textWidth(filterLabel) +
+          kToolbarBoxBorderWidth) +
       (kToolbarDisplayBoxWidth + kToolbarBoxBorderWidth) +
       2 * kDesktopToolbarIconButtonExtent;
   return constraints.maxWidth - neededBesidesSearch <
@@ -333,8 +331,10 @@ class _DesktopSortControl extends ConsumerWidget {
                 categorySortModes.containsKey(sort)))
           sort,
     ];
-    final ascending =
-        ref.watch(activeLibraryOptionsProvider).ascending.ifNull(true);
+    final ascending = ref
+        .watch(activeLibraryOptionsProvider)
+        .ascending
+        .ifNull(true);
     final isRandom = current == MangaSort.random;
     final menuChildren = [
       for (final sort in sorts)
@@ -361,13 +361,15 @@ class _DesktopSortControl extends ConsumerWidget {
         padding: EdgeInsets.zero,
         constraints: const BoxConstraints(),
         icon: Icon(
-          ascending ? FluentIcons.arrow_sort_up_24_regular : FluentIcons.arrow_sort_down_24_regular,
+          ascending
+              ? FluentIcons.arrow_sort_up_24_regular
+              : FluentIcons.arrow_sort_down_24_regular,
         ),
         onPressed: isRandom
             ? null
             : () => ref
-                .read(activeLibraryOptionsProvider.notifier)
-                .ascending(!ascending),
+                  .read(activeLibraryOptionsProvider.notifier)
+                  .ascending(!ascending),
       ),
     );
     if (compact) {

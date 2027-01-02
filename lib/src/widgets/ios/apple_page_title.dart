@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../utils/extensions/custom_extensions.dart';
 import '../shell/top_tabs.dart';
+import '../shrink_to_fit.dart';
 import 'apple_glass_capability.dart';
 
 class ApplePageTitle extends StatelessWidget {
@@ -48,16 +49,20 @@ class ApplePageTitle extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        // "Perpustakaan" has little room beside the cloud and three buttons.
         Flexible(
-          child: Text(
-            text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: context.textTheme.headlineMedium?.copyWith(
-              fontSize: 28,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.9,
-              height: 1.15,
+          child: ShrinkToFit(
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.textTheme.headlineMedium?.copyWith(
+                fontSize: 28,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.9,
+                height: 1.15,
+              ),
             ),
           ),
         ),

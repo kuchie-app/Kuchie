@@ -10,9 +10,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../utils/date_format/app_date_format.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
-import '../../../../../../widgets/app_bottom_sheet.dart';
 import '../../../../../../widgets/compact_switch.dart';
 import '../../../../../../widgets/ios/ios_settings_group_scope.dart';
+import '../../../../../../widgets/panel/panel_sheet.dart';
+import '../../../../widgets/settings_group_card/settings_group_card.dart';
 
 /// Picks how dates read across the app. Each choice shows today's date in
 /// it, so nobody has to decode a pattern.
@@ -25,26 +26,16 @@ class DateFormatTile extends ConsumerWidget {
 
   Future<void> _choose(BuildContext context, WidgetRef ref) async {
     final current = ref.read(appDatePatternProvider) ?? '';
-    final chosen = await showAppBottomSheet<String>(
+    final chosen = await showPanelChoice<String>(
       context: context,
-      builder: (sheet) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppSheetHeader(title: sheet.l10n.dateFormat),
-          for (final pattern in kAppDatePatterns)
-            ListTile(
-              title: Text(_example(sheet, pattern)),
-              subtitle: Text(
-                pattern.isEmpty ? sheet.l10n.dateFormatDefault : pattern,
-              ),
-              trailing: pattern == current
-                  ? const Icon(FluentIcons.checkmark_24_regular)
-                  : null,
-              onTap: () => Navigator.pop(sheet, pattern),
-            ),
-          SizedBox(height: MediaQuery.paddingOf(sheet).bottom),
-        ],
-      ),
+      title: context.l10n.dateFormat,
+      options: [
+        for (final pattern in kAppDatePatterns)
+          (pattern, _example(context, pattern)),
+      ],
+      current: current,
+      subtitleOf: (pattern) =>
+          pattern.isEmpty ? context.l10n.dateFormatDefault : pattern,
     );
     if (chosen != null) {
       ref.read(appDatePatternProvider.notifier).update(chosen);
@@ -58,7 +49,7 @@ class DateFormatTile extends ConsumerWidget {
       leading: settingsLeading(context, Icon(FluentIcons.calendar_24_regular)),
       title: Text(context.l10n.dateFormat),
       subtitle: Text(_example(context, pattern)),
-      trailing: const Icon(FluentIcons.chevron_right_24_regular),
+      trailing: const RowChevron(),
       onTap: () => _choose(context, ref),
     );
   }

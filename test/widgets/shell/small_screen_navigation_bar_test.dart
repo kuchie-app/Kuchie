@@ -4,12 +4,16 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:io';
+
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/browse_center/presentation/extension/controller/extension_update_badge.dart';
 import 'package:kuchie/src/features/offline/data/offline_nav_status.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
+import 'package:kuchie/src/utils/theme/android_theme.dart';
 import 'package:kuchie/src/widgets/ios/apple_glass_capability.dart';
 import 'package:kuchie/src/widgets/shell/apple_liquid_glass_tab_bar.dart';
 import 'package:kuchie/src/widgets/shell/small_screen_navigation_bar.dart';
@@ -22,9 +26,15 @@ Future<void> _pumpBar(
   WidgetTester tester, {
   required bool glass,
   ValueChanged<int>? onSelect,
+  double width = 390,
+  Locale? locale,
+  ThemeData? theme,
+  double textScale = 1,
 }) async {
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   tester.view
-    ..physicalSize = const Size(390, 844)
+    ..physicalSize = Size(width, 844)
     ..devicePixelRatio = 1
     ..padding = const FakeViewPadding(bottom: 34)
     ..viewPadding = const FakeViewPadding(bottom: 34);
@@ -38,6 +48,8 @@ Future<void> _pumpBar(
         extensionUpdateBadgeCountProvider.overrideWith((ref) async => 3),
       ],
       child: MaterialApp(
+        locale: locale,
+        theme: theme,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: StatefulBuilder(
@@ -202,4 +214,61 @@ void main() {
     expect(requested, isFalse);
     expect(find.byType(NavigationBar), findsOneWidget);
   }, variant: const TargetPlatformVariant({TargetPlatform.android}));
+
+  group('a tab label is never cut', () {
+    setUpAll(() async {
+      for (final weight in ['Regular', 'Medium', 'Bold']) {
+        final font = File('assets/fonts/inter/Inter-$weight.ttf');
+        await (FontLoader(
+          'Inter',
+        )..addFont(font.readAsBytes().then(ByteData.sublistView))).load();
+      }
+    });
+
+    for (final (width, scale) in [(360.0, 1.0), (320.0, 1.0), (360.0, 1.3)]) {
+      testWidgets('on a $width dp phone with text at $scale', (tester) async {
+        final base = ThemeData(fontFamily: 'Inter');
+        await _pumpBar(
+          tester,
+          glass: false,
+          width: width,
+          locale: const Locale('id'),
+          textScale: scale,
+          theme: androidTheme(base),
+        );
+        await tester.pump();
+        for (final label in ['Perpustakaan', 'Pembaruan', 'Jelajahi']) {
+          final text = tester.renderObject<RenderParagraph>(
+            find.descendant(
+              of: find.text(label),
+              matching: find.byType(RichText),
+            ),
+          );
+          expect(text.didExceedMaxLines, isFalse, reason: label);
+          expect(
+            text.textScaler.scale(text.text.style!.fontSize!),
+            greaterThanOrEqualTo(8.99),
+          );
+        }
+      }, variant: const TargetPlatformVariant({TargetPlatform.android}));
+    }
+
+    testWidgets('and keeps its size where there is room', (tester) async {
+      await _pumpBar(
+        tester,
+        glass: false,
+        width: 412,
+        locale: const Locale('en'),
+        theme: androidTheme(ThemeData(fontFamily: 'Inter')),
+      );
+      await tester.pump();
+      final text = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: find.text('Library'),
+          matching: find.byType(RichText),
+        ),
+      );
+      expect(text.text.style!.fontSize, 12);
+    }, variant: const TargetPlatformVariant({TargetPlatform.android}));
+  });
 }

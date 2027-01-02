@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../constants/db_keys.dart';
 import '../../../constants/enum.dart';
+import '../../offline/data/background/record_seal.dart';
 import '../../offline/data/offline_server_identity.dart';
 import 'secure_credentials_provider.dart';
 
@@ -105,7 +106,8 @@ class CredentialSnapshot {
         final type when type == AuthType.basic.index => kBasicCredentialsKey,
         final type when type == AuthType.simpleLogin.index =>
           kSimpleLoginCookieSecureKey,
-        final type when type == AuthType.uiLogin.index => kUiRefreshTokenSecureKey,
+        final type when type == AuthType.uiLogin.index =>
+          kUiRefreshTokenSecureKey,
         _ => null,
       };
       if (key != null) {
@@ -163,14 +165,19 @@ class CredentialSnapshot {
     }
     _values.addAll(changes);
     final target = Map<String, String?>.from(_values);
-    final result = _persistTail.then(
-      (_) => _persist(
+    final result = _persistTail.then((_) async {
+      final saved = await _persist(
         target,
         changes,
         prefs,
         invalidateOnFailure: invalidateOnFailure,
-      ),
-    );
+      );
+      // Startup leaves this key out while Android has no secret saved.
+      if (!RecordSeal.ready && target.values.any((value) => value != null)) {
+        await RecordSeal.load(_storage, create: true);
+      }
+      return saved;
+    });
     _persistTail = result.then((_) {}, onError: (Object _, StackTrace _) {});
     return result;
   }

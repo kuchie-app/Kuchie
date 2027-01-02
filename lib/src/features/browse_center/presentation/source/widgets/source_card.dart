@@ -11,6 +11,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../constants/app_sizes.dart';
+import '../../../../../l10n/shown_names.dart';
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/server_image.dart';
@@ -21,6 +22,7 @@ import '../../../domain/source/source_model.dart';
 import '../../browse/browse_section_grid.dart';
 import '../controller/source_controller.dart';
 import 'source_context_menu.dart';
+import 'source_list_tile.dart';
 
 class SourceCard extends HookConsumerWidget {
   const SourceCard({super.key, required this.source});
@@ -84,9 +86,9 @@ class SourceCard extends HookConsumerWidget {
                 overflow: TextOverflow.ellipsis,
                 style: context.theme.textTheme.titleSmall,
               ),
-              if (source.language?.displayName.isNotBlank ?? false)
+              if (source.lang.isNotBlank)
                 Text(
-                  source.language?.displayName ?? '',
+                  browseGroupName(context.l10n, source.lang.toLowerCase()),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: context.theme.textTheme.bodySmall?.copyWith(
@@ -195,13 +197,8 @@ class _CardPinButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final pinned = source.isPinned;
-    return IconButton(
-      tooltip: pinned ? context.l10n.unpinSource : context.l10n.pinSource,
-      icon: Icon(
-        pinned ? FluentIcons.pin_24_filled : FluentIcons.pin_24_regular,
-      ),
-      color: pinned ? context.theme.colorScheme.primary : null,
+    return SourcePinButton(
+      pinned: source.isPinned,
       onPressed: () => toggleSourcePin(context, source),
     );
   }

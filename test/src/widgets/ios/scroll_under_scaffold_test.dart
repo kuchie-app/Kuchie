@@ -37,4 +37,35 @@ void main() {
     expect(tester.getTopLeft(find.text('Row 2')).dy, lessThan(barBottom));
     expect(fill(), findsOneWidget);
   });
+
+  testWidgets('a list under controls that stay fades only once scrolled', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Column(
+          children: [
+            const SizedBox(height: 80),
+            Expanded(
+              child: ListTopFade(
+                child: ListView(children: const [SizedBox(height: 3000)]),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    final shade = find.descendant(
+      of: find.byType(ListTopFade),
+      matching: find.byType(DecoratedBox),
+    );
+    expect(shade, findsNothing);
+    await tester.drag(find.byType(ListView), const Offset(0, -100));
+    await tester.pump();
+    expect(tester.getTopLeft(shade).dy, 80);
+    expect(tester.getSize(shade).height, ScrollUnderScaffold.edgeFade);
+    await tester.drag(find.byType(ListView), const Offset(0, 100));
+    await tester.pump();
+    expect(shade, findsNothing);
+  });
 }

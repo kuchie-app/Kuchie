@@ -17,17 +17,21 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../constants/enum.dart';
 import '../../../../graphql/__generated__/schema.graphql.dart';
+import '../../../../routes/navigation.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/toast/toast.dart';
-import '../../../../widgets/app_bottom_sheet.dart';
+import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/faq_card.dart';
 import '../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
+import '../../../../widgets/panel/panel_rows.dart';
+import '../../../../widgets/panel/panel_sheet.dart';
 import '../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../../widgets/server_image.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../library/presentation/library/controller/library_manga_list.dart';
 import '../../../settings/widgets/settings_group_card/settings_group_card.dart';
+import '../../../sync/controller/series_sides.dart';
 import '../../domain/manga/device_covers.dart';
 import '../../domain/manga/manga_edits.dart';
 import '../../domain/manga/manga_model.dart';
@@ -39,9 +43,7 @@ import 'widgets/manga_description.dart';
 /// Opens the edit page of a library series.
 Future<void> openMangaEdit(BuildContext context, int mangaId) =>
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => MangaEditScreen(mangaId: mangaId),
-      ),
+      TypingPageRoute<void>(builder: (_) => MangaEditScreen(mangaId: mangaId)),
     );
 
 /// Everything about a library series the reader can change: cover, title,
@@ -64,12 +66,16 @@ class MangaEditScreen extends HookConsumerWidget {
     }
     final source = opened.value;
     if (source == null) {
-      return Scaffold(
-        appBar: detailNavigationAppBar(
-          context,
-          title: Text(context.l10n.editInfo),
+      final topBar = showsMergedTopBar(context);
+      final title = Text(context.l10n.editInfo);
+      return titleTopBarSlot(
+        topBar: topBar,
+        leading: detailNavigationBackButton(context),
+        title: title,
+        child: Scaffold(
+          appBar: topBar ? null : detailNavigationAppBar(context, title: title),
+          body: const Center(child: CircularProgressIndicator.adaptive()),
         ),
-        body: const Center(child: CircularProgressIndicator.adaptive()),
       );
     }
     return _MangaEditForm(source: source);
@@ -155,7 +161,7 @@ class _MangaEditForm extends HookConsumerWidget {
       Navigator.of(context).pop();
       final ok = await saveMangaEdits(
         container,
-        mangaId: source.id,
+        mangaId: await container.read(seriesSidesProvider).current(source.id),
         currentMeta: meta,
         meta: changes,
         cover: cover.value,
@@ -291,147 +297,160 @@ class _MangaEditForm extends HookConsumerWidget {
       fallbackIcon: FluentIcons.checkmark_24_regular,
       onPressed: canSave ? save : null,
     );
+    final closeButton = _CloseButton(onPressed: close);
+    // On an iPad the tabs' own bar carries the title and the buttons.
+    final topBar = showsMergedTopBar(context);
 
     return PopScope(
       canPop: !dirty,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) unawaited(close());
       },
-      child: Scaffold(
-        appBar: PreferredSize(
-          preferredSize: const Size.fromHeight(kToolbarHeight),
-          child: detailNavigationBar(
-            context,
-            (leading) => AppBar(
-              leading: leading,
-              title: Text(l10n.editInfo),
-              actions: [saveButton],
-            ),
-            back: _CloseButton(onPressed: close),
-          ),
-        ),
-        body: ListView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: EdgeInsets.fromLTRB(
-            0,
-            8,
-            0,
-            MediaQuery.paddingOf(context).bottom + 24,
-          ),
-          children: [
-            _CoverEditor(
-              manga: source,
-              draft: cover.value,
-              hasCustom: hasCustomCover,
-              onChanged: (next) => cover.value = next,
-            ),
-            SettingsGroupHeading(label: l10n.mangaEditTitle),
-            SettingsGroupCard(
-              children: [
-                _EditField(
-                  controller: title,
-                  label: l10n.mangaEditTitle,
-                  sourceValue: source.title,
-                  capitalization: TextCapitalization.words,
-                  errorText: titleMissing ? l10n.mangaEditTitleRequired : null,
-                ),
-                _ChipListEditor(
-                  label: l10n.mangaEditAltTitles,
-                  addLabel: l10n.mangaEditAddAltTitle,
-                  values: altTitles.value,
-                  onChanged: (next) => altTitles.value = next,
-                ),
-              ],
-            ),
-            SettingsGroupHeading(label: l10n.mangaEditAuthor),
-            SettingsGroupCard(
-              children: [
-                _EditField(
-                  controller: author,
-                  label: l10n.mangaEditAuthor,
-                  sourceValue: source.author ?? '',
-                  capitalization: TextCapitalization.words,
-                ),
-                _EditField(
-                  controller: artist,
-                  label: l10n.mangaEditArtist,
-                  sourceValue: source.artist ?? '',
-                  capitalization: TextCapitalization.words,
-                ),
-                _StatusField(
-                  value: status.value,
-                  sourceValue: source.status,
-                  onChanged: (next) => status.value = next,
-                ),
-              ],
-            ),
-            SettingsGroupHeading(label: l10n.mangaEditDescription),
-            SettingsGroupCard(
-              children: [
-                _EditField(
-                  controller: description,
-                  label: l10n.mangaEditDescription,
-                  sourceValue: source.description ?? '',
-                  multiline: true,
-                ),
-              ],
-            ),
-            SettingsGroupHeading(label: l10n.tags),
-            SettingsGroupCard(
-              children: [
-                _ChipListEditor(
-                  label: l10n.tags,
-                  addLabel: l10n.addTag,
-                  values: tags.value,
-                  suggestions: libraryTags,
-                  onChanged: (next) => tags.value = next,
-                ),
-                if (hiddenNow.isNotEmpty)
-                  _RemovedGenres(
-                    genres: hiddenNow,
-                    onRestore: (genre) => tags.value = mergedTags(
-                      genres: sourceGenres,
-                      userTags: [...tags.value, genre],
-                      hidden: [
-                        for (final g in hiddenNow)
-                          if (g != genre) g,
-                      ],
+      child: titleTopBarSlot(
+        topBar: topBar,
+        leading: closeButton,
+        title: Text(l10n.editInfo),
+        actions: [saveButton],
+        child: Scaffold(
+          appBar: topBar
+              ? null
+              : PreferredSize(
+                  preferredSize: const Size.fromHeight(kToolbarHeight),
+                  child: detailNavigationBar(
+                    context,
+                    (leading) => AppBar(
+                      leading: leading,
+                      title: Text(l10n.editInfo),
+                      actions: [saveButton],
                     ),
+                    back: closeButton,
                   ),
-              ],
-            ),
-            const SizedBox(height: 24),
-            SettingsGroupCard(
-              children: [
-                ListTile(
-                  // iOS groups: red text alone, as Settings' own resets.
-                  leading: settingsUseIOSGroups(context)
-                      ? null
-                      : Icon(
-                          FluentIcons.arrow_reset_24_regular,
-                          color: context.colorScheme.error,
-                        ),
-                  title: Text(
-                    l10n.mangaEditRestoreAll,
-                    style: TextStyle(color: context.colorScheme.error),
-                  ),
-                  enabled:
-                      hasCustomCover ||
-                      changedMeta(meta, sourceDataMeta()).isNotEmpty,
-                  onTap: restoreAll,
                 ),
-              ],
+          body: ListView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: EdgeInsets.fromLTRB(
+              0,
+              8,
+              0,
+              MediaQuery.paddingOf(context).bottom + 24,
             ),
-            const SizedBox(height: 24),
-            FaqCard(
-              items: [
-                (l10n.mangaEditFaqRefreshQ, l10n.mangaEditFaqRefreshA),
-                (l10n.mangaEditFaqTagsQ, l10n.mangaEditFaqTagsA),
-                (l10n.mangaEditFaqSyncQ, l10n.mangaEditFaqSyncA),
-                (l10n.mangaEditFaqPhotoQ, l10n.mangaEditFaqPhotoA),
-              ],
-            ),
-          ],
+            children: [
+              _CoverEditor(
+                manga: source,
+                draft: cover.value,
+                hasCustom: hasCustomCover,
+                onChanged: (next) => cover.value = next,
+              ),
+              SettingsGroupHeading(label: l10n.mangaEditTitle),
+              SettingsGroupCard(
+                children: [
+                  _EditField(
+                    controller: title,
+                    label: l10n.mangaEditTitle,
+                    sourceValue: source.title,
+                    capitalization: TextCapitalization.words,
+                    errorText: titleMissing
+                        ? l10n.mangaEditTitleRequired
+                        : null,
+                  ),
+                  _ChipListEditor(
+                    label: l10n.mangaEditAltTitles,
+                    addLabel: l10n.mangaEditAddAltTitle,
+                    values: altTitles.value,
+                    onChanged: (next) => altTitles.value = next,
+                  ),
+                ],
+              ),
+              SettingsGroupHeading(label: l10n.mangaEditAuthor),
+              SettingsGroupCard(
+                children: [
+                  _EditField(
+                    controller: author,
+                    label: l10n.mangaEditAuthor,
+                    sourceValue: source.author ?? '',
+                    capitalization: TextCapitalization.words,
+                  ),
+                  _EditField(
+                    controller: artist,
+                    label: l10n.mangaEditArtist,
+                    sourceValue: source.artist ?? '',
+                    capitalization: TextCapitalization.words,
+                  ),
+                  _StatusField(
+                    value: status.value,
+                    sourceValue: source.status,
+                    onChanged: (next) => status.value = next,
+                  ),
+                ],
+              ),
+              SettingsGroupHeading(label: l10n.mangaEditDescription),
+              SettingsGroupCard(
+                children: [
+                  _EditField(
+                    controller: description,
+                    label: l10n.mangaEditDescription,
+                    sourceValue: source.description ?? '',
+                    multiline: true,
+                  ),
+                ],
+              ),
+              SettingsGroupHeading(label: l10n.tags),
+              SettingsGroupCard(
+                children: [
+                  _ChipListEditor(
+                    label: l10n.tags,
+                    addLabel: l10n.addTag,
+                    values: tags.value,
+                    suggestions: libraryTags,
+                    onChanged: (next) => tags.value = next,
+                  ),
+                  if (hiddenNow.isNotEmpty)
+                    _RemovedGenres(
+                      genres: hiddenNow,
+                      onRestore: (genre) => tags.value = mergedTags(
+                        genres: sourceGenres,
+                        userTags: [...tags.value, genre],
+                        hidden: [
+                          for (final g in hiddenNow)
+                            if (g != genre) g,
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              SettingsGroupCard(
+                children: [
+                  ListTile(
+                    // iOS groups: red text alone, as Settings' own resets.
+                    leading: settingsUseIOSGroups(context)
+                        ? null
+                        : Icon(
+                            FluentIcons.arrow_reset_24_regular,
+                            color: context.colorScheme.error,
+                          ),
+                    title: Text(
+                      l10n.mangaEditRestoreAll,
+                      style: TextStyle(color: context.colorScheme.error),
+                    ),
+                    enabled:
+                        hasCustomCover ||
+                        changedMeta(meta, sourceDataMeta()).isNotEmpty,
+                    onTap: restoreAll,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              FaqCard(
+                items: [
+                  (l10n.mangaEditFaqRefreshQ, l10n.mangaEditFaqRefreshA),
+                  (l10n.mangaEditFaqTagsQ, l10n.mangaEditFaqTagsA),
+                  (l10n.mangaEditFaqSyncQ, l10n.mangaEditFaqSyncA),
+                  (l10n.mangaEditFaqPhotoQ, l10n.mangaEditFaqPhotoA),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -550,51 +569,31 @@ class _StatusField extends StatelessWidget {
     final shown = MangaStatus.fromJson(value.name);
     final edited = value != sourceValue;
     Future<void> pick() async {
-      final next = await showAppBottomSheet<Enum$MangaStatus>(
+      final next = await showPanelSheet<Enum$MangaStatus>(
         context: context,
-        builder: (context) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AppSheetHeader(title: l10n.mangaEditStatus),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                padding: const EdgeInsets.only(bottom: 8),
-                children: [
-                  for (final status in MangaStatus.values)
-                    ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                      ),
-                      leading: Icon(status.icon, size: 22),
-                      title: Text(status.toLocale(context)),
-                      subtitle: status.title == sourceValue.name
-                          ? Text(
-                              l10n.mangaEditFromSource(
-                                status.toLocale(context),
-                              ),
-                            )
-                          : null,
-                      trailing: status == shown
-                          ? Icon(
-                              FluentIcons.checkmark_24_regular,
-                              color: context.colorScheme.primary,
-                            )
-                          : null,
-                      onTap: () => Navigator.pop(
-                        context,
-                        Enum$MangaStatus.values.firstWhere(
-                          (s) => s.name == status.title,
-                          orElse: () => Enum$MangaStatus.UNKNOWN,
-                        ),
-                      ),
+        title: l10n.mangaEditStatus,
+        cards: (sheet) => [
+          PanelCard(
+            children: [
+              for (final status in MangaStatus.values)
+                PanelCheckRow(
+                  icon: status.icon,
+                  title: status.toLocale(context),
+                  subtitle: status.title == sourceValue.name
+                      ? l10n.mangaEditFromSource(status.toLocale(context))
+                      : null,
+                  chosen: status == shown,
+                  onTap: () => Navigator.pop(
+                    sheet,
+                    Enum$MangaStatus.values.firstWhere(
+                      (s) => s.name == status.title,
+                      orElse: () => Enum$MangaStatus.UNKNOWN,
                     ),
-                ],
-              ),
-            ),
-          ],
-        ),
+                  ),
+                ),
+            ],
+          ),
+        ],
       );
       if (next != null) onChanged(next);
     }
@@ -866,37 +865,35 @@ class _CoverEditor extends ConsumerWidget {
     }
 
     Future<void> openMenu() async {
-      final choice = await showAppBottomSheet<int>(
+      final choice = await showPanelSheet<int>(
         context: context,
-        builder: (context) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AppSheetHeader(title: l10n.mangaEditChangeCover),
-            for (final (index, icon, label) in [
-              (
-                0,
-                FluentIcons.image_multiple_24_regular,
-                l10n.mangaEditCoverPhotos,
-              ),
-              (1, FluentIcons.folder_24_regular, l10n.mangaEditCoverFiles),
-              (2, FluentIcons.search_24_regular, l10n.mangaEditCoverSearch),
-              if (showsCustom)
+        title: l10n.mangaEditChangeCover,
+        cards: (sheet) => [
+          PanelCard(
+            children: [
+              for (final (index, icon, label) in [
                 (
-                  3,
-                  FluentIcons.arrow_reset_24_regular,
-                  l10n.mangaEditCoverOriginal,
+                  0,
+                  FluentIcons.image_multiple_24_regular,
+                  l10n.mangaEditCoverPhotos,
                 ),
-            ])
-              ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-                leading: Icon(icon, size: 22),
-                title: Text(label),
-                onTap: () => Navigator.pop(context, index),
-              ),
-            SizedBox(height: MediaQuery.paddingOf(context).bottom + 8),
-          ],
-        ),
+                (1, FluentIcons.folder_24_regular, l10n.mangaEditCoverFiles),
+                (2, FluentIcons.search_24_regular, l10n.mangaEditCoverSearch),
+                if (showsCustom)
+                  (
+                    3,
+                    FluentIcons.arrow_reset_24_regular,
+                    l10n.mangaEditCoverOriginal,
+                  ),
+              ])
+                PanelRow(
+                  icon: icon,
+                  title: label,
+                  onTap: () => Navigator.pop(sheet, index),
+                ),
+            ],
+          ),
+        ],
       );
       if (!context.mounted) return;
       switch (choice) {

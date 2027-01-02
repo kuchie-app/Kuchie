@@ -15,6 +15,7 @@ import '../../../../utils/misc/toast/toast.dart';
 import '../../../../utils/motion/reduce_motion.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/emoticons.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/popup_widgets/radio_list_popup.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../controller/server_controller.dart';
@@ -56,12 +57,18 @@ class KoreaderSyncSettingsScreen extends ConsumerWidget {
     final l10n = context.l10n;
     final topBar = showsMergedTopBar(context);
     final title = Text(l10n.koreaderSync);
-    final scaffold = Scaffold(
+    final scaffold = ScrollUnderScaffold(
       appBar: topBar ? null : detailNavigationAppBar(context, title: title),
       body: SettingsHighlightScope(
-        child: SingleChildScrollView(
-          padding: settingsPagePadding(context),
-          child: const KoreaderSyncSettingsBody(),
+        child: Builder(
+          builder: (context) => SingleChildScrollView(
+            padding:
+                settingsPagePadding(context) ??
+                EdgeInsets.only(
+                  top: topBar ? 0 : MediaQuery.paddingOf(context).top,
+                ),
+            child: const KoreaderSyncSettingsBody(),
+          ),
         ),
       ),
     );

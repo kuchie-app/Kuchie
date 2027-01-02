@@ -17,7 +17,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../../../constants/db_keys.dart';
 import '../../../../constants/enum.dart';
 import '../../../../global_providers/global_providers.dart';
-import '../../../../l10n/generated/app_localizations.dart';
+import '../../../../l10n/shown_names.dart';
 import '../../../../utils/crash/diagnostics.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/logger/logger.dart';
@@ -170,10 +170,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
       if (!_ref.read(notificationsDownloadsEnabledProvider).ifNull(true)) {
         return;
       }
-      final locales = WidgetsBinding.instance.platformDispatcher.locales;
-      final l10n = lookupAppLocalizations(
-        locales.isNotEmpty ? locales.first : const Locale('en'),
-      );
+      final l10n = _ref.read(appTextsProvider);
       await service.showDownloadStall(
         l10n.notificationDownloadsPausedTitle,
         switch (reason) {
@@ -1094,10 +1091,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     if (done == 0 && failed == 0) return;
     if (!_ref.read(notificationsDownloadsEnabledProvider).ifNull(true)) return;
     try {
-      final locales = WidgetsBinding.instance.platformDispatcher.locales;
-      final l10n = lookupAppLocalizations(
-        locales.isNotEmpty ? locales.first : const Locale('en'),
-      );
+      final l10n = _ref.read(appTextsProvider);
       final service = LocalNotificationService();
       await service.init();
       if (!isCurrent()) return;
@@ -1517,7 +1511,7 @@ void initForegroundTaskService() {
   FlutterForegroundTask.init(
     androidNotificationOptions: AndroidNotificationOptions(
       channelId: 'kuchie_downloads',
-      channelName: 'Downloads',
+      channelName: phoneTexts().downloads,
       channelImportance: NotificationChannelImportance.LOW,
       priority: NotificationPriority.LOW,
     ),
