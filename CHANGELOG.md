@@ -102,6 +102,7 @@ Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPho
 - Sources, Extensions and Migrate have the handle the Library has: hold it at the right edge to jump through a long list, also with more than a thousand extensions.
 - Customize tabs: switching Labels no longer moves the page up and down, and the preview has the icons of the tab bar itself. Downloads has a new icon there on Liquid Glass.
 - Adding a series to the library makes its heart bounce, with small hearts flying up from it. Lighter with light animations, and still when they are off.
+- The reader opens and closes like every other page: the page under it stays in sight and moves along, where the screen used to go black at once. A new chapter slides over the one before it, without the black either.
 - “No search results” stands at the same height in Sources, Extensions and Migrate. With the keyboard open, messages like it are in the middle of the room above it instead of under the title.
 
 ## [2.6.0] - 2026-12-19

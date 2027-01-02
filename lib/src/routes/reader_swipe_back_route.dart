@@ -20,8 +20,12 @@ class ReaderSwipeBackRoute<T> extends PageRoute<T> {
   ReaderSwipeBackRoute({
     required this.builder,
     RouteTransitionsBuilder? transitionsBuilder,
+    this.transitionDuration = _duration,
+    this.reverseTransitionDuration = _duration,
     super.settings,
   }) : transitionsBuilder = transitionsBuilder ?? _slideFromRight;
+
+  static const _duration = Duration(milliseconds: 300);
 
   final WidgetBuilder builder;
 
@@ -57,7 +61,14 @@ class ReaderSwipeBackRoute<T> extends PageRoute<T> {
   bool get maintainState => true;
 
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 300);
+  final Duration transitionDuration;
+
+  @override
+  final Duration reverseTransitionDuration;
+
+  /// The reader has an edge of its own, which follows its settings.
+  @override
+  bool get popGestureEnabled => false;
 
   @override
   Widget buildPage(
@@ -120,6 +131,10 @@ class ReaderSwipeBackRoute<T> extends PageRoute<T> {
     final close = velocity > 1 || (velocity >= -1 && controller.value < .5);
     if (close) {
       navigator!.pop();
+      // On from the finger at one pace, however long closing takes otherwise.
+      if (controller.isAnimating) {
+        controller.animateBack(0, duration: _duration * controller.value);
+      }
     } else {
       controller.animateTo(
         1,
@@ -159,16 +174,22 @@ class ReaderSwipeBackPage<T> extends Page<T> {
     super.key,
     required this.child,
     this.transitionsBuilder,
+    this.transitionDuration = ReaderSwipeBackRoute._duration,
+    this.reverseTransitionDuration = ReaderSwipeBackRoute._duration,
   });
 
   final Widget child;
   final RouteTransitionsBuilder? transitionsBuilder;
+  final Duration transitionDuration;
+  final Duration reverseTransitionDuration;
 
   @override
   Route<T> createRoute(BuildContext context) => ReaderSwipeBackRoute<T>(
     settings: this,
     builder: (_) => child,
     transitionsBuilder: transitionsBuilder,
+    transitionDuration: transitionDuration,
+    reverseTransitionDuration: reverseTransitionDuration,
   );
 }
 
