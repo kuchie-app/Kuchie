@@ -784,11 +784,15 @@ class _CoverReadProgressBar extends ConsumerWidget {
       unreadCount: manga.user.unreadCount.getValueOnNullOrNegative(),
     );
     if (fraction == null) return const SizedBox.shrink();
-    return LinearProgressIndicator(
+    return coverReadLine(context, fraction);
+  }
+}
+
+/// The line along the bottom of a cover: how much of it was read.
+Widget coverReadLine(BuildContext context, double fraction) =>
+    LinearProgressIndicator(
       value: fraction,
       minHeight: 3,
       backgroundColor: Colors.black.withValues(alpha: 0.35),
       valueColor: AlwaysStoppedAnimation(context.theme.colorScheme.primary),
     );
-  }
-}

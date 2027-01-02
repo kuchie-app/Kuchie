@@ -170,21 +170,7 @@ class MangaBadgesRow extends ConsumerWidget {
         case LibraryBadge.language:
           if (!languageBadge || langCode == null || isLocal) return null;
           return langFlag != null
-              ? (
-                  decoration: BoxDecoration(color: scheme.surface),
-                  child: Text(
-                    langFlag,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: height * _kFlagFontRatio,
-                      // A full-strip line box avoids emoji font ascent/descent shifting the glyph.
-                      height: 1 / _kFlagFontRatio,
-                      // Trim overflow symmetrically instead of using the font ascent/descent ratio.
-                      leadingDistribution: TextLeadingDistribution.even,
-                    ),
-                  ),
-                  fill: false,
-                )
+              ? _flagSegment(langFlag, scheme, height)
               : _textSegment(
                   langCode.toUpperCase(),
                   scheme.secondary,
@@ -303,6 +289,22 @@ _Segment _sourcesSegment(int count, ColorScheme scheme, double height) => (
       const SizedBox(width: 3),
       _BadgeText('$count', scheme.onInverseSurface),
     ],
+  ),
+  fill: false,
+);
+
+_Segment _flagSegment(String flag, ColorScheme scheme, double height) => (
+  decoration: BoxDecoration(color: scheme.surface),
+  child: Text(
+    flag,
+    textAlign: TextAlign.center,
+    style: TextStyle(
+      fontSize: height * _kFlagFontRatio,
+      // A full-strip line box avoids emoji font ascent/descent shifting the glyph.
+      height: 1 / _kFlagFontRatio,
+      // Trim overflow symmetrically instead of using the font ascent/descent ratio.
+      leadingDistribution: TextLeadingDistribution.even,
+    ),
   ),
   fill: false,
 );
@@ -591,38 +593,14 @@ class MangaBadge extends StatelessWidget {
   }
 }
 
-/// The cover's badges with sample numbers, so badge settings show exactly
-/// what library covers carry: counts top-left, the on-device check
-/// top-right.
-class MangaBadgePreview extends StatelessWidget {
-  const MangaBadgePreview({
-    super.key,
-    required this.unread,
-    required this.downloaded,
-    this.onDevice = false,
-    this.sources = false,
-    this.unreadAsDot = false,
-  });
-
-  final bool unread;
-  final bool downloaded;
-  final bool onDevice;
-  final bool sources;
-  final bool unreadAsDot;
+/// The badges that are on, in the chosen layout: both corners side by side.
+class MangaBadgePreview extends ConsumerWidget {
+  const MangaBadgePreview({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final theme = context.theme;
-    final scheme = theme.colorScheme;
-    final height = _stripHeight(context);
-    final counts = <_Segment>[
-      if (sources) _sourcesSegment(2, scheme, height),
-      if (unread)
-        unreadAsDot
-            ? _plainSegment(theme.accent, height)
-            : _textSegment('3', theme.accent, theme.onAccent),
-      if (downloaded) _textSegment('5', scheme.tertiary, scheme.onTertiary),
-    ];
+  Widget build(BuildContext context, WidgetRef ref) {
+    final left = MangaBadgeSamples.on(ref, BadgeSide.left);
+    final right = MangaBadgeSamples.on(ref, BadgeSide.right);
     return ExcludeSemantics(
       child: AnimatedSize(
         duration: context.reduceMotion
@@ -632,23 +610,100 @@ class MangaBadgePreview extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           textDirection: _kPhysical,
           children: [
-            if (counts.isEmpty && !onDevice) SizedBox(height: height),
-            if (counts.isNotEmpty)
-              _BadgeStrip(
-                segments: counts,
-                side: BadgeSide.left,
-                height: height,
-              ),
-            if (counts.isNotEmpty && onDevice) const SizedBox(width: 6),
-            if (onDevice)
-              _BadgeStrip(
-                segments: [_onDeviceSegment(scheme, height)],
-                side: BadgeSide.right,
-                height: height,
-              ),
+            // Not quite empty: a FittedBox can't scale nothing.
+            if (left.badges.isEmpty && right.badges.isEmpty)
+              SizedBox(width: 1, height: _stripHeight(context)),
+            left,
+            if (left.badges.isNotEmpty && right.badges.isNotEmpty)
+              const SizedBox(width: 6),
+            right,
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Badges of one corner with sample numbers, drawn as covers draw them.
+class MangaBadgeSamples extends StatelessWidget {
+  const MangaBadgeSamples({
+    super.key,
+    required this.side,
+    required this.badges,
+    this.unreadAsDot = false,
+  });
+
+  /// Those that are on and stand in the corner at [side].
+  factory MangaBadgeSamples.on(WidgetRef ref, BadgeSide side) {
+    final unread = ref.watch(unreadBadgeStyleProvider) ?? UnreadBadgeMode.count;
+    final on = {
+      if (ref.watch(sourcesBadgeProvider).ifNull()) LibraryBadge.sources,
+      if (unread.isVisible) LibraryBadge.unread,
+      if (ref.watch(downloadedBadgeProvider).ifNull(true))
+        LibraryBadge.downloaded,
+      if (ref.watch(onDeviceBadgeMeaningfulProvider) &&
+          ref.watch(onDeviceBadgeProvider).ifNull())
+        LibraryBadge.onDevice,
+      if (ref.watch(languageBadgeProvider).ifNull()) LibraryBadge.language,
+      if (ref.watch(sourceBadgeProvider).ifNull()) LibraryBadge.source,
+    };
+    return MangaBadgeSamples(
+      side: side,
+      badges: [
+        for (final placement in ref.watch(libraryBadgeLayoutProvider))
+          if (placement.side == side && on.contains(placement.badge))
+            placement.badge,
+      ],
+      unreadAsDot: unread == UnreadBadgeMode.dot,
+    );
+  }
+
+  final BadgeSide side;
+  final List<LibraryBadge> badges;
+  final bool unreadAsDot;
+
+  /// Changes with what is drawn.
+  String get look => [
+    for (final badge in badges)
+      badge == LibraryBadge.unread && unreadAsDot ? 'dot' : badge.id,
+  ].join(' ');
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final scheme = theme.colorScheme;
+    final height = _stripHeight(context);
+    return _BadgeStrip(
+      side: side,
+      height: height,
+      segments: [
+        for (final badge in badges)
+          switch (badge) {
+            LibraryBadge.sources => _sourcesSegment(2, scheme, height),
+            LibraryBadge.unread =>
+              unreadAsDot
+                  ? _plainSegment(theme.accent, height)
+                  : _textSegment('3', theme.accent, theme.onAccent),
+            LibraryBadge.downloaded => _textSegment(
+              '5',
+              scheme.tertiary,
+              scheme.onTertiary,
+            ),
+            LibraryBadge.onDevice => _onDeviceSegment(scheme, height),
+            LibraryBadge.language => _flagSegment(
+              languageFlagEmoji('ja')!,
+              scheme,
+              height,
+            ),
+            // What a cover shows until the source's own icon is there.
+            LibraryBadge.source => _iconSegment(
+              FluentIcons.puzzle_piece_24_regular,
+              scheme.surface,
+              scheme.onSurfaceVariant,
+              height,
+            ),
+          },
+      ],
     );
   }
 }

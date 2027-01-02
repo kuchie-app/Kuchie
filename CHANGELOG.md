@@ -8,6 +8,7 @@ All notable changes to Kuchie are listed here. Versions follow [Semantic Version
 - On iPhone and iPad, Search my network looks again as soon as Local Network access is allowed. Before, it could end with "wasn't found" while iOS was still asking.
 - Search my network waits long enough for a server on the default port when its first answer gets lost on the Wi-Fi.
 - Find, beside the LAN address in the server settings, uses the same search. It gave each device only 50 ms before.
+- Badges in the settings offers every choice of the Library's own panel: the unread badge as a count or plain, read progress bar, Continue reading button, source icon, language, and the badge layout. Its sample cover shows them too.
 
 ## [2.7.0] - 2027-01-02
 
