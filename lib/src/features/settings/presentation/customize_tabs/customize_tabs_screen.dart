@@ -145,19 +145,28 @@ class CustomizeTabsScreen extends ConsumerWidget {
                 children: [
                   for (final tab in shown)
                     Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
+                      // As high without labels, like the bar itself, so
+                      // nothing under it moves when they are switched.
+                      child: Stack(
+                        alignment: Alignment.center,
                         children: [
-                          Icon(tab.data.icon, size: 22),
-                          if (tabs.labels) ...[
-                            const SizedBox(height: 3),
-                            Text(
-                              tab.data.label(context),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: context.textTheme.labelSmall,
+                          Visibility.maintain(
+                            visible: tabs.labels,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(tab.data.icon, size: 22),
+                                const SizedBox(height: 3),
+                                Text(
+                                  tab.data.label(context),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: context.textTheme.labelSmall,
+                                ),
+                              ],
                             ),
-                          ],
+                          ),
+                          if (!tabs.labels) Icon(tab.data.icon, size: 22),
                         ],
                       ),
                     ),
