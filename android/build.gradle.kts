@@ -2,6 +2,11 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+        // Only for QuickJS, see extensions/build.gradle.kts.
+        exclusiveContent {
+            forRepository { maven("https://jitpack.io") }
+            filter { includeGroup("com.github.zhanghai.quickjs-java") }
+        }
     }
 }
 

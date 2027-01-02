@@ -40,7 +40,8 @@ dependencies {
     api("io.reactivex:rxjava:1.3.8")
     api("uy.kohesive.injekt:injekt-core:1.16.1")
     api("androidx.preference:preference-ktx:1.2.1")
-    api("app.cash.quickjs:quickjs-android:0.9.2")
+    // Mihon's build of app.cash.quickjs 0.9.2: fits phones with 16 KB memory pages, knows BigInt.
+    api("com.github.zhanghai.quickjs-java:quickjs-android:547f5b1597")
     api("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     api("org.jetbrains.kotlinx:kotlinx-serialization-json-okio:1.13.0")

@@ -4,7 +4,8 @@
 R8 sees no extension, so it may turn a class or method nothing in Kuchie extends into a final
 one. Every extension that extends it then fails to load, in release builds only. This compares
 the APK with the library jars Gradle downloaded. It also looks for the TLS 1.3 library that
-Android 7 to 9 need to reach sources.
+Android 7 to 9 need to reach sources, and checks that every native library loads on phones
+with 16 KB memory pages.
 
     tool/qa/check_release_apk.py build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
 """
@@ -123,12 +124,33 @@ def apk_classes(apk):
     return classes
 
 
+def page_problems(apk):
+    """Native libraries that phones with 16 KB memory pages can't load."""
+    problems = []
+    with zipfile.ZipFile(apk) as archive, open(apk, "rb") as file:
+        for entry in archive.infolist():
+            if not re.fullmatch(r"lib/(arm64-v8a|x86_64)/.*\.so", entry.filename):
+                continue
+            data = archive.read(entry)
+            at = struct.unpack_from("<Q", data, 32)[0]
+            size, count = struct.unpack_from("<2H", data, 54)
+            headers = [at + size * index for index in range(count)]
+            load = [header for header in headers if struct.unpack_from("<I", data, header)[0] == 1]
+            file.seek(entry.header_offset + 26)
+            start = entry.header_offset + 30 + sum(struct.unpack("<2H", file.read(4)))
+            stored = entry.compress_type == zipfile.ZIP_STORED
+            if (any(struct.unpack_from("<Q", data, header + 48)[0] % 0x4000 for header in load)
+                    or stored and start % 0x4000):
+                problems.append(f"{entry.filename} does not fit 16 KB memory pages")
+    return problems
+
+
 def main():
     cache = os.path.join(os.environ.get("GRADLE_USER_HOME", os.path.expanduser("~/.gradle")), "caches")
     library = library_classes(cache)
     built = apk_classes(sys.argv[1])
     checked = 0
-    problems = []
+    problems = page_problems(sys.argv[1])
     for name, methods in sorted(library.items()):
         if name not in built:
             continue
@@ -148,8 +170,9 @@ def main():
         sys.exit(f"Only {checked} shared classes found: wrong APK or empty Gradle cache.")
     if problems:
         print(*problems[:40], sep="\n")
-        sys.exit(f"{len(problems)} problems: extensions would fail with this APK.")
-    print(f"{checked} shared classes stay open for extensions, TLS 1.3 is there for Android 7 to 9.")
+        sys.exit(f"{len(problems)} problems: this APK would fail on some phones or with some extensions.")
+    print(f"{checked} shared classes stay open for extensions, TLS 1.3 is there for Android 7 to 9, "
+          "and native libraries fit 16 KB memory pages.")
 
 
 if __name__ == "__main__":
