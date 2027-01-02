@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Bundle
 import android.view.KeyEvent
+import androidx.activity.OnBackPressedCallback
 import dev.darttools.flutter_android_volume_keydown.FlutterAndroidVolumeKeydownPlugin
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -54,6 +55,13 @@ class MainActivity : FlutterFragmentActivity() {
             .metaData
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Back on the first page leaves Kuchie as Home does. Android 11 and earlier would close it, and
+        // the downloads with it. Added first, so Flutter's own pages come before it.
+        onBackPressedDispatcher.addCallback(object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                moveTaskToBack(true)
+            }
+        })
         super.onCreate(savedInstanceState)
         // Brought back after Android closed it, the files were imported before.
         if (savedInstanceState == null) opened.receive(intent)
