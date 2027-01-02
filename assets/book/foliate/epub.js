@@ -956,7 +956,8 @@ ${doc.querySelector('parsererror').innerText}`)
         const opfs = Array.from(
             $container.getElementsByTagNameNS(NS.CONTAINER, 'rootfile'),
             getAttributes('full-path', 'media-type'))
-            .filter(file => file.mediaType === 'application/oebps-package+xml')
+            // Kuchie: books made by hand may leave the type out.
+            .filter(file => !file.mediaType || file.mediaType === 'application/oebps-package+xml')
 
         if (!opfs.length) throw new Error('No package document defined in container')
         const opfPath = opfs[0].fullPath
