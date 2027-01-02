@@ -56,6 +56,7 @@ void main() {
       final currentPage = ValueNotifier(2);
       addTearDown(currentPage.dispose);
       final seeks = <int>[];
+      final marked = <int>[];
       await tester.pumpWidget(
         MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -73,6 +74,8 @@ void main() {
                       pageCount: 23,
                       reversed: true,
                       onChanged: seeks.add,
+                      marks: const [11, 21],
+                      onMark: marked.add,
                       fallback: const Text('Fallback'),
                     ),
                   ),
@@ -99,6 +102,20 @@ void main() {
           (_) {},
         );
       }
+      expect(seeks, [19]);
+
+      // A tap on a bookmark, which the page then leads back from.
+      expect(configuration['marks'], [11, 21]);
+      for (final index in [11, 23]) {
+        await messenger.handlePlatformMessage(
+          slider.name,
+          const StandardMethodCodec().encodeMethodCall(
+            MethodCall('mark', index),
+          ),
+          (_) {},
+        );
+      }
+      expect(marked, [11]);
       expect(seeks, [19]);
 
       currentPage.value = 19;
@@ -155,6 +172,8 @@ void sideSeekBarTests() {
                   onChanged: (_) {},
                   onPreviousChapter: null,
                   onNextChapter: null,
+                  marks: const [5, 9],
+                  onMark: (_) {},
                 ),
               ),
             ),
@@ -168,6 +187,7 @@ void sideSeekBarTests() {
     expect(sliders, hasLength(1));
     expect(sliders.single['vertical'], true);
     expect(sliders.single['index'], 3);
+    expect(sliders.single['marks'], [5, 9]);
     final slider = find.byType(AppleGlassReaderSlider);
     expect(tester.getSize(slider).width, 46);
     expect(tester.getSize(slider).height, greaterThan(300));

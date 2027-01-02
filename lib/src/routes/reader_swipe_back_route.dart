@@ -5,10 +5,24 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Width of the strip along the left edge that starts a swipe back.
 const kReaderSwipeBackEdge = 20.0;
+
+/// Buttons that keep their touches where they reach into the edge. On an
+/// iPhone on its side the edge is as wide as the camera's room and the corner
+/// buttons stand in it.
+class ReaderEdgeControls extends StatelessWidget {
+  const ReaderEdgeControls({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      MetaData(metaData: ReaderEdgeControls, child: child);
+}
 
 /// A reader route that closes by dragging from the left edge, as iOS pages
 /// do: the reader follows the finger and the page under it shows through.
@@ -206,6 +220,7 @@ class _SwipeBackEdge extends StatefulWidget {
 }
 
 class _SwipeBackEdgeState extends State<_SwipeBackEdge> {
+  final _page = GlobalKey();
   bool _active = false;
 
   /// The page's width, below zero where the language reads from the right:
@@ -243,7 +258,7 @@ class _SwipeBackEdgeState extends State<_SwipeBackEdge> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        widget.child,
+        KeyedSubtree(key: _page, child: widget.child),
         ValueListenableBuilder<bool>(
           valueListenable: widget.route.swipeEnabled,
           builder: (context, enabled, edge) =>
@@ -258,17 +273,54 @@ class _SwipeBackEdgeState extends State<_SwipeBackEdge> {
                 (Directionality.maybeOf(context) == TextDirection.rtl
                     ? padding.right
                     : padding.left),
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              dragStartBehavior: DragStartBehavior.down,
-              onHorizontalDragStart: _onStart,
-              onHorizontalDragUpdate: _onUpdate,
-              onHorizontalDragEnd: _onEnd,
-              onHorizontalDragCancel: _onCancel,
+            child: _BesideControls(
+              page: _page,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                dragStartBehavior: DragStartBehavior.down,
+                onHorizontalDragStart: _onStart,
+                onHorizontalDragUpdate: _onUpdate,
+                onHorizontalDragEnd: _onEnd,
+                onHorizontalDragCancel: _onCancel,
+              ),
             ),
           ),
         ),
       ],
     );
+  }
+}
+
+/// Leaves a touch on the [ReaderEdgeControls] of [page] to them.
+class _BesideControls extends SingleChildRenderObjectWidget {
+  const _BesideControls({required this.page, super.child});
+
+  final GlobalKey page;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderBesideControls(page);
+}
+
+class _RenderBesideControls extends RenderProxyBox {
+  _RenderBesideControls(this._page);
+
+  final GlobalKey _page;
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (_page.currentContext?.findRenderObject() case final RenderBox page) {
+      final under = BoxHitTestResult();
+      page.hitTest(
+        under,
+        position: page.globalToLocal(localToGlobal(position)),
+      );
+      for (final HitTestEntry(:target) in under.path) {
+        if (target is RenderMetaData && target.metaData == ReaderEdgeControls) {
+          return false;
+        }
+      }
+    }
+    return super.hitTest(result, position: position);
   }
 }

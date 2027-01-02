@@ -44,6 +44,10 @@ fragment SyncChapterDto on ChapterType {
     lastReadAt
     isDownloaded
   }
+  meta {
+    key
+    value
+  }
 }
 
 fragment SyncPageInfo on PageInfo {
@@ -211,6 +215,18 @@ mutation SyncSetMangaMetas($input: SetMangaMetasInput!) {
       key
       value
     }
+  }
+}
+
+mutation SyncSetChapterMetas($input: SetChapterMetasInput!) {
+  setChapterMetas(input: $input) {
+    clientMutationId
+  }
+}
+
+mutation SyncDeleteChapterMetas($input: DeleteChapterMetasInput!) {
+  deleteChapterMetas(input: $input) {
+    clientMutationId
   }
 }
 

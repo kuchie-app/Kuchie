@@ -23,11 +23,13 @@ import '../../../../settings/presentation/incognito/incognito_mode.dart';
 import '../../../../sync/controller/server_mode.dart';
 import '../../../../tracking/domain/track_progress_gate.dart';
 import '../../../data/manga_book/manga_book_repository.dart';
+import '../../../domain/chapter/chapter_bookmarks.dart';
 import '../../../domain/chapter/chapter_model.dart';
 import '../../../domain/chapter_page/chapter_page_model.dart';
 import '../../manga_details/controller/manga_details_controller.dart';
 import '../../manga_details/controller/scanlator_dedup.dart';
 import '../../manga_details/controller/shown_marks.dart';
+import '../controller/reader_controller.dart';
 import '../controller/recent_chapter_pages.dart';
 import 'download_ahead.dart';
 import 'flush_progress_on_lifecycle.dart';
@@ -51,11 +53,15 @@ class ReaderProgress {
     this._loaded,
     this._opened,
     this._recent,
-  ) : _restoring = _opened.$2 != 0;
+  ) : _restoring = _opened.$2 != 0,
+      _container = ProviderScope.containerOf(_ref.context, listen: false);
 
   static const _settle = Duration(seconds: 2);
 
   final WidgetRef _ref;
+
+  /// Can still be read while the reader is torn down, unlike [_ref].
+  final ProviderContainer _container;
   final String _scanlatorGroup;
   final ObjectRef<List<LoadedReaderChapter>> _loaded;
 
@@ -190,7 +196,7 @@ class ReaderProgress {
       marks[id] = (
         isRead: chapter.user.isRead ? true : null,
         lastPageRead: chapter.user.lastPageRead,
-        isBookmarked: null,
+        bookmarks: null,
       );
     }
     if (marks.isEmpty) return;
@@ -199,6 +205,13 @@ class ReaderProgress {
       final change = shown.show(series, marks);
       saving.whenComplete(() => shown.saved(change)).ignore();
     });
+  }
+
+  Set<int>? _bookmarksNow(int chapterId) {
+    final open = chapterProvider(chapterId: chapterId);
+    return _container.read(open.exists)
+        ? _container.read(open).value?.bookmarks
+        : null;
   }
 
   /// Keeps the chapter as it is left, so opened again it shows its page
@@ -216,7 +229,8 @@ class ReaderProgress {
         withMarks(chapter, (
           isRead: page >= last || _finished.contains(chapterId) ? true : null,
           lastPageRead: page,
-          isBookmarked: null,
+          // Bookmarked while it was read, unlike the chapter as it opened.
+          bookmarks: _bookmarksNow(chapterId),
         )),
       );
   }

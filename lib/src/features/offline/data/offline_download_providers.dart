@@ -37,6 +37,7 @@ import '../../local_collection/data/files/files_beside_server.dart';
 import '../../local_collection/data/local_library_bridge.dart';
 import '../../manga_book/data/downloads/downloads_repository.dart';
 import '../../manga_book/data/manga_book/manga_book_repository.dart';
+import '../../manga_book/domain/chapter/chapter_bookmarks.dart';
 import '../../manga_book/domain/chapter_batch/chapter_batch_model.dart';
 import '../../manga_book/presentation/downloads/controller/downloads_controller.dart';
 import '../../manga_book/presentation/manga_details/controller/manga_details_controller.dart';
@@ -436,11 +437,13 @@ Future<void> recordBookmark(
 }) => recordBookmarks(ref, chapterIds: [chapterId], isBookmarked: isBookmarked);
 
 /// [recordBookmark] for many chapters, in one request. Returns whether the
-/// server took it.
+/// server took it. [withPages] are those it keeps bookmarked pages for, which
+/// go: the chapters become bookmarked as a whole, or not at all.
 Future<bool> recordBookmarks(
   WidgetRef ref, {
   required List<int> chapterIds,
   required bool isBookmarked,
+  List<int> withPages = const [],
 }) {
   final current = ref
       .read(authCredentialsStoreProvider.notifier)
@@ -476,9 +479,87 @@ Future<bool> recordBookmarks(
           );
         }
       });
+      if (withPages.isNotEmpty) {
+        // Of a bookmark that is off they don't show, here or anywhere.
+        await AsyncValue.guard(() => repository.deleteBookmarkPages(withPages));
+      }
     }
     return !result.hasError;
   });
+}
+
+/// The last change to each chapter's bookmarked pages, by chapter: they are
+/// read from the server first, so two at once would undo each other.
+final _bookmarkWrites = <int, Future<void>>{};
+
+/// Changes what is bookmarked of a chapter from [before] to [now]. Kept on
+/// this device first; what fails goes with the next sync. Returns whether
+/// the server took it.
+Future<bool> recordBookmarkPages(
+  WidgetRef ref, {
+  required int chapterId,
+  required Set<int> before,
+  required Set<int> now,
+}) {
+  final current = ref
+      .read(authCredentialsStoreProvider.notifier)
+      .captureSession();
+  if (!current()) return Future.value(false);
+  final db = ref.read(offlineActiveProvider)
+      ? ref.read(offlineDatabaseProvider)
+      : null;
+  final repository = ref.read(mangaBookRepositoryProvider);
+  return ref.read(offlineRuntimeStorageProvider.notifier).track(() async {
+    await db?.setBookmarks(chapterId, now);
+    final last = _bookmarkWrites[chapterId];
+    final done = Completer<void>();
+    _bookmarkWrites[chapterId] = done.future;
+    try {
+      await last;
+      if (!current()) return false;
+      final row = await db?.chapterById(chapterId);
+      if (row == null) {
+        await repository.changeBookmarks(
+          chapterId: chapterId,
+          add: now.difference(before),
+          remove: before.difference(now),
+        );
+        return true;
+      }
+      // Gone along with the change before it.
+      if (!row.bookmarkDirty) return true;
+      await _sendBookmarkPages(
+        db!,
+        repository,
+        row,
+        before: row.bookmarksOnServer ?? before,
+      );
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      done.complete();
+      if (_bookmarkWrites[chapterId] == done.future) {
+        _bookmarkWrites.remove(chapterId)?.ignore();
+      }
+    }
+  });
+}
+
+/// Sends what changed of [row]'s bookmarks since the server had [before].
+Future<void> _sendBookmarkPages(
+  OfflineDatabase db,
+  MangaBookRepository repository,
+  OfflineChapter row, {
+  required Set<int> before,
+}) async {
+  final now = row.bookmarks;
+  final held = await repository.changeBookmarks(
+    chapterId: row.id,
+    add: now.difference(before),
+    remove: before.difference(now),
+  );
+  await db.settleBookmarks(row.id, sent: now, held: held);
 }
 
 /// Persists before pushing; failed writes stay dirty. Returns server success for tracker/delete gates.
@@ -1088,7 +1169,20 @@ Future<void> _pushPendingProgress(
       }
     }
     if (!current()) return;
-    if (!pushProgress && !pushReadState && !c.bookmarkDirty) continue;
+    // Pages are added to what the server has by now; a bookmark without any
+    // goes with the rest.
+    final onServer = c.bookmarksOnServer ?? const <int>{};
+    final pages =
+        c.bookmarkDirty &&
+        {...c.bookmarks, ...onServer}.any((page) => page != wholeChapter);
+    if (pages) {
+      await AsyncValue.guard(
+        () => _sendBookmarkPages(db, repo, c, before: onServer),
+      );
+      if (!current()) return;
+    }
+    final pushBookmark = c.bookmarkDirty && !pages;
+    if (!pushProgress && !pushReadState && !pushBookmark) continue;
     final result = await AsyncValue.guard(
       () => repo.putChapter(
         chapterId: c.id,
@@ -1096,7 +1190,7 @@ Future<void> _pushPendingProgress(
           // Send each field only under its own dirty flag; position writes must not upload stale read state.
           lastPageRead: pushProgress ? c.lastPageRead : null,
           isRead: pushReadState ? c.isRead : null,
-          isBookmarked: c.bookmarkDirty ? c.isBookmarked : null,
+          isBookmarked: pushBookmark ? c.isBookmarked : null,
         ),
       ),
     );
@@ -1114,7 +1208,7 @@ Future<void> _pushPendingProgress(
         await db.clearReadStateDirtyIfUnchanged(c.id, isRead: c.isRead);
       }
       if (!current()) return;
-      if (c.bookmarkDirty) {
+      if (pushBookmark) {
         await db.clearBookmarkDirtyIfUnchanged(
           c.id,
           isBookmarked: c.isBookmarked,

@@ -1,5 +1,7 @@
 import 'package:collection/collection.dart';
 
+import '../../manga_book/domain/chapter/chapter_bookmarks.dart';
+
 // The state the merge rules compare. One record per series, chapter or meta
 // entry, as both sides last saw it; `sync_base` stores the agreed one as JSON.
 // Records are immutable values; this file has no Flutter dependency.
@@ -84,8 +86,10 @@ class ChapterState {
     this.read = false,
     this.page = 0,
     this.bookmarked = false,
+    this.bookmarkPages,
     this.readAt,
-  }) : assert(page >= 0);
+  }) : assert(page >= 0),
+       assert(bookmarked || bookmarkPages == null);
 
   factory ChapterState.fromJson(Map<String, Object?> json) => ChapterState(
     read: json['read'] == true,
@@ -94,6 +98,10 @@ class ChapterState {
       _ => 0,
     },
     bookmarked: json['bookmarked'] == true,
+    bookmarkPages: switch (json['bookmarkPages']) {
+      final String pages when json['bookmarked'] == true => pages,
+      _ => null,
+    },
     readAt: _time(json['readAt']),
   );
 
@@ -103,6 +111,10 @@ class ChapterState {
   final int page;
   final bool bookmarked;
 
+  /// Which pages are bookmarked, as [encodeBookmarks] writes them; null when
+  /// only the chapter itself is.
+  final String? bookmarkPages;
+
   /// Last time the chapter was read: Kuchie's history, Suwayomi's
   /// `lastReadAt`. Null when it never was.
   final DateTime? readAt;
@@ -110,15 +122,21 @@ class ChapterState {
   /// Whether it says anything at all: never read, opened or bookmarked.
   bool get isBlank => !read && page == 0 && !bookmarked && readAt == null;
 
+  Set<int> get bookmarks =>
+      decodeBookmarks(isBookmarked: bookmarked, pages: bookmarkPages);
+
   ChapterState copyWith({
     bool? read,
     int? page,
-    bool? bookmarked,
+    Set<int>? bookmarks,
     DateTime? Function()? readAt,
   }) => ChapterState(
     read: read ?? this.read,
     page: page ?? this.page,
-    bookmarked: bookmarked ?? this.bookmarked,
+    bookmarked: bookmarks?.isNotEmpty ?? bookmarked,
+    bookmarkPages: bookmarks == null
+        ? bookmarkPages
+        : encodeBookmarks(bookmarks),
     readAt: readAt == null ? this.readAt : readAt(),
   );
 
@@ -126,6 +144,7 @@ class ChapterState {
     'read': read,
     'page': page,
     'bookmarked': bookmarked,
+    'bookmarkPages': ?bookmarkPages,
     if (readAt != null) 'readAt': readAt!.millisecondsSinceEpoch,
   };
 
@@ -135,10 +154,12 @@ class ChapterState {
       other.read == read &&
       other.page == page &&
       other.bookmarked == bookmarked &&
+      other.bookmarkPages == bookmarkPages &&
       other.readAt == readAt;
 
   @override
-  int get hashCode => Object.hash(read, page, bookmarked, readAt);
+  int get hashCode =>
+      Object.hash(read, page, bookmarked, bookmarkPages, readAt);
 
   @override
   String toString() => 'ChapterState(${toJson()})';

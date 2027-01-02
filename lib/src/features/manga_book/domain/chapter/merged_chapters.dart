@@ -7,6 +7,7 @@
 import 'package:collection/collection.dart';
 
 import '../manga/source_group.dart';
+import 'chapter_bookmarks.dart';
 import 'chapter_model.dart';
 import 'chapter_name_number.dart';
 import 'graphql/__generated__/fragment.graphql.dart';
@@ -249,7 +250,9 @@ ChapterDto _shown(
         : row.chapterNumber,
     sourceOrder: order,
     meta: [
-      ...row.meta,
+      // Its own pages, while the bookmark shown may be another source's.
+      for (final entry in row.meta)
+        if (entry.key != bookmarkPagesMetaKey || row.user.isBookmarked) entry,
       Fragment$ChapterDto$meta(key: mergedChapterMetaKey, value: 'true'),
     ],
     user: row.user.copyWith(

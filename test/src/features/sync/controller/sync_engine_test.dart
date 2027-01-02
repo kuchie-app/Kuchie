@@ -6,6 +6,7 @@ import 'package:graphql/client.dart';
 import 'package:kuchie/src/features/local_collection/data/local_catalog.dart';
 import 'package:kuchie/src/features/local_collection/data/local_collection_services.dart';
 import 'package:kuchie/src/features/local_collection/data/local_series_reader_meta.dart';
+import 'package:kuchie/src/features/manga_book/domain/chapter/chapter_bookmarks.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/source_group.dart';
 import 'package:kuchie/src/features/sync/controller/sync_engine.dart';
 import 'package:kuchie/src/features/sync/data/suwayomi/suwayomi_identity.dart';
@@ -118,6 +119,8 @@ class _FakeServer implements SyncBackend {
     url: chapter.url,
     name: 'Chapter ${chapter.url}',
     state: chapter.state,
+    hasStaleBookmarkPages:
+        !chapter.state.bookmarked && pagesKept.containsKey(chapter.id),
   );
 
   @override
@@ -134,6 +137,24 @@ class _FakeServer implements SyncBackend {
     for (final MapEntry(:key, :value) in categoryNames.entries)
       RemoteCategory(id: key, name: value),
   ];
+
+  /// What the server holds of bookmarked pages, by chapter.
+  final pagesKept = <String, String>{};
+
+  @override
+  Future<void> setBookmarkPages(Map<String, String?> pages) async {
+    writes.add('setBookmarkPages');
+    for (final MapEntry(key: id, value: kept) in pages.entries) {
+      kept == null ? pagesKept.remove(id) : pagesKept[id] = kept;
+      final chapter = mangas.values
+          .expand((manga) => manga.chapters)
+          .firstWhere((chapter) => chapter.id == id);
+      if (!chapter.state.bookmarked) continue;
+      chapter.state = chapter.state.copyWith(
+        bookmarks: decodeBookmarks(isBookmarked: true, pages: kept),
+      );
+    }
+  }
 
   /// Told each time a series' chapters are asked for.
   void Function()? onChapters;
@@ -287,7 +308,15 @@ class _FakeServer implements SyncBackend {
               ..state = chapter.state.copyWith(
                 read: patch.read,
                 page: patch.page,
-                bookmarked: patch.bookmarked,
+                bookmarks: switch (patch.bookmarked) {
+                  // The server keeps the pages apart from the flag.
+                  true => decodeBookmarks(
+                    isBookmarked: true,
+                    pages: pagesKept[chapter.id],
+                  ),
+                  false => const {},
+                  null => null,
+                },
                 readAt: patch.page == null ? null : () => now,
               ),
           ),
@@ -827,6 +856,63 @@ void main() {
         ),
       );
       expect(server.writes, isEmpty);
+    });
+
+    test('bookmarked pages go both ways and join', () async {
+      final id = _chapterId('/a/1');
+      Future<Set<int>> here() async => decodeBookmarks(
+        isBookmarked: (await stateHere('/a', '/a/1'))?.bookmarked ?? false,
+        pages: (await catalog.bookmarkPages(_seriesId('/a')))[id],
+      );
+      Set<int> there() {
+        final state = server.chapter('/a/1').state;
+        return decodeBookmarks(
+          isBookmarked: state.bookmarked,
+          pages: state.bookmarkPages,
+        );
+      }
+
+      // What another Kuchie does on the same server.
+      void elsewhere(Set<int> pages) {
+        final chapter = server.chapter('/a/1');
+        server.pagesKept[chapter.id] = encodeBookmarks(pages)!;
+        chapter.state = chapter.state.copyWith(bookmarks: pages);
+      }
+
+      await catalog.changeBookmarks(_seriesId('/a'), id, add: {11, 43});
+      await engine().sync();
+      expect(there(), {11, 43});
+      expect(server.writes, ['setBookmarkPages', 'updateChapters']);
+      final again = await engine().sync(manual: true);
+      expect(again.pushed + again.pulled, 0);
+
+      elsewhere({11, 43, 50});
+      await engine().sync(manual: true);
+      expect(await here(), {11, 43, 50});
+
+      // Changed on both at once: each change counts.
+      elsewhere({43, 50, 60});
+      await catalog.changeBookmarks(
+        _seriesId('/a'),
+        id,
+        add: {2},
+        remove: {50},
+      );
+      await engine().sync(manual: true);
+      expect(await here(), {2, 43, 60});
+      expect(there(), {2, 43, 60});
+
+      // The last one taken off here leaves nothing behind there.
+      await catalog.changeBookmarks(
+        _seriesId('/a'),
+        id,
+        remove: {2, 43, 60},
+      );
+      await engine().sync(manual: true);
+      expect(there(), isEmpty);
+      expect(server.pagesKept, isEmpty);
+      final last = await engine().sync(manual: true);
+      expect(last.pushed + last.pulled, 0);
     });
 
     test('marking unread here clears it on the server (scenario 4)', () async {

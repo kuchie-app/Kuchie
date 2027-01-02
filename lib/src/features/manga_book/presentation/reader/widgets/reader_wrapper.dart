@@ -876,6 +876,7 @@ class ReaderWrapper extends HookConsumerWidget {
                 chapter: chapter,
                 chapterPages: chapterPages,
                 currentIndex: currentIndex,
+                spreadPageIndexes: spreadPageIndexes,
                 totalPageCount: totalPageCount,
                 visibility: visibility,
                 utilsBarExpanded: utilsBarExpanded,

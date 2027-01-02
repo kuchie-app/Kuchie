@@ -11,6 +11,7 @@ import 'package:collection/collection.dart';
 import '../../../utils/crash/diagnostics.dart';
 import '../../library/domain/category/category_model.dart';
 import '../../library/presentation/library/controller/category_library_options.dart';
+import '../../manga_book/domain/chapter/chapter_bookmarks.dart';
 import '../../manga_book/domain/chapter/chapter_model.dart';
 import '../../manga_book/domain/manga/manga_model.dart';
 import 'offline_database.dart';
@@ -175,6 +176,7 @@ class OfflineSync {
           isBookmarked: keepBookmark
               ? local!.isBookmarked
               : c.user.isBookmarked,
+          bookmarks: keepBookmark ? null : c.bookmarks,
           serverIsDownloaded: c.user.isDownloaded,
           pageCount: c.pageCount,
           updatedAt: now,

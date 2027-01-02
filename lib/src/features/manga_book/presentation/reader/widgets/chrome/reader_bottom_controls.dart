@@ -21,7 +21,6 @@ import '../../../../../../constants/enum.dart';
 import '../../../../../../routes/router_config.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/misc/toast/toast.dart';
-import '../../../../../../utils/motion/pop_on_change.dart';
 import '../../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../../utils/platform/platform_runtime.dart';
 import '../../../../../../utils/theme/brand.dart';
@@ -51,6 +50,7 @@ import '../../../../widgets/download_status_icon.dart';
 import '../../../manga_details/controller/manga_details_controller.dart';
 import '../../../manga_details/controller/scanlator_dedup.dart';
 import '../../../manga_details/widgets/source_menu.dart';
+import '../../bookmarks/reader_bookmarks.dart';
 import '../../controller/auto_scroll_controller.dart';
 import '../../controller/reader_settings_model.dart';
 import '../../sharpen/page_sharpness_line.dart';
@@ -87,8 +87,11 @@ class ReaderBottomControls extends ConsumerWidget {
     required this.onOpenSettings,
     required this.onOpenReaderMode,
     required this.onHideChrome,
+    required this.bookmarks,
     this.floating = false,
   });
+
+  final ReaderBookmarks bookmarks;
 
   final MangaDto manga;
   final ChapterDto chapter;
@@ -182,8 +185,9 @@ class ReaderBottomControls extends ConsumerWidget {
           return watchReaderBookmarkAction(
             context,
             ref,
-            chapterId: chapter.id,
-            fallbackIsBookmarked: chapter.user.isBookmarked,
+            chapter: chapter,
+            pages: bookmarks.pages,
+            onOpenList: bookmarks.onOpenList,
           );
         case ReaderToolbarButton.chapters:
           return action(
@@ -453,6 +457,15 @@ class ReaderBottomControls extends ConsumerWidget {
       seekBarAtSide: !useBottomSeekBar,
       reverseSeekBar: reverseSeekBar,
       onChanged: onChanged,
+      marks: useBottomSeekBar ? watchBookmarkMarks(ref, chapter) : const [],
+      onMark: bookmarks.onMark,
+      wayBack: watchReaderWayBack(
+        context,
+        ref,
+        chapter: chapter,
+        page: currentIndex,
+        onBack: bookmarks.onBack,
+      ),
       layout: ReaderToolbarLayout(
         buttons,
         seekBar: useBottomSeekBar ? layout.seekBar : null,
@@ -475,7 +488,19 @@ class ReaderBottomDock extends ConsumerWidget {
     required this.actionFor,
     this.seekBarAtSide = false,
     this.percent = false,
+    this.marks = const [],
+    this.onMark,
+    this.wayBack,
   });
+
+  /// The bookmarked pages, drawn on the bar. A tap on one calls [onMark]
+  /// instead of [onChanged].
+  final List<int> marks;
+  final ValueChanged<int>? onMark;
+
+  /// Leads back from a bookmark: in the free part of the buttons' row if it
+  /// has one wide enough, else above them.
+  final AppleGlassToolbarAction? wayBack;
 
   /// The seek bar reads as percents of a book instead of page numbers.
   final bool percent;
@@ -507,17 +532,7 @@ class ReaderBottomDock extends ConsumerWidget {
 
     Widget buttonFor(ReaderToolbarButton button, {required bool onBar}) {
       final action = actionFor(button);
-      final plain = IconButton(
-        tooltip: action.label,
-        color: action.color,
-        onPressed: action.onPressed,
-        icon: action.pops
-            ? PopOnChange(
-                value: action.fallbackIcon,
-                child: Icon(action.fallbackIcon),
-              )
-            : Icon(action.fallbackIcon),
-      );
+      final plain = action.fallbackButton(context);
       if (onBar) return plain;
       return AppleGlassToolbarButton(
         id: action.id,
@@ -525,6 +540,7 @@ class ReaderBottomDock extends ConsumerWidget {
         label: action.label,
         color: action.color,
         pops: action.pops,
+        hold: action.hold,
         onPressed: action.onPressed,
         dark: floating ? true : null,
         shade: floating ? ReaderOverlayColors.glassShade : null,
@@ -545,6 +561,8 @@ class ReaderBottomDock extends ConsumerWidget {
             shade: ReaderOverlayColors.glassShade,
             onChanged: onChanged,
             percent: percent,
+            marks: marks,
+            onMark: onMark,
             fallback: _FloatingPageSeekBar(
               percent: percent,
               currentIndex: currentIndex,
@@ -560,9 +578,30 @@ class ReaderBottomDock extends ConsumerWidget {
             inverted: reverseSeekBar,
             capsuleColor: navSurface,
             percent: percent,
+            marks: marks,
+            onMark: onMark,
           );
 
-    Widget rowOf(int row) => SizedBox(
+    final wayBack = this.wayBack;
+    final backButton = wayBack == null
+        ? null
+        : floating
+        ? AppleGlassToolbar(
+            key: const ValueKey('reader-way-back'),
+            actions: [wayBack],
+            dark: true,
+            shade: ReaderOverlayColors.glassShade,
+          )
+        : Card(
+            key: const ValueKey('reader-way-back'),
+            shape: const StadiumBorder(),
+            elevation: 0,
+            margin: EdgeInsets.zero,
+            color: navSurface,
+            child: wayBack.fallbackButton(context),
+          );
+
+    Widget rowOf(int row, {double? backAt}) => SizedBox(
       height: kReaderToolbarButtonSize,
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -588,6 +627,14 @@ class ReaderBottomDock extends ConsumerWidget {
                     height: kReaderToolbarButtonSize,
                     child: buttonFor(button, onBar: row == barRow),
                   ),
+              if (backAt != null)
+                Positioned(
+                  left: backAt,
+                  top: 0,
+                  bottom: 0,
+                  width: wayBack!.width,
+                  child: backButton!,
+                ),
             ],
           );
         },
@@ -610,6 +657,18 @@ class ReaderBottomDock extends ConsumerWidget {
       child: ExcludeFocus(child: child),
     );
 
+    Widget belowWayBack(Widget child) => backButton == null
+        ? child
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              backButton,
+              const Gap(6),
+              // As wide as it is without the button.
+              SizedBox(width: double.infinity, child: child),
+            ],
+          );
+
     // Beside the page on an iPhone Duo; only the seek bar stays below it.
     if (floating && SideControls.aside(context)) {
       final seekBarBelow = !seekBarAtSide && layout.seekBar != null;
@@ -623,40 +682,42 @@ class ReaderBottomDock extends ConsumerWidget {
       final previous = chapter(ReaderToolbarButton.previousChapter);
       final next = chapter(ReaderToolbarButton.nextChapter);
       return measured(
-        SideControls(
-          atEnd: true,
-          actions: [
-            AppleGlassToolbar(
-              joined: true,
-              dark: true,
-              shade: ReaderOverlayColors.glassShade,
-              actions: [
-                for (final button in tools)
-                  if (!seekBarBelow || !button.changesChapter)
-                    actionFor(button),
-              ],
+        belowWayBack(
+          SideControls(
+            atEnd: true,
+            actions: [
+              AppleGlassToolbar(
+                joined: true,
+                dark: true,
+                shade: ReaderOverlayColors.glassShade,
+                actions: [
+                  for (final button in tools)
+                    if (!seekBarBelow || !button.changesChapter)
+                      actionFor(button),
+                ],
+              ),
+            ],
+            builder: (context, _, _) => Padding(
+              padding: EdgeInsets.fromLTRB(
+                corner.left + 8,
+                0,
+                corner.right + 8,
+                systemBottomInset + 8,
+              ),
+              child: seekBarBelow
+                  ? SizedBox(
+                      height: kReaderToolbarButtonSize,
+                      child: Row(
+                        spacing: 4,
+                        children: [
+                          ?previous,
+                          Expanded(child: Center(child: seekBar)),
+                          ?next,
+                        ],
+                      ),
+                    )
+                  : null,
             ),
-          ],
-          builder: (context, _, _) => Padding(
-            padding: EdgeInsets.fromLTRB(
-              corner.left + 8,
-              0,
-              corner.right + 8,
-              systemBottomInset + 8,
-            ),
-            child: seekBarBelow
-                ? SizedBox(
-                    height: kReaderToolbarButtonSize,
-                    child: Row(
-                      spacing: 4,
-                      children: [
-                        ?previous,
-                        Expanded(child: Center(child: seekBar)),
-                        ?next,
-                      ],
-                    ),
-                  )
-                : null,
           ),
         ),
       );
@@ -673,29 +734,33 @@ class ReaderBottomDock extends ConsumerWidget {
               ? ReaderSideSeekBar.shortWidth
               : ReaderSideSeekBar.width);
       return measured(
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            corner.left + (barAtLeft ? clear : edge),
-            0,
-            corner.right + (barAtLeft ? edge : clear),
-            systemBottomInset + 8,
-          ),
-          child: Align(
-            alignment: barAtLeft ? Alignment.bottomRight : Alignment.bottomLeft,
-            heightFactor: 1,
-            child: Wrap(
-              textDirection: TextDirection.ltr,
-              alignment: barAtLeft ? WrapAlignment.end : WrapAlignment.start,
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final slot in layout.buttons.keys.toList()..sort())
-                  SizedBox.square(
-                    key: ValueKey(layout.buttons[slot]),
-                    dimension: kReaderToolbarButtonSize,
-                    child: buttonFor(layout.buttons[slot]!, onBar: false),
-                  ),
-              ],
+        belowWayBack(
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              corner.left + (barAtLeft ? clear : edge),
+              0,
+              corner.right + (barAtLeft ? edge : clear),
+              systemBottomInset + 8,
+            ),
+            child: Align(
+              alignment: barAtLeft
+                  ? Alignment.bottomRight
+                  : Alignment.bottomLeft,
+              heightFactor: 1,
+              child: Wrap(
+                textDirection: TextDirection.ltr,
+                alignment: barAtLeft ? WrapAlignment.end : WrapAlignment.start,
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final slot in layout.buttons.keys.toList()..sort())
+                    SizedBox.square(
+                      key: ValueKey(layout.buttons[slot]),
+                      dimension: kReaderToolbarButtonSize,
+                      child: buttonFor(layout.buttons[slot]!, onBar: false),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
@@ -766,19 +831,21 @@ class ReaderBottomDock extends ConsumerWidget {
         ),
       );
       return measured(
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            corner.left + 5,
-            0,
-            corner.right + 5,
-            systemBottomInset + 8,
+        belowWayBack(
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              corner.left + 5,
+              0,
+              corner.right + 5,
+              systemBottomInset + 8,
+            ),
+            child: line,
           ),
-          child: line,
         ),
       );
     }
 
-    final dock = Column(
+    Widget dock({({int row, double left})? back}) => Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         for (final row in rows)
@@ -803,13 +870,28 @@ class ReaderBottomDock extends ConsumerWidget {
                 corner.right + (floating ? 8 : 0),
                 row != rows.last ? (floating ? 6 : 8) : 0,
               ),
-              child: rowOf(row),
+              child: rowOf(row, backAt: row == back?.row ? back!.left : null),
             ),
         if (barRow == null) Gap(systemBottomInset + (floating ? 8 : 0)),
       ],
     );
 
-    return measured(dock);
+    if (wayBack == null) return measured(dock());
+    return measured(
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth - corner.horizontal - 16;
+          for (final row in rows) {
+            if (!floating || layout.rowHasSeekBar(row)) continue;
+            final left = layout.roomBetween(row, width, wayBack.width + 12);
+            if (left != null) {
+              return dock(back: (row: row, left: left + 6));
+            }
+          }
+          return belowWayBack(dock());
+        },
+      ),
+    );
   }
 }
 

@@ -23,7 +23,7 @@ Your iPhone stays the source of truth. Kuchie works fully without the server; wh
 |---|---|
 | Library and categories | Yes |
 | Read, unread, last page and history | Yes |
-| Chapter bookmarks | Yes |
+| Chapter and page bookmarks | Yes; other Suwayomi apps show a chapter with bookmarked pages as bookmarked |
 | Reader settings per series | Yes |
 | Rating, tags and notes | Off at first; on by itself if the server already has ratings or tags |
 | Extensions | The server's are installed here when you connect; later differences are suggested on the Sync page |
@@ -46,7 +46,7 @@ Kuchie compares each side with what both agreed on after the last sync, so a cha
 - **Reading wins**: a series removed on one side but read on the other since the last sync stays in the library.
 - Read or unread: the newer change wins; if that's unclear, read wins.
 - Last page: the side read more recently wins; otherwise the furthest page.
-- Bookmarks: bookmarked wins. Categories: additions and removals from both sides all apply.
+- Bookmarks: bookmarked wins, page by page. Categories: additions and removals from both sides all apply.
 
 ## When it syncs
 

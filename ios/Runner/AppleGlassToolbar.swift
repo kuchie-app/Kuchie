@@ -69,6 +69,7 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
   private var standing: [NSLayoutConstraint] = []
   private var menuDefinitions: [String: NSArray] = [:]
   private var symbols: [String: String] = [:]
+  private var holds: [String: UILongPressGestureRecognizer] = [:]
   private let divider = UIView()
 
   init(frame: CGRect, channel: FlutterMethodChannel, configuration: [String: Any]) {
@@ -179,6 +180,7 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
       for view in stack.arrangedSubviews { view.removeFromSuperview() }
       widths = []
       menuDefinitions = [:]
+      holds = [:]
       for id in ids {
         let button = UIButton(
           configuration: joined ? .plain() : .glass(),
@@ -284,6 +286,7 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
       button.accessibilityLabel = action["label"] as? String
       button.accessibilityValue = action["accessibilityValue"] as? String
       let id = ids[index]
+      setHold(action["hold"] as? String, of: button, id: id)
       if let menu = action["menu"] as? [[String: Any]], !menu.isEmpty {
         let definition = menu as NSArray
         if menuDefinitions[id] != definition {
@@ -296,6 +299,31 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
         button.menu = nil
       }
     }
+  }
+
+  /// Holding the button down does something else than a tap, which then doesn't count.
+  private func setHold(_ label: String?, of button: UIButton, id: String) {
+    button.accessibilityCustomActions = label.map { label in
+      [
+        UIAccessibilityCustomAction(name: label) { [weak self] _ in
+          self?.channel.invokeMethod("hold", arguments: id)
+          return true
+        }
+      ]
+    }
+    if label == nil {
+      if let hold = holds.removeValue(forKey: id) { button.removeGestureRecognizer(hold) }
+    } else if holds[id] == nil {
+      let hold = UILongPressGestureRecognizer(target: self, action: #selector(held(_:)))
+      hold.name = id
+      button.addGestureRecognizer(hold)
+      holds[id] = hold
+    }
+  }
+
+  @objc private func held(_ hold: UILongPressGestureRecognizer) {
+    guard hold.state == .began, let id = hold.name else { return }
+    channel.invokeMethod("hold", arguments: id)
   }
 
   /// A thin line between the first button and those after it.

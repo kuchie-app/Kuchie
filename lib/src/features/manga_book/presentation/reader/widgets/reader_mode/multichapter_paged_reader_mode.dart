@@ -60,6 +60,7 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
     this.showReaderLayoutAnimation = false,
     this.effectiveReaderMode,
     this.openAtEnd = false,
+    this.openAt,
   });
 
   final MangaDto manga;
@@ -74,6 +75,7 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
   final bool showReaderLayoutAnimation;
   final ReaderMode? effectiveReaderMode;
   final bool openAtEnd;
+  final int? openAt;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -140,6 +142,7 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
       chapter: chapter,
       chapterPages: chapterPages,
       openAtEnd: openAtEnd,
+      openAt: openAt,
     );
     final currentChapterPageIndex = useState<int>(initialChapterPageIndex);
 

@@ -58,10 +58,15 @@ class RemoteChapter {
     required this.state,
     this.downloaded = false,
     this.pageCount = 0,
+    this.hasStaleBookmarkPages = false,
   });
 
   final String id;
   final String seriesId;
+
+  /// Whether the backend still keeps pages of a bookmark another client
+  /// took off; bookmarking the chapter again must not bring them back.
+  final bool hasStaleBookmarkPages;
 
   /// Downloaded on the backend, by its own report.
   final bool downloaded;
@@ -165,6 +170,10 @@ abstract interface class SyncBackend {
 
   /// Deletes manga meta: series id → keys.
   Future<void> deleteMetas(Map<String, Set<String>> keys);
+
+  /// Sets which pages are bookmarked: chapter id → what [encodeBookmarks]
+  /// wrote, null for none. The chapters' own bookmarks are not touched.
+  Future<void> setBookmarkPages(Map<String, String?> pages);
 
   /// Applies [patch] to [chapterIds] and returns them as the backend now
   /// holds them, which may differ from the patch (spike S2).

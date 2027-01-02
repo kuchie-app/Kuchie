@@ -57,6 +57,7 @@ import '../../../settings/presentation/syncyomi/syncyomi_sync.dart';
 import '../../../sync/presentation/sync_settings_screen.dart';
 import '../../data/updates/server_updates_snapshot.dart';
 import '../../data/updates/updates_repository.dart';
+import '../../domain/chapter/chapter_bookmarks.dart';
 import '../../domain/chapter/chapter_model.dart';
 import '../../domain/chapter/graphql/__generated__/fragment.graphql.dart';
 import '../../domain/updates/updates_grouping.dart';
@@ -868,8 +869,17 @@ class UpdatesScreen extends HookConsumerWidget {
           user: row.user.copyWith(
             isRead: mark.isRead,
             lastPageRead: mark.lastPageRead,
-            isBookmarked: mark.isBookmarked,
+            isBookmarked: mark.bookmarks?.isNotEmpty,
           ),
+          meta: mark.bookmarks == null
+              ? null
+              : [
+                  for (final entry in row.metaWithBookmarks(mark.bookmarks!))
+                    Fragment$ChapterWithMangaDto$meta(
+                      key: entry.key,
+                      value: entry.value,
+                    ),
+                ],
         );
       });
     });

@@ -4,6 +4,7 @@ import '../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/scalars.dart' show MultipartFile;
 import '../../../../utils/source_page_url.dart';
+import '../../../manga_book/domain/chapter/chapter_bookmarks.dart';
 import '../../domain/sync_records.dart';
 import '../sync_backend.dart';
 import 'graphql/__generated__/sync.graphql.dart';
@@ -471,6 +472,50 @@ class SuwayomiBackend implements SyncBackend {
       .getData((data) => data.updateExtension);
 
   @override
+  Future<void> setBookmarkPages(Map<String, String?> pages) async {
+    final set = [
+      for (final MapEntry(key: id, :value) in pages.entries)
+        if (value != null)
+          Input$SetChapterMetasItemInput(
+            chapterIds: [_id(id)],
+            metas: [Input$MetaInput(key: bookmarkPagesMetaKey, value: value)],
+          ),
+    ];
+    if (set.isNotEmpty) {
+      await _client
+          .mutate$SyncSetChapterMetas(
+            Options$Mutation$SyncSetChapterMetas(
+              variables: Variables$Mutation$SyncSetChapterMetas(
+                input: Input$SetChapterMetasInput(items: set),
+              ),
+            ),
+          )
+          .getData((data) => data.setChapterMetas);
+    }
+    final gone = [
+      for (final MapEntry(key: id, :value) in pages.entries)
+        if (value == null) _id(id),
+    ];
+    if (gone.isEmpty) return;
+    await _client
+        .mutate$SyncDeleteChapterMetas(
+          Options$Mutation$SyncDeleteChapterMetas(
+            variables: Variables$Mutation$SyncDeleteChapterMetas(
+              input: Input$DeleteChapterMetasInput(
+                items: [
+                  Input$DeleteChapterMetasItemInput(
+                    chapterIds: gone,
+                    keys: [bookmarkPagesMetaKey],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        )
+        .getData((data) => data.deleteChapterMetas);
+  }
+
+  @override
   Future<List<RemoteChapter>> updateChapters(
     List<String> chapterIds,
     ChapterPatch patch,
@@ -571,20 +616,31 @@ RemoteSeries _series(Fragment$SyncMangaDto manga) => RemoteSeries(
   meta: {for (final entry in manga.meta) entry.key: entry.value},
 );
 
-RemoteChapter _chapter(Fragment$SyncChapterDto chapter) => RemoteChapter(
-  id: '${chapter.id}',
-  seriesId: '${chapter.mangaId}',
-  url: chapter.url,
-  name: chapter.name,
-  downloaded: chapter.user.isDownloaded,
-  pageCount: chapter.pageCount,
-  state: ChapterState(
-    read: chapter.user.isRead,
-    page: chapter.user.lastPageRead < 0 ? 0 : chapter.user.lastPageRead,
-    bookmarked: chapter.user.isBookmarked,
-    readAt: suwayomiTime(chapter.user.lastReadAt),
-  ),
-);
+RemoteChapter _chapter(Fragment$SyncChapterDto chapter) {
+  String? pages;
+  for (final entry in chapter.meta) {
+    if (entry.key == bookmarkPagesMetaKey) pages = entry.value;
+  }
+  final bookmarked = chapter.user.isBookmarked;
+  return RemoteChapter(
+    id: '${chapter.id}',
+    seriesId: '${chapter.mangaId}',
+    url: chapter.url,
+    name: chapter.name,
+    downloaded: chapter.user.isDownloaded,
+    pageCount: chapter.pageCount,
+    hasStaleBookmarkPages: !bookmarked && pages != null,
+    state: ChapterState(
+      read: chapter.user.isRead,
+      page: chapter.user.lastPageRead < 0 ? 0 : chapter.user.lastPageRead,
+      bookmarked: bookmarked,
+      bookmarkPages: encodeBookmarks(
+        decodeBookmarks(isBookmarked: bookmarked, pages: pages),
+      ),
+      readAt: suwayomiTime(chapter.user.lastReadAt),
+    ),
+  );
+}
 
 /// An extension a Suwayomi server lists.
 class ServerExtension {

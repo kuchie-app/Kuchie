@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:collection/collection.dart';
 
+import '../../manga_book/domain/chapter/chapter_bookmarks.dart';
 import 'sync_records.dart';
 
 // Three-way merge (design 4.2): each side is compared with the base, the
@@ -157,7 +158,7 @@ MergeOutcome<SeriesState?> mergeSeries({
 /// - Read/unread: the side that changed it wins; before the first sync, read
 ///   wins, so opening a chapter again never marks it unread elsewhere.
 /// - Page: the side read more recently wins; otherwise the furthest page.
-/// - Bookmark: set wins.
+/// - Bookmark: set wins, page by page.
 /// - Read time (history): the latest of both; history only grows.
 MergeOutcome<ChapterState> mergeChapter({
   required ChapterState? base,
@@ -166,6 +167,11 @@ MergeOutcome<ChapterState> mergeChapter({
 }) {
   if (local == remote) return MergeKeep(local);
   final newer = _newer(local.readAt, remote.readAt);
+  final bookmarks = mergeBookmarks(
+    before: base?.bookmarks ?? const {},
+    now: local.bookmarks,
+    theirs: remote.bookmarks,
+  );
   final merged = ChapterState(
     read: _field3(
       base?.read,
@@ -185,13 +191,8 @@ MergeOutcome<ChapterState> mergeChapter({
         _ => math.max(local.page, remote.page),
       },
     ),
-    bookmarked: _field3(
-      base?.bookmarked,
-      local.bookmarked,
-      remote.bookmarked,
-      hasBase: base != null,
-      conflict: () => true,
-    ),
+    bookmarked: bookmarks.isNotEmpty,
+    bookmarkPages: encodeBookmarks(bookmarks),
     readAt: _later(local.readAt, remote.readAt),
   );
   return _outcome(merged, asLocal: merged == local, asRemote: merged == remote);

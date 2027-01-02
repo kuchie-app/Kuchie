@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/manga_book/data/manga_book/manga_book_repository.dart';
+import 'package:kuchie/src/features/manga_book/domain/chapter/chapter_bookmarks.dart';
 import 'package:kuchie/src/features/manga_book/domain/chapter/chapter_model.dart';
 import 'package:kuchie/src/features/manga_book/domain/chapter/graphql/__generated__/fragment.graphql.dart';
 import 'package:kuchie/src/features/manga_book/domain/chapter_page/chapter_page_model.dart';
@@ -143,8 +144,8 @@ void main() {
     test('follows marks given in a list since', () {
       final recent = container.read(recentChapterPagesProvider)..leave(at(4));
       recent.marked({
-        1: (isRead: true, lastPageRead: 0, isBookmarked: true),
-        2: (isRead: true, lastPageRead: null, isBookmarked: null),
+        1: (isRead: true, lastPageRead: 0, bookmarks: {wholeChapter}),
+        2: (isRead: true, lastPageRead: null, bookmarks: null),
       });
       final left = recent.left(1)!.user;
       expect(

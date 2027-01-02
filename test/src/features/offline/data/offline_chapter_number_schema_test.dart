@@ -101,7 +101,7 @@ void main() {
           .customSelect('PRAGMA user_version')
           .getSingle()
           .then((r) => r.read<int>('user_version'));
-      expect(version, 22);
+      expect(version, 23);
       // v14 must create both category tables on an upgrade from before they
       // existed — onCreate only runs for fresh files.
       await db.upsertCategory(1, 'A', 0, isHidden: false);

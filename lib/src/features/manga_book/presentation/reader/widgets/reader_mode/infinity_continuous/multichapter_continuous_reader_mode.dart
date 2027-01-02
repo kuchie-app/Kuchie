@@ -104,6 +104,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
     this.showReaderLayoutAnimation = false,
     this.effectiveReaderMode = ReaderMode.webtoon,
     this.openAtEnd = false,
+    this.openAt,
   });
 
   final MangaDto manga;
@@ -118,6 +119,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
   final bool showReaderLayoutAnimation;
   final ReaderMode effectiveReaderMode;
   final bool openAtEnd;
+  final int? openAt;
 
   /// Injectable edge-overscroll cooldown because widget tests cannot advance wall-clock time.
   @visibleForTesting
@@ -181,6 +183,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       chapter: chapter,
       chapterPages: chapterPages,
       openAtEnd: openAtEnd,
+      openAt: openAt,
     );
     final currentChapterPageIndex = useValueNotifier(initialChapterPageIndex);
 

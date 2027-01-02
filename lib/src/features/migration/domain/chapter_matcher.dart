@@ -8,6 +8,8 @@ library;
 
 import 'package:collection/collection.dart';
 
+import '../../manga_book/domain/chapter/chapter_bookmarks.dart';
+
 class ChapterState {
   const ChapterState({
     required this.id,
@@ -16,6 +18,7 @@ class ChapterState {
     required this.isRead,
     required this.isBookmarked,
     required this.lastPageRead,
+    this.bookmarks = const {},
   });
 
   final int id;
@@ -24,6 +27,9 @@ class ChapterState {
   final bool isRead;
   final bool isBookmarked;
   final int lastPageRead;
+
+  /// Which of its pages are bookmarked, [wholeChapter] for the chapter itself.
+  final Set<int> bookmarks;
 }
 
 /// Only adds state; null patch fields leave the target unchanged.
@@ -33,12 +39,17 @@ class ChapterPatch {
     this.isRead,
     this.isBookmarked,
     this.lastPageRead,
+    this.addBookmarks = const {},
   });
 
   final int id;
   final bool? isRead;
   final bool? isBookmarked;
   final int? lastPageRead;
+
+  /// Pages to bookmark, which bookmarks the chapter along; [isBookmarked] is
+  /// null then.
+  final Set<int> addBookmarks;
 }
 
 class ChapterMatchResult {
@@ -71,7 +82,10 @@ ChapterMatchResult matchChapterState({
   double numberTolerance = 0.01,
 }) {
   // Seed from target state so multiple source matches cannot reduce progress.
-  final merged = <int, ({bool read, bool bookmark, int lastPage})>{};
+  final merged = <
+    int,
+    ({bool read, bool bookmark, Set<int> bookmarks, int lastPage})
+  >{};
   final targetById = {for (final c in target) c.id: c};
   var unmatchedState = 0;
 
@@ -99,10 +113,18 @@ ChapterMatchResult matchChapterState({
     }
 
     final prev = merged[match.id] ??
-        (read: match.isRead, bookmark: match.isBookmarked, lastPage: match.lastPageRead);
+        (
+          read: match.isRead,
+          bookmark: match.isBookmarked,
+          bookmarks: match.bookmarks,
+          lastPage: match.lastPageRead,
+        );
     merged[match.id] = (
       read: prev.read || s.isRead,
       bookmark: prev.bookmark || s.isBookmarked,
+      bookmarks: s.bookmarks.isEmpty
+          ? prev.bookmarks
+          : {...prev.bookmarks, ...s.bookmarks},
       lastPage: s.lastPageRead > prev.lastPage ? s.lastPageRead : prev.lastPage,
     );
   }
@@ -112,15 +134,18 @@ ChapterMatchResult matchChapterState({
     final original = targetById[entry.key]!;
     final m = entry.value;
     final setRead = m.read && !original.isRead;
-    final setBookmark = m.bookmark && !original.isBookmarked;
+    final added = m.bookmarks.difference(original.bookmarks);
+    final setPages = added.any((page) => page != wholeChapter);
+    final setBookmark = m.bookmark && !original.isBookmarked && !setPages;
     // Carry progress even for read chapters.
     final setPosition = m.lastPage > original.lastPageRead;
-    if (setRead || setBookmark || setPosition) {
+    if (setRead || setBookmark || setPages || setPosition) {
       patches.add(ChapterPatch(
         id: entry.key,
         isRead: setRead ? true : null,
         isBookmarked: setBookmark ? true : null,
         lastPageRead: setPosition ? m.lastPage : null,
+        addBookmarks: setPages ? added : const {},
       ));
     }
   }

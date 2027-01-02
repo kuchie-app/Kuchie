@@ -27,6 +27,7 @@ import '../../domain/manga/graphql/__generated__/fragment.graphql.dart';
 import '../../domain/manga/manga_model.dart';
 import '../manga_details/controller/manga_details_controller.dart';
 import '../manga_details/controller/scanlator_dedup.dart';
+import 'bookmarks/reader_return.dart';
 import 'controller/auto_webtoon.dart';
 import 'controller/reader_controller.dart';
 import 'controller/recent_chapter_pages.dart';
@@ -47,15 +48,21 @@ class ReaderScreen extends HookConsumerWidget {
     this.readerScanlatorGroup,
     this.showReaderLayoutAnimation = false,
     this.openAtEnd = false,
+    this.openAt,
   });
   final int mangaId;
   final int chapterId;
   final String? readerScanlatorGroup;
   final bool showReaderLayoutAnimation;
   final bool openAtEnd;
+
+  /// The page to open at, counted from 0, whatever was read.
+  final int? openAt;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     watchDownloadAhead(ref);
+    // Kept while the reader is open, for its button back from a bookmark.
+    ref.listen(readerReturnProvider, (_, _) {});
     final mangaProvider = mangaWithIdProvider(mangaId: mangaId);
     final chapterProviderWithIndex = chapterProvider(chapterId: chapterId);
     ref.watch(localKoSyncProgressProvider(chapterId: chapterId));
@@ -94,7 +101,9 @@ class ReaderScreen extends HookConsumerWidget {
     final pinnedChapter = _usePinned(left ?? chapter.value, chapterId);
     ref.listen(chapterProviderWithIndex, (_, answer) {
       final chapter = answer.value;
-      if (left == null || chapter == null || answer.isLoading) return;
+      // A bookmark stays where it was opened.
+      if (left == null || openAt != null) return;
+      if (chapter == null || answer.isLoading) return;
       unawaited(
         offerPlaceElsewhere(
           recent,
@@ -162,6 +171,7 @@ class ReaderScreen extends HookConsumerWidget {
         opening != null &&
         mangaData != null &&
         !openAtEnd &&
+        (openAt ?? 0) == 0 &&
         switch (autoReaderMode ?? defaultReaderMode) {
           ReaderMode.webtoon || ReaderMode.continuousVertical => true,
           _ => false,
@@ -291,6 +301,7 @@ class ReaderScreen extends HookConsumerWidget {
                                 showReaderLayoutAnimation,
                             chapterPages: chapterPagesData,
                             openAtEnd: openAtEnd,
+                            openAt: openAt,
                             readerScanlatorGroup:
                                 readerScanlatorGroup ??
                                 scanlatorGroupOf(chapterData),
@@ -305,6 +316,7 @@ class ReaderScreen extends HookConsumerWidget {
                                 showReaderLayoutAnimation,
                             chapterPages: chapterPagesData,
                             openAtEnd: openAtEnd,
+                            openAt: openAt,
                             readerScanlatorGroup:
                                 readerScanlatorGroup ??
                                 scanlatorGroupOf(chapterData),
@@ -316,6 +328,7 @@ class ReaderScreen extends HookConsumerWidget {
                             saveOnExit: saveOnExit,
                             chapterPages: chapterPagesData,
                             openAtEnd: openAtEnd,
+                            openAt: openAt,
                             readerScanlatorGroup:
                                 readerScanlatorGroup ??
                                 scanlatorGroupOf(chapterData),
@@ -333,6 +346,7 @@ class ReaderScreen extends HookConsumerWidget {
                                 showReaderLayoutAnimation,
                             chapterPages: chapterPagesData,
                             openAtEnd: openAtEnd,
+                            openAt: openAt,
                             readerScanlatorGroup:
                                 readerScanlatorGroup ??
                                 scanlatorGroupOf(chapterData),
@@ -349,6 +363,7 @@ class ReaderScreen extends HookConsumerWidget {
                                 showReaderLayoutAnimation,
                             chapterPages: chapterPagesData,
                             openAtEnd: openAtEnd,
+                            openAt: openAt,
                             readerScanlatorGroup:
                                 readerScanlatorGroup ??
                                 scanlatorGroupOf(chapterData),
@@ -363,6 +378,7 @@ class ReaderScreen extends HookConsumerWidget {
                                 showReaderLayoutAnimation,
                             chapterPages: chapterPagesData,
                             openAtEnd: openAtEnd,
+                            openAt: openAt,
                             readerScanlatorGroup:
                                 readerScanlatorGroup ??
                                 scanlatorGroupOf(chapterData),
@@ -374,6 +390,7 @@ class ReaderScreen extends HookConsumerWidget {
                           showReaderLayoutAnimation: showReaderLayoutAnimation,
                           chapterPages: chapterPagesData,
                           openAtEnd: openAtEnd,
+                          openAt: openAt,
                           readerScanlatorGroup:
                               readerScanlatorGroup ??
                               scanlatorGroupOf(chapterData),
@@ -388,6 +405,7 @@ class ReaderScreen extends HookConsumerWidget {
                               saveOnExit: saveOnExit,
                               chapterPages: chapterPagesData,
                               openAtEnd: openAtEnd,
+                              openAt: openAt,
                               readerScanlatorGroup:
                                   readerScanlatorGroup ??
                                   scanlatorGroupOf(chapterData),
@@ -402,6 +420,7 @@ class ReaderScreen extends HookConsumerWidget {
                                   showReaderLayoutAnimation,
                               chapterPages: chapterPagesData,
                               openAtEnd: openAtEnd,
+                              openAt: openAt,
                               readerScanlatorGroup:
                                   readerScanlatorGroup ??
                                   scanlatorGroupOf(chapterData),
@@ -418,6 +437,7 @@ class ReaderScreen extends HookConsumerWidget {
                                   showReaderLayoutAnimation,
                               chapterPages: chapterPagesData,
                               openAtEnd: openAtEnd,
+                              openAt: openAt,
                               readerScanlatorGroup:
                                   readerScanlatorGroup ??
                                   scanlatorGroupOf(chapterData),
@@ -435,6 +455,7 @@ class ReaderScreen extends HookConsumerWidget {
                                   showReaderLayoutAnimation,
                               chapterPages: chapterPagesData,
                               openAtEnd: openAtEnd,
+                              openAt: openAt,
                               readerScanlatorGroup:
                                   readerScanlatorGroup ??
                                   scanlatorGroupOf(chapterData),
@@ -449,6 +470,7 @@ class ReaderScreen extends HookConsumerWidget {
                                   showReaderLayoutAnimation,
                               chapterPages: chapterPagesData,
                               openAtEnd: openAtEnd,
+                              openAt: openAt,
                               readerScanlatorGroup:
                                   readerScanlatorGroup ??
                                   scanlatorGroupOf(chapterData),
@@ -464,6 +486,7 @@ class ReaderScreen extends HookConsumerWidget {
                                   showReaderLayoutAnimation,
                               chapterPages: chapterPagesData,
                               openAtEnd: openAtEnd,
+                              openAt: openAt,
                               readerScanlatorGroup:
                                   readerScanlatorGroup ??
                                   scanlatorGroupOf(chapterData),
@@ -477,6 +500,7 @@ class ReaderScreen extends HookConsumerWidget {
                                 showReaderLayoutAnimation,
                             chapterPages: chapterPagesData,
                             openAtEnd: openAtEnd,
+                            openAt: openAt,
                             readerScanlatorGroup:
                                 readerScanlatorGroup ??
                                 scanlatorGroupOf(chapterData),

@@ -153,6 +153,7 @@ class AppleGlassToolbarAction {
     this.menu = const [],
     this.popup,
     this.pops = false,
+    this.hold,
   }) : assert(fallbackIcon != null || fallback != null),
        assert(onPressed == null || menu.length == 0),
        assert(popup == null || (onPressed == null && menu.length == 0)),
@@ -183,6 +184,10 @@ class AppleGlassToolbarAction {
   /// something on and off.
   final bool pops;
 
+  /// What holding the button down does, and its name for VoiceOver, which
+  /// offers it as an action of its own.
+  final ({String label, VoidCallback onHold})? hold;
+
   bool get _enabled =>
       onPressed != null || popup != null || menu.any((item) => item.enabled);
 
@@ -197,6 +202,7 @@ class AppleGlassToolbarAction {
     bool alignTitleLeading,
     String? accessibilityValue,
     double width,
+    String? hold,
   })
   get _native => (
     id: id,
@@ -209,6 +215,7 @@ class AppleGlassToolbarAction {
     alignTitleLeading: alignTitleLeading,
     accessibilityValue: accessibilityValue,
     width: width,
+    hold: hold?.label,
   );
 
   bool _matches(AppleGlassToolbarAction other) =>
@@ -237,15 +244,31 @@ class AppleGlassToolbarAction {
           popUpAnimationStyle: context.motionStyle,
         ),
         null when menu.isNotEmpty => _AppleGlassToolbarFallbackMenu(this),
-        null => IconButton(
-          icon: pops
-              ? PopOnChange(value: fallbackIcon, child: Icon(fallbackIcon))
-              : Icon(fallbackIcon),
-          tooltip: label,
-          color: color,
-          onPressed: onPressed,
-        ),
+        null => _iconButton(),
       };
+
+  Widget _iconButton() {
+    final hold = this.hold;
+    final button = IconButton(
+      icon: pops
+          ? PopOnChange(value: fallbackIcon, child: Icon(fallbackIcon))
+          : Icon(fallbackIcon),
+      tooltip: hold == null ? label : null,
+      color: color,
+      onPressed: onPressed,
+      onLongPress: hold?.onHold,
+    );
+    if (hold == null) return button;
+    // A tooltip would open with the same hold.
+    return Semantics(
+      onLongPressHint: hold.label,
+      child: Tooltip(
+        message: label,
+        triggerMode: TooltipTriggerMode.manual,
+        child: button,
+      ),
+    );
+  }
 }
 
 /// An action that says what it does, beside [symbol] or, without one, in
@@ -370,6 +393,7 @@ class AppleGlassToolbarButton extends StatelessWidget {
     this.allowParentScroll = false,
     this.wide = false,
     this.pops = false,
+    this.hold,
   }) : assert(fallbackIcon != null || fallback != null);
 
   final String id;
@@ -396,6 +420,9 @@ class AppleGlassToolbarButton extends StatelessWidget {
   /// See [AppleGlassToolbarAction.pops].
   final bool pops;
 
+  /// See [AppleGlassToolbarAction.hold].
+  final ({String label, VoidCallback onHold})? hold;
+
   @override
   Widget build(BuildContext context) => AppleGlassToolbar(
     dark: dark,
@@ -417,6 +444,7 @@ class AppleGlassToolbarButton extends StatelessWidget {
         width: width,
         menu: menu,
         pops: pops,
+        hold: hold,
       ),
     ],
   );
@@ -604,6 +632,7 @@ class _NativeGlassToolbar extends StatefulWidget {
             'menu': [for (final item in action.menu) item.toNative()],
           if (action.title != null && !upright) 'title': action.title,
           if (action.pops && moves) 'pops': true,
+          if (action.hold case final hold?) 'hold': hold.label,
           if (action.symbolLeading) 'symbolLeading': true,
           if (action.alignTitleLeading) 'alignTitleLeading': true,
           if (action.accessibilityValue != null)
@@ -643,6 +672,12 @@ class _NativeGlassToolbarState extends State<_NativeGlassToolbar> {
               callback();
               return;
             }
+          }
+          return;
+        }
+        if (call.method == 'hold') {
+          for (final action in widget.actions) {
+            if (action.id == call.arguments) action.hold?.onHold();
           }
           return;
         }

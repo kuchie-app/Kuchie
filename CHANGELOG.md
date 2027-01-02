@@ -4,11 +4,19 @@ All notable changes to Kuchie are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Page bookmarks
+- The reader's bookmark button bookmarks the page on screen, as many per chapter as you like. It used to bookmark the whole chapter; those bookmarks stay as they are, and the chapter list still sets them.
+- Bookmarked pages show as small marks on the page slider. Tap one to go there; a button then brings you back to where you were reading.
+- Hold the bookmark button for all bookmarked pages of the series, with a small picture of each, by chapter. Edit takes them off.
+- The chapter list shows which pages are bookmarked. Removing the bookmark of such a chapter asks first.
+- Works in Local and Server mode, without a connection too. Sync, backups and moving a series to another source keep the pages.
+
 ### Fixes
 - On iPhone and iPad, Search my network looks again as soon as Local Network access is allowed. Before, it could end with "wasn't found" while iOS was still asking.
 - Search my network waits long enough for a server on the default port when its first answer gets lost on the Wi-Fi.
 - Find, beside the LAN address in the server settings, uses the same search. It gave each device only 50 ms before.
 - Badges in the settings offers every choice of the Library's own panel: the unread badge as a count or plain, read progress bar, Continue reading button, source icon, language, and the badge layout. Its sample cover shows them too.
+- On an iPhone on its side, the reader's bottom left button, such as the bookmark, takes its taps again. The edge for swiping back covered it.
 - In webtoon mode, a jump to a page that is already on screen lands on it, also when a page above finishes loading at that very moment. Before, it could stop partway into the page.
 
 ## [2.7.0] - 2027-01-02

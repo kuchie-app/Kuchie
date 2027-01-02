@@ -41,6 +41,7 @@ private final class AppleGlassReaderSlider: NSObject, FlutterPlatformView, UIGes
   private let host = SliderHost()
   private let surface: UIVisualEffectView
   private let slider = PageSlider()
+  private let marks = BookmarkMarks()
   private let first = UILabel()
   private let last = UILabel()
   private let channel: FlutterMethodChannel
@@ -136,6 +137,16 @@ private final class AppleGlassReaderSlider: NSObject, FlutterPlatformView, UIGes
       row.centerYAnchor.constraint(equalTo: surface.contentView.centerYAnchor),
       slider.heightAnchor.constraint(equalTo: surface.contentView.heightAnchor),
     ])
+    marks.translatesAutoresizingMaskIntoConstraints = false
+    marks.turned = host.vertical
+    marks.place = { [weak self] page in self?.thumbRect(at: page) }
+    surface.contentView.addSubview(marks)
+    NSLayoutConstraint.activate([
+      marks.leadingAnchor.constraint(equalTo: slider.leadingAnchor),
+      marks.trailingAnchor.constraint(equalTo: slider.trailingAnchor),
+      marks.topAnchor.constraint(equalTo: slider.topAnchor),
+      marks.bottomAnchor.constraint(equalTo: slider.bottomAnchor),
+    ])
     update(configuration)
 
     channel.setMethodCallHandler { [weak self] call, result in
@@ -203,6 +214,24 @@ private final class AppleGlassReaderSlider: NSObject, FlutterPlatformView, UIGes
     if oldShownIndex != shownIndex || configurationChanged || localeChanged {
       updateNumbers()
     }
+    let pages = (data["marks"] as? [Int] ?? []).filter { (0..<count).contains($0) }
+    marks.accent = slider.minimumTrackTintColor ?? .white
+    if pages != marks.pages { marks.pages = pages }
+  }
+
+  /// Where the thumb stands on `page`, or where it is now.
+  private func thumbRect(at page: Int?) -> CGRect {
+    let track = slider.trackRect(forBounds: slider.bounds)
+    return slider.thumbRect(
+      forBounds: slider.bounds, trackRect: track, value: page.map(Float.init) ?? slider.value)
+  }
+
+  /// The bookmarked page a tap at `x` means: the nearest mark in reach, unless it is on screen.
+  private func bookmark(at x: CGFloat) -> Int? {
+    let reach: CGFloat = 16
+    let near = marks.pages.map { ($0, abs(thumbRect(at: $0).midX - x)) }.min { $0.1 < $1.1 }
+    guard let near, near.1 <= reach, near.0 != shownIndex else { return nil }
+    return near.0
   }
 
   @objc private func valueChanged() {
@@ -243,6 +272,7 @@ private final class AppleGlassReaderSlider: NSObject, FlutterPlatformView, UIGes
       let fraction = min(max((x - track.start) / (track.end - track.start), 0), 1)
       slider.setValue(Float(fraction) * slider.maximumValue, animated: false)
       valueChanged()
+      marks.thumbMoved()
       if pan.state == .ended {
         isPanning = false
         dragTrack = nil
@@ -268,6 +298,14 @@ private final class AppleGlassReaderSlider: NSObject, FlutterPlatformView, UIGes
     let thumb = slider.thumbRect(forBounds: slider.bounds, trackRect: track, value: slider.value)
       .insetBy(dx: -6, dy: 0)
     guard !(thumb.minX...thumb.maxX).contains(x) else { return }
+    if let page = bookmark(at: x) {
+      shownIndex = page
+      awaitingIndex = page
+      slider.setValue(Float(page), animated: false)
+      updateNumbers()
+      channel.invokeMethod("mark", arguments: page)
+      return
+    }
     let fraction = (x - start) / (end - start)
     let target = min(max(Float(fraction), 0), 1) * slider.maximumValue
     slider.setValue(target.rounded(), animated: false)
@@ -307,7 +345,88 @@ private final class AppleGlassReaderSlider: NSObject, FlutterPlatformView, UIGes
     if first.text != firstText { first.text = firstText }
     if last.text != lastText { last.text = lastText }
     slider.accessibilityValue = "\(current) / \(totalText)"
+    marks.current = shownIndex
+    marks.thumbMoved()
   }
+}
+
+/// A small bookmark on the slider for each bookmarked page. Those under the thumb wait until it
+/// moves on; the page on screen has its own on the thumb, in the slider's colour.
+private final class BookmarkMarks: UIView {
+  var pages: [Int] = [] { didSet { setNeedsDisplay() } }
+  var current = 0
+  var accent = UIColor.white
+
+  /// The bar runs down the side, turned a quarter clockwise.
+  var turned = false
+
+  /// The thumb's place on a page, or now.
+  var place: (Int?) -> CGRect? = { _ in nil }
+
+  private static let size = CGSize(width: 14, height: 20)
+  private static let dark = UIColor(red: 0.106, green: 0.106, blue: 0.118, alpha: 1)
+
+  init() {
+    super.init(frame: .zero)
+    isOpaque = false
+    backgroundColor = .clear
+    isUserInteractionEnabled = false
+    isAccessibilityElement = false
+    contentMode = .redraw
+  }
+
+  required init?(coder: NSCoder) { nil }
+
+  func thumbMoved() {
+    if !pages.isEmpty { setNeedsDisplay() }
+  }
+
+  override func draw(_ rect: CGRect) {
+    guard let context = UIGraphicsGetCurrentContext(), let thumb = place(nil) else { return }
+    var last: CGFloat?
+    for page in pages where page != current {
+      guard let x = place(page)?.midX else { continue }
+      if thumb.insetBy(dx: -3, dy: 0).minX...thumb.insetBy(dx: -3, dy: 0).maxX ~= x { continue }
+      if let last, abs(x - last) < 3 { continue }
+      last = x
+      draw(at: x, fill: .white, edge: Self.dark, in: context)
+    }
+    if pages.contains(current) {
+      draw(at: thumb.midX, fill: accent, edge: Self.dark, in: context)
+    }
+  }
+
+  private func draw(at x: CGFloat, fill: UIColor, edge: UIColor, in context: CGContext) {
+    context.saveGState()
+    context.translateBy(x: x, y: bounds.midY)
+    if turned { context.rotate(by: -.pi / 2) }
+    context.translateBy(x: -Self.size.width / 2, y: -Self.size.height / 2)
+    context.scaleBy(x: Self.size.width / 12, y: Self.size.width / 12)
+    Self.shape.lineWidth = 1.6
+    Self.shape.lineJoinStyle = .round
+    fill.setFill()
+    Self.shape.fill()
+    edge.setStroke()
+    Self.shape.stroke()
+    context.restoreGState()
+  }
+
+  private static let shape: UIBezierPath = {
+    let path = UIBezierPath()
+    path.move(to: CGPoint(x: 2, y: 3.2))
+    path.addArc(
+      withCenter: CGPoint(x: 3.7, y: 3.2), radius: 1.7, startAngle: .pi, endAngle: 1.5 * .pi,
+      clockwise: true)
+    path.addLine(to: CGPoint(x: 8.3, y: 1.5))
+    path.addArc(
+      withCenter: CGPoint(x: 8.3, y: 3.2), radius: 1.7, startAngle: 1.5 * .pi, endAngle: 2 * .pi,
+      clockwise: true)
+    path.addLine(to: CGPoint(x: 10, y: 15))
+    path.addLine(to: CGPoint(x: 6, y: 11.8))
+    path.addLine(to: CGPoint(x: 2, y: 15))
+    path.close()
+    return path
+  }()
 }
 
 /// Holds the glass capsule. A vertical bar lays the horizontal capsule out

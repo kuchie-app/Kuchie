@@ -385,9 +385,16 @@ Future<void> _showLocalHistorySheet({
                 : context.l10n.bookmark,
             onTap: () async {
               Navigator.pop(sheetContext);
+              if (bookmarked && !await bookmarkedPagesMayGo(ref, [item])) {
+                return;
+              }
+              final dropThumbnails = bookmarked && context.mounted
+                  ? dropBookmarkThumbnails(ref, [item.id])
+                  : null;
               await services.catalog.setChapterMarks(entry.book.id, [
                 entry.chapter.id,
               ], bookmarked: !bookmarked);
+              dropThumbnails?.call();
               await changed();
             },
           ),

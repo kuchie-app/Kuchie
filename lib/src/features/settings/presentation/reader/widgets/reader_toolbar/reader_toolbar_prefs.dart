@@ -343,6 +343,24 @@ class ReaderToolbarLayout {
     return slot % kReaderToolbarColumns * _step(width);
   }
 
+  /// Where something [wanted] wide fits in the middle of the free stretch
+  /// between two buttons of [row], or null where none is wide enough.
+  double? roomBetween(int row, double width, double wanted) {
+    final edges = [
+      for (final slot in buttons.keys)
+        if (rowOf(slot) == row) leftOf(slot, width),
+    ]..sort();
+    double? left;
+    var widest = wanted;
+    for (final (index, edge) in edges.indexed.skip(1)) {
+      final start = edges[index - 1] + kReaderToolbarButtonSize;
+      if (edge - start < widest) continue;
+      widest = edge - start;
+      left = start + (widest - wanted) / 2;
+    }
+    return left;
+  }
+
   /// Left edge and width of the seek bar, which reaches to its neighbours.
   ({double left, double width}) seekBarSpan(double width) {
     final (:start, :length) = seekBar!;

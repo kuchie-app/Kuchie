@@ -19,6 +19,7 @@ import '../../../../../../widgets/ios/side_bar.dart';
 import '../../../../domain/chapter/chapter_model.dart';
 import '../../../../domain/manga/manga_model.dart';
 import '../../../manga_details/widgets/chapter_context_menu.dart';
+import '../../bookmarks/reader_bookmarks.dart';
 import 'reader_bookmark_button.dart';
 import 'reader_bottom_controls.dart';
 import 'reader_chapter_link.dart';
@@ -37,8 +38,10 @@ class ReaderTopBar extends HookConsumerWidget {
     this.onOpenChapters,
     this.readerScanlatorGroup = '',
     this.transVertical = false,
+    required this.bookmarks,
   });
 
+  final ReaderBookmarks bookmarks;
   final MangaDto manga;
   final ChapterDto chapter;
   final VoidCallback onBack;
@@ -77,8 +80,9 @@ class ReaderTopBar extends HookConsumerWidget {
             )
           : const [],
       bookmark: ReaderBookmarkButton(
-        chapterId: chapter.id,
-        fallbackIsBookmarked: chapter.user.isBookmarked,
+        chapter: chapter,
+        pages: bookmarks.pages,
+        onOpenList: bookmarks.onOpenList,
       ),
     );
   }
