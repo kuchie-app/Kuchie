@@ -34,6 +34,15 @@ extension SourceExtensions on SourceDto {
 
   bool get isHidden =>
       meta.any((m) => m.key == kSourceHiddenMetaKey && m.value == 'true');
+
+  /// This source with its pin or hidden mark [key] turned [on] or off.
+  SourceDto withMark(String key, bool on) => copyWith(
+        meta: [
+          for (final m in meta)
+            if (m.key != key) m,
+          Fragment$SourceDto$meta(key: key, value: '$on'),
+        ],
+      );
 }
 
 extension SourceMangaTypeExtension on SourceType {

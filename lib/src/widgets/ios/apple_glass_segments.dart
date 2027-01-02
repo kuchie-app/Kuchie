@@ -19,6 +19,10 @@ import 'route_glass_view.dart';
 
 const _viewType = 'kuchie/apple_glass_segments/control';
 
+/// A row of tabs keeps its height, so its words grow only while they fit.
+Widget fittingTabs(Widget tabs) =>
+    MediaQuery.withClampedTextScaling(maxScaleFactor: 1.5, child: tabs);
+
 class AppleGlassSegments extends StatelessWidget
     implements PreferredSizeWidget {
   const AppleGlassSegments({
@@ -83,7 +87,7 @@ class AppleGlassSegments extends StatelessWidget
         defaultTargetPlatform != TargetPlatform.iOS ||
         !appleGlassEnabled(context) ||
         MediaQuery.textScalerOf(context).scale(14) > 18) {
-      return fallback;
+      return fittingTabs(fallback);
     }
     final bar = SizedBox(
       width: upright ? 48 : null,

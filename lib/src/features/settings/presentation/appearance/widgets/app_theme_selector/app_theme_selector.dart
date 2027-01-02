@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -19,7 +22,7 @@ Color _customColor(WidgetRef ref) =>
 
 /// A row of theme cards the reader swipes through; the last visible card is
 /// cut in half to show that the row scrolls. [title] goes above the cards.
-class ThemeSelector extends ConsumerWidget {
+class ThemeSelector extends HookConsumerWidget {
   const ThemeSelector({super.key, this.title, this.bleed = 0});
 
   final Widget? title;
@@ -31,31 +34,50 @@ class ThemeSelector extends ConsumerWidget {
 
   static const _cardsHeight = 132.0;
 
+  /// Between two cards, half of it on each side of a card.
+  static const _gap = 12.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selected = ref.watch(appThemeKeyProvider) ?? AppTheme.indigoNight;
     final customColor = _customColor(ref);
+    // Enum indices are persisted; keep display order independent.
+    final themes = [
+      if (wallpaperPalettes.value != null) AppTheme.materialYou,
+      ...AppTheme.values.where((t) => t.hasTokens),
+      AppTheme.custom,
+    ];
+    final scroll = useRef<ScrollController?>(null);
+    useEffect(
+      () =>
+          () => scroll.value?.dispose(),
+      const [],
+    );
     final cards = SizedBox(
       height: _cardsHeight,
       child: LayoutBuilder(
         builder: (context, constraints) {
           // A half-visible card signals that the row scrolls.
           const slot = 104.0;
-          final inset = bleed > 0 ? bleed : 10.0;
+          final inset = bleed > 0 ? bleed - _gap / 2 : 10.0;
           final full = constraints.maxWidth + 2 * bleed;
           final width = full - inset;
           final whole = (width / slot - 0.5).floor().clamp(1, 100);
-          final cardWidth = width / (whole + 0.5) - 12;
+          final cardWidth = width / (whole + 0.5) - _gap;
+          // The row opens with the theme in use in sight, in the middle when
+          // there is room on both sides.
+          final step = cardWidth + _gap;
+          final end = math.max(0.0, step * themes.length + 2 * inset - full);
           final row = ListView(
+            controller: scroll.value ??= ScrollController(
+              initialScrollOffset:
+                  (inset + step * (themes.indexOf(selected) + .5) - full / 2)
+                      .clamp(0.0, end),
+            ),
             scrollDirection: Axis.horizontal,
             padding: EdgeInsets.symmetric(horizontal: inset),
             children: [
-              // Enum indices are persisted; keep display order independent.
-              for (final theme in [
-                if (wallpaperPalettes.value != null) AppTheme.materialYou,
-                ...AppTheme.values.where((t) => t.hasTokens),
-                AppTheme.custom,
-              ])
+              for (final theme in themes)
                 _ThemeCard(
                   theme: theme,
                   customColor: customColor,
@@ -124,7 +146,7 @@ class _ThemeCard extends StatelessWidget {
         ? (customColor, preview.secondary)
         : (preview.primary, preview.secondary);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6),
+      padding: const EdgeInsets.symmetric(horizontal: ThemeSelector._gap / 2),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: onTap,

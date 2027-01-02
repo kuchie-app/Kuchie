@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -88,23 +90,20 @@ class ScanlatorPreferenceDialog extends HookConsumerWidget {
           child: Text(context.l10n.cancel),
         ),
         TextButton(
-          onPressed: () async {
-            var ok = false;
-            try {
-              ok = await ref
-                  .read(
-                    mangaPreferredScanlatorsProvider(mangaId: mangaId).notifier,
-                  )
-                  .setPreference(ranked.value);
-            } catch (_) {}
-            if (!context.mounted) return;
-            if (!ok) {
-              ref
-                  .read(toastProvider)
-                  ?.showError(context.l10n.errorSomethingWentWrong);
-              return;
-            }
+          onPressed: () {
+            final toast = ref.read(toastProvider);
+            final failed = context.l10n.errorSomethingWentWrong;
+            final saved = ref
+                .read(
+                  mangaPreferredScanlatorsProvider(mangaId: mangaId).notifier,
+                )
+                .setPreference(ranked.value);
             Navigator.of(context).pop();
+            unawaited(
+              saved.then((ok) {
+                if (!ok) toast?.showError(failed);
+              }),
+            );
           },
           child: Text(context.l10n.save),
         ),

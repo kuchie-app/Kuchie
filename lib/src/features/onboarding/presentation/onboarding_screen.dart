@@ -581,7 +581,8 @@ class _ThemeStep extends ConsumerWidget {
         const SizedBox(height: 20),
         ThemeSelector(
           // The phone page pads its column by 24; the cards run to the edge.
-          bleed: context.usesDesktopShell ? 0 : 24,
+          // Elsewhere only the first card's own room lies outside the column.
+          bleed: context.usesDesktopShell ? 6 : 24,
           title: Text(
             context.l10n.onboardingChooseTheme,
             style: context.textTheme.titleMedium,

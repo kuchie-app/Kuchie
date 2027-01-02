@@ -1646,7 +1646,7 @@ class _LibraryTabBar extends ConsumerWidget {
       ],
     );
     if (!nativeTrack || labels.length < 2) {
-      return fallback;
+      return fittingTabs(fallback);
     }
     final controller = DefaultTabController.of(context);
     return AnimatedBuilder(

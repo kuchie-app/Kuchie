@@ -66,13 +66,16 @@ class _RecordingRepo extends Fake implements MangaBookRepository {
   int saved = 0;
   bool fails = false;
 
+  /// What the server takes to answer.
+  Duration delay = const Duration(milliseconds: 50);
+
   @override
   Future<void> putChapter({
     required int chapterId,
     required ChapterChange patch,
   }) async {
     putChapterCalls.add((chapterId: chapterId, patch: patch));
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await Future<void>.delayed(delay);
     if (fails) throw StateError('not saved');
     saved++;
   }
@@ -967,6 +970,53 @@ void main() {
       expect(savedAtRefresh, [1]);
     });
   }
+
+  testWidgets('the series page shows the place at once on a slow server', (
+    tester,
+  ) async {
+    final repo = _RecordingRepo()..delay = const Duration(seconds: 5);
+    var refreshed = 0;
+    await _openReader(
+      tester,
+      chapterPages: (_) => ChapterPagesDto(
+        chapter: ChapterPagesChapterDto(id: 1, pageCount: 10),
+        pages: _localPages(10),
+      ),
+      repo: repo,
+      onChapterList: () => refreshed++,
+    );
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ReaderScreen)),
+    );
+    final list = container.listen(
+      mangaChapterListProvider(mangaId: 1),
+      (_, _) {},
+    );
+    addTearDown(list.close);
+    await tester.pump();
+    refreshed = 0;
+    await tester.timedDrag(
+      find.byType(PagedReaderViewport),
+      const Offset(-300, 0),
+      const Duration(milliseconds: 80),
+    );
+    await tester.pumpAndSettle();
+    int place() => list.read().value!.single.user.lastPageRead;
+    expect(place(), 0);
+
+    Navigator.of(tester.element(find.byType(ReaderScreen))).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    // Nothing is built again while the reader slides away.
+    expect(place(), 0);
+    await tester.pumpAndSettle();
+    expect(find.byType(ReaderScreen), findsNothing);
+    expect((place(), repo.saved, refreshed), (1, 0, 0));
+
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect((repo.saved, refreshed), (1, 1));
+  });
 
   for (final mode in [ReaderMode.singleHorizontalLTR, ReaderMode.webtoon]) {
     for (final pages in [1, 10]) {

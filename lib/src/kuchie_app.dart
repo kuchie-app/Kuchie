@@ -77,8 +77,9 @@ class KuchieApp extends HookConsumerWidget {
     );
     final routes = ref.watch(routerConfigProvider);
     final serverEnabled = ref.watch(serverCollectionRuntimeEnabledProvider);
-    // The sign-in sheet shows by itself that it works, over a page that stays.
-    final covered = sessionChanging && !ref.watch(signInSheetOpenProvider);
+    // A phone keeps its screens through a sign-in, and the page or sheet it
+    // started on shows that it works. Elsewhere the app starts anew.
+    final covered = sessionChanging && !supportsLocalCollection;
 
     // Asked first, before anything that comes back talks to the network.
     useEffect(() {
@@ -170,6 +171,12 @@ class KuchieApp extends HookConsumerWidget {
     }, const []);
 
     final themeMode = ref.watch(appThemeModeProvider);
+    useEffect(() {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => unawaited(followThemeMode(themeMode ?? ThemeMode.system)),
+      );
+      return null;
+    }, [themeMode]);
     final appLocale = ref.watch(l10nProvider);
     final appTheme = ref.watch(appThemeKeyProvider) ?? AppTheme.indigoNight;
     final customSeed = ref.watch(customThemeColorProvider);

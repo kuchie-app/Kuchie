@@ -17,7 +17,6 @@ import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/server_image.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
-import '../../data/source_repository/source_repository.dart';
 import '../../domain/content_rating.dart';
 import '../../domain/language/flag_emoji.dart';
 import '../../domain/source/source_model.dart';
@@ -42,11 +41,7 @@ class SourceFilterScreen extends HookConsumerWidget {
     required bool hidden,
   }) async {
     try {
-      final repo = ref.read(sourceRepositoryProvider);
-      await Future.wait(
-        sourceIds.map((id) => repo.setSourceHidden(id, hidden)),
-      );
-      ref.invalidate(sourceListProvider);
+      await ref.read(sourceMarksProvider.notifier).hide(sourceIds, hidden);
     } catch (e) {
       if (context.mounted) ref.read(toastProvider)?.showFailure(e);
     }

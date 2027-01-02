@@ -4,6 +4,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../constants/db_keys.dart';
@@ -28,17 +31,90 @@ Future<List<SourceDto>?> sourceList(Ref ref) async {
   );
 }
 
+/// Pins and hidden marks on screen while they are being saved, by source.
+final sourceMarksProvider =
+    NotifierProvider<SourceMarks, Map<String, Map<String, bool>>>(
+  SourceMarks.new,
+);
+
+class SourceMarks extends Notifier<Map<String, Map<String, bool>>> {
+  Future<void> _sent = Future.value();
+  int _sending = 0;
+
+  @override
+  Map<String, Map<String, bool>> build() => const {};
+
+  Future<void> pin(SourceDto source, bool pinned) => _mark(
+        [source.id],
+        kSourcePinnedMetaKey,
+        pinned,
+        ref.read(sourceRepositoryProvider).setSourcePinned,
+      );
+
+  Future<void> hide(List<String> ids, bool hidden) => _mark(
+        ids,
+        kSourceHiddenMetaKey,
+        hidden,
+        ref.read(sourceRepositoryProvider).setSourceHidden,
+      );
+
+  /// Shows [on] at once and saves it after the marks before it. Throws when
+  /// saving failed; the list then reads as it was.
+  Future<void> _mark(
+    List<String> ids,
+    String key,
+    bool on,
+    Future<void> Function(String id, bool on) save,
+  ) async {
+    state = {
+      ...state,
+      for (final id in ids) id: {...?state[id], key: on},
+    };
+    _sending++;
+    final before = _sent;
+    final saved = () async {
+      await before;
+      await Future.wait([for (final id in ids) save(id, on)]);
+    }();
+    _sent = saved.then((_) {}, onError: (_) {});
+    try {
+      await saved;
+    } finally {
+      if (--_sending == 0) unawaited(_settle());
+    }
+  }
+
+  /// The saved list takes over from the marks shown ahead of it.
+  Future<void> _settle() async {
+    ref.invalidate(sourceListProvider);
+    try {
+      await ref.read(sourceListProvider.future);
+    } catch (_) {
+      // The page says why the list didn't load.
+    }
+    if (_sending == 0) state = const {};
+  }
+}
+
 /// Applies the NSFW source filter; an unset setting allows NSFW.
 @riverpod
 AsyncValue<List<SourceDto>?> visibleSourceList(Ref ref) {
   final showNsfw = ref.watch(showNSFWProvider).ifNull(true);
+  final marks = ref.watch(sourceMarksProvider);
   return onlyOfMode(
     ref.watch(sourceListProvider),
     local: ref.watch(localLibraryActiveProvider),
   ).copyWithData(
-        (list) => list == null || showNsfw
+        (list) => list == null || showNsfw && marks.isEmpty
             ? list
-            : [...list.where((e) => !isNsfwFromWarning(e.contentWarning))],
+            : [
+                for (final source in list)
+                  if (showNsfw || !isNsfwFromWarning(source.contentWarning))
+                    (marks[source.id]?.entries ?? const []).fold(
+                      source,
+                      (shown, mark) => shown.withMark(mark.key, mark.value),
+                    ),
+              ],
       );
 }
 

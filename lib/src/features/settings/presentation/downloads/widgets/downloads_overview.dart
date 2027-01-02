@@ -35,6 +35,39 @@ typedef DownloadedItem = ({
 String _recentlyDownloaded(BuildContext context) =>
     localText(context, 'Recently Downloaded', 'Baru Diunduh');
 
+/// Downloads in either mode: what stands above the queue, then the [queue].
+/// Without room for both (large text, a low screen, the keyboard up) the top
+/// scrolls, and the queue keeps a part of the page.
+class DownloadsPageBody extends StatelessWidget {
+  const DownloadsPageBody({super.key, required this.top, required this.queue});
+
+  final List<Widget> top;
+  final Widget queue;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: constraints.maxHeight * .75),
+          child: SingleChildScrollView(
+            primary: false,
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.6,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: top,
+              ),
+            ),
+          ),
+        ),
+        Expanded(child: ListTopFade(child: queue)),
+      ],
+    ),
+  );
+}
+
 /// The row at the top of Downloads that opens [RecentlyDownloadedPage].
 class RecentlyDownloadedRow extends StatelessWidget {
   const RecentlyDownloadedRow({super.key, required this.onTap});

@@ -4,12 +4,15 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../../widgets/popup_widgets/pop_button.dart';
 import '../../../../library/domain/category/category_model.dart';
@@ -94,18 +97,21 @@ class _Body extends HookConsumerWidget {
       _ => false,
     };
 
+    // The dialog is gone before the server has answered for every category.
     Future<void> save() async {
+      final toast = ref.read(toastProvider);
       final controller = ref.read(categoryControllerProvider.notifier);
-      for (final c in categories) {
-        final next = state.value[c.id] ?? Enum$IncludeOrExclude.UNSET;
-        if (next != coerceInclude(c.includeInDownload)) {
-          await controller.editCategory(
-            c.id,
-            CategoryUpdate(includeInDownload: next),
-          );
-        }
-      }
-      ref.invalidate(categoryControllerProvider);
+      final saved = await Future.wait([
+        for (final c in categories)
+          if (state.value[c.id] case final next?
+              when next != coerceInclude(c.includeInDownload))
+            controller.editCategory(
+              c.id,
+              CategoryUpdate(includeInDownload: next),
+            ),
+      ]);
+      final failed = saved.whereType<AsyncError<void>>().firstOrNull;
+      if (failed != null) toast?.showServerError(failed.error);
     }
 
     return AdaptiveAppAlert(
@@ -155,9 +161,9 @@ class _Body extends HookConsumerWidget {
       actions: [
         const PopButton(),
         ElevatedButton(
-          onPressed: () async {
-            await save();
-            if (context.mounted) Navigator.pop(context);
+          onPressed: () {
+            unawaited(save());
+            Navigator.pop(context);
           },
           child: Text(context.l10n.save),
         ),

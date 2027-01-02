@@ -15,6 +15,7 @@ import 'package:kuchie/src/features/manga_book/data/downloads/downloads_reposito
 import 'package:kuchie/src/features/manga_book/domain/downloads/downloads_model.dart';
 import 'package:kuchie/src/features/manga_book/domain/downloads_queue/downloads_queue_model.dart';
 import 'package:kuchie/src/features/manga_book/presentation/downloads/controller/downloads_controller.dart';
+import 'package:kuchie/src/utils/misc/toast/toast.dart';
 
 import '../../../../../helpers/legacy_account_access.dart';
 
@@ -43,6 +44,15 @@ class _FakeRepo extends DownloadsRepository {
 
   @override
   Future<void> clearDownloads() async {}
+
+  final removals = <List<int>>[];
+  Future<void> Function()? onRemove;
+
+  @override
+  Future<void> removeChaptersFromDownloadQueue(List<int> chapterIds) async {
+    removals.add(chapterIds);
+    await onRemove?.call();
+  }
 
   DownloadStatusDto? reorderResult;
   Future<DownloadStatusDto?> Function(int, int)? onReorder;
@@ -366,6 +376,106 @@ void main() {
 
     await controller.moveSeries(1, toTop: false);
     expect(container.read(downloadsChapterIdsProvider), [10, 12, 14, 11, 13]);
+  });
+
+  group('a queue of thousands changes before the server answers', () {
+    final queue = [
+      for (var i = 0; i < 3000; i++) _queueItem(chapterId: i, position: i),
+    ];
+    late _FakeRepo repo;
+    late ProviderContainer container;
+    late DownloadsMap controller;
+    List<int> shown() => container.read(downloadsChapterIdsProvider);
+
+    Future<void> open(List<Map<String, dynamic>> Function() onServer) async {
+      repo = _FakeRepo.scripted([() async => _status('STOPPED', onServer())]);
+      container = ProviderContainer(
+        overrides: [
+          downloadsRepositoryProvider.overrideWithValue(repo),
+          downloadUpdatesProvider.overrideWith(
+            (ref) => const Stream<DownloadUpdatesDto?>.empty(),
+          ),
+          toastProvider.overrideWithValue(null),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.listen(downloadsChapterIdsProvider, (_, _) {});
+      await container.read(downloadStatusProvider.future);
+      controller = container.read(downloadsMapProvider.notifier);
+      expect(shown(), hasLength(3000));
+    }
+
+    test('cancelling 1000 is one request', () async {
+      var server = queue;
+      final answer = Completer<void>();
+      await open(() => server);
+      repo.onRemove = () => answer.future;
+      final ids = [for (var i = 0; i < 1000; i++) i];
+
+      final cancelled = controller.cancelQueuedChapters(ids);
+      expect(shown(), hasLength(2000));
+      expect(shown().first, 1000);
+
+      // One of them another account still wants.
+      server = [queue[7], ...queue.skip(1000)];
+      answer.complete();
+      expect(await cancelled, {7});
+      expect(repo.removals, [ids]);
+      expect(shown(), hasLength(2001));
+    });
+
+    test('a refused cancel puts them back', () async {
+      await open(() => queue);
+      repo.onRemove = () async => throw StateError('refused');
+      await expectLater(
+        controller.cancelQueuedChapters([1, 2]),
+        throwsStateError,
+      );
+      expect(shown(), hasLength(3000));
+    });
+
+    test('a dragged row stays where it was dropped', () async {
+      await open(() => queue);
+      final answer = Completer<DownloadStatusDto?>();
+      repo.onReorder = (_, _) => answer.future;
+      final moved = controller.reorder(5, 0);
+      expect(shown().take(3), [5, 0, 1]);
+      answer.complete(
+        _status('STOPPED', [
+          {...queue[5], 'position': 0},
+          for (var i = 0; i < 3000; i++)
+            if (i != 5) {...queue[i], 'position': i < 5 ? i + 1 : i},
+        ]),
+      );
+      expect(await moved, isTrue);
+      expect(shown().take(7), [5, 0, 1, 2, 3, 4, 6]);
+    });
+
+    test('many moved together show where they end', () async {
+      await open(() => queue);
+      final answer = Completer<void>();
+      var asked = 0;
+      repo.onReorder = (_, _) async {
+        asked++;
+        await answer.future;
+        return null;
+      };
+      final moved = controller.moveChapters([10, 20, 30], toTop: true);
+      expect(shown().take(4), [10, 20, 30, 0]);
+      answer.complete();
+      await moved;
+      expect(asked, 3);
+      expect(shown().take(4), [10, 20, 30, 0]);
+    });
+
+    test('a move goes back when the server falls silent', () async {
+      var away = false;
+      await open(() => away ? throw StateError('no answer') : queue);
+      away = true;
+      repo.onReorder = (_, _) async => throw StateError('no answer');
+      await controller.moveChapters([10, 20, 30], toTop: true);
+      expect(shown().take(4), [0, 1, 2, 3]);
+    });
   });
 
   group('showDownloadsFAB', () {

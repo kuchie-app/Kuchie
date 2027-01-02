@@ -17,6 +17,19 @@ Future<bool> appleGlassAvailable() async {
   }
 }
 
+/// Has the system's own menus, sheets and keyboard open in Kuchie's [mode]
+/// instead of the iPhone's.
+Future<void> followThemeMode(ThemeMode mode) async {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return;
+  try {
+    await _channel.invokeMethod<void>('followTheme', mode.name);
+  } on MissingPluginException {
+    // Nothing to follow in a test.
+  } on PlatformException {
+    // They open in the iPhone's.
+  }
+}
+
 /// Whether this device can show Liquid Glass, and whether it should.
 enum AppleGlassCapability {
   /// Before iOS 26, or not an iPhone/iPad.

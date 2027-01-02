@@ -742,6 +742,8 @@ class _CountBadge extends StatelessWidget {
         '$count',
         textAlign: TextAlign.center,
         style: coverBadgeText(theme.onAccent),
+        // As much as the 20 points hold.
+        textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.2),
       ),
     );
   }

@@ -695,7 +695,8 @@ class PanelSegmentRow<T> extends StatelessWidget {
     builder: (context) {
       final colors = PanelColors.of(context);
       return SizedBox(
-        height: 46,
+        // 46 with the usual text; larger text keeps the same room around it.
+        height: math.max(46, 26 + MediaQuery.textScalerOf(context).scale(20)),
         child: Stack(
           children: [
             Positioned.fill(

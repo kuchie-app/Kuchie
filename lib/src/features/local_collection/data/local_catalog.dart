@@ -1934,25 +1934,35 @@ class LocalCatalog {
     });
   });
 
-  Future<void> setCategories(String seriesId, List<String> categories) {
-    final names = categories
-        .map((name) => _nonEmptyName(name, 'category'))
-        .toSet();
+  Future<void> setCategories(String seriesId, List<String> categories) =>
+      setCategoriesOf({seriesId: categories});
+
+  /// The categories of every series in [categories], in one write.
+  Future<void> setCategoriesOf(Map<String, List<String>> categories) {
+    final names = {
+      for (final MapEntry(key: id, :value) in categories.entries)
+        id: {for (final name in value) _nonEmptyName(name, 'category')},
+    };
+    if (names.isEmpty) return Future.value();
     return _metadata.run(
-      () => _touching([seriesId], () async {
+      () => _touching(names.keys, () async {
         final db = await _database;
         await db.transaction(() async {
-          await db.customStatement(
-            'DELETE FROM series_categories WHERE series_id = ?',
-            [seriesId],
-          );
-          for (final name in names) {
-            await db.customStatement(
-              'INSERT INTO series_categories (series_id, name) VALUES (?, ?)',
-              [seriesId, name],
-            );
-          }
-          await _journal(db, SyncRecordKind.membership, [seriesId]);
+          await db.batch((batch) {
+            for (final MapEntry(key: id, :value) in names.entries) {
+              batch.customStatement(
+                'DELETE FROM series_categories WHERE series_id = ?',
+                [id],
+              );
+              for (final name in value) {
+                batch.customStatement(
+                  'INSERT INTO series_categories (series_id, name) VALUES (?, ?)',
+                  [id, name],
+                );
+              }
+            }
+          });
+          await _journal(db, SyncRecordKind.membership, names.keys);
         });
       }),
     );

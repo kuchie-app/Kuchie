@@ -394,16 +394,14 @@ class UnsyncedSeriesScreen extends ConsumerWidget {
         for (final MapEntry(key: reason, value: series)
             in byReason.entries) ...[
           SettingsGroupHeading(label: _reason(context, reason)),
-          SettingsGroupCard(
-            children: [
-              // They never sync, so one line says it for all.
-              if (reason == UnsyncedReason.importedFile)
-                ListTile(title: Text(_filesOnlyHere(context, series.length)))
-              else
-                for (final entry in series)
-                  ListTile(title: Text(entry.series.title)),
-            ],
-          ),
+          ...SettingsGroupCard.parts([
+            // They never sync, so one line says it for all.
+            if (reason == UnsyncedReason.importedFile)
+              ListTile(title: Text(_filesOnlyHere(context, series.length)))
+            else
+              for (final entry in series)
+                ListTile(title: Text(entry.series.title)),
+          ]),
         ],
       ],
     );

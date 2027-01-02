@@ -61,7 +61,12 @@ class SyncDisconnect {
   /// can't be reached.
   Future<List<ServerKeptChapter>?> serverChapters() async {
     // Known to be silent: the dialog opens at once instead of waiting for it.
-    if (_ref.read(serverModeProvider.notifier).away) return null;
+    if (_ref.read(serverModeProvider.notifier).away) {
+      // Signed out, it has nothing to offer, but it isn't out of reach.
+      return _ref.read(serverAwayWatcherProvider).signInNeeded
+          ? const []
+          : null;
+    }
     final pages = _ref.read(serverChapterPagesProvider);
     final baseUrl = await pages.baseUrl();
     if (baseUrl == null) return null;

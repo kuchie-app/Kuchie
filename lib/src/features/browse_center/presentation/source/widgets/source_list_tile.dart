@@ -17,7 +17,6 @@ import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../../widgets/server_image.dart';
 import '../../../../../widgets/web_route_link.dart';
-import '../../../data/source_repository/source_repository.dart';
 import '../../../domain/source/source_model.dart';
 import '../controller/source_controller.dart';
 
@@ -131,7 +130,9 @@ class SourceListTileView extends StatelessWidget {
             builder: (context, openLatestInNewTab) {
               void open() =>
                   WebRouteLink.handleTap(openLatestInNewTab, openLatest);
-              return glass
+              // At the largest text sizes the word leaves the source's name
+              // no room.
+              return glass || MediaQuery.textScalerOf(context).scale(14) > 24
                   ? IconButton(
                       onPressed: open,
                       tooltip: context.l10n.latest,
@@ -204,10 +205,7 @@ class _PinButton extends ConsumerWidget {
       pinned: pinned,
       onPressed: () async {
         try {
-          await ref
-              .read(sourceRepositoryProvider)
-              .setSourcePinned(source.id, !pinned);
-          ref.invalidate(sourceListProvider);
+          await ref.read(sourceMarksProvider.notifier).pin(source, !pinned);
         } catch (e) {
           if (context.mounted) {
             ref.read(toastProvider)?.showFailure(e);

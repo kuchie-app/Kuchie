@@ -18,7 +18,6 @@ import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/ios/apple_page_title.dart';
-import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../../widgets/server_image.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
@@ -181,9 +180,7 @@ class DownloadsScreen extends HookConsumerWidget {
             final toast = ref.read(toastProvider);
             final repo = ref.read(downloadsRepositoryProvider);
             final result = await AsyncValue.guard(() async {
-              for (final id in visibleErrored) {
-                await repo.removeChapterFromDownloadQueue(id);
-              }
+              await repo.removeChaptersFromDownloadQueue(visibleErrored);
               await repo.addChaptersBatchToDownloadQueue(visibleErrored);
             });
             result.showToastOnError(toast);
@@ -262,9 +259,8 @@ class DownloadsScreen extends HookConsumerWidget {
       current: now == null ? null : '${now.manga.title}, ${now.chapter.name}',
     );
     final iosHeader = settingsUseIOSGroups(context);
-    final body = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
+    final body = DownloadsPageBody(
+      top: [
         // On desktop the header starts on the shared page line.
         Padding(
           padding: EdgeInsets.zero.onDesktopPageLine(context, top: true),
@@ -307,15 +303,11 @@ class DownloadsScreen extends HookConsumerWidget {
             ],
           ),
         ),
-        Expanded(
-          child: ListTopFade(
-            child: _ServerDownloads(
-              downloadsChapterIds: downloadsChapterIds,
-              queueStatus: queueStatus,
-            ),
-          ),
-        ),
       ],
+      queue: _ServerDownloads(
+        downloadsChapterIds: downloadsChapterIds,
+        queueStatus: queueStatus,
+      ),
     );
     final PreferredSizeWidget? barBottom = !desktop && persistentBox
         ? const PhoneSearchBoxBottom(origin: PhoneSearchOrigin.plain)

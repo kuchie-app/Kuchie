@@ -72,6 +72,32 @@ void main() {
     },
   );
 
+  test('3,000 series change categories in one go', () async {
+    await catalog.createCategory('Old');
+    await catalog.createCategory('New');
+    final ids = [for (var n = 0; n < 3000; n++) 'series-$n'];
+    for (final id in ids) {
+      await catalog.setInLibrary(
+        seriesId: id,
+        title: id,
+        inLibrary: true,
+      );
+    }
+    await catalog.setCategories(ids.first, ['Old']);
+    final watch = Stopwatch()..start();
+    await catalog.setCategoriesOf({
+      for (final id in ids) id: id == ids[1] ? const [] : const ['New'],
+    });
+    // One by one this took longer than adding them all.
+    expect(watch.elapsed, lessThan(const Duration(seconds: 3)));
+    final series = {
+      for (final row in await catalog.syncSeries()) row.id: row.categories,
+    };
+    expect(series[ids.first], ['New']);
+    expect(series[ids[1]], isEmpty);
+    expect(series.values.where((names) => names.contains('New')).length, 2999);
+  });
+
   test('a kept list matches a full read after every kind of write', () async {
     String shape(List<LocalSeries> all) => [
       for (final book in all)

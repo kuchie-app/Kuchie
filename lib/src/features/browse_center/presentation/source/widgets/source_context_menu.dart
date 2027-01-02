@@ -21,7 +21,6 @@ import '../../../../manga_book/presentation/manga_details/widgets/chapter_contex
     show ChapterMenuRow;
 import '../../../../settings/data/server_connection/server_port.dart';
 import '../../../../settings/data/server_connection/server_url.dart';
-import '../../../data/source_repository/source_repository.dart';
 import '../../../domain/source/source_model.dart';
 import '../../extension/widgets/extension_info_dialog.dart';
 import '../controller/source_controller.dart';
@@ -36,25 +35,21 @@ Future<void> hideSource(
   final toast = ref.read(toastProvider);
   final hiddenMessage = context.l10n.sourceHidden(source.displayName);
   final undoLabel = context.l10n.undo;
+  final marks = container.read(sourceMarksProvider.notifier);
   try {
-    await container
-        .read(sourceRepositoryProvider)
-        .setSourceHidden(source.id, true);
-    container.invalidate(sourceListProvider);
+    await marks.hide([source.id], true);
   } catch (e) {
-    if (context.mounted) toast?.showFailure(e);
+    toast?.showFailure(e);
     return;
   }
-  if (!context.mounted) return;
   toast?.showWithAction(
     hiddenMessage,
     actionLabel: undoLabel,
     onAction: () {
       unawaited(
-        container
-            .read(sourceRepositoryProvider)
-            .setSourceHidden(source.id, false)
-            .then((_) => container.invalidate(sourceListProvider)),
+        marks
+            .hide([source.id], false)
+            .catchError((Object e) => toast.showFailure(e)),
       );
     },
   );
@@ -65,9 +60,8 @@ Future<void> toggleSourcePin(BuildContext context, SourceDto source) async {
   final container = ProviderScope.containerOf(context, listen: false);
   try {
     await container
-        .read(sourceRepositoryProvider)
-        .setSourcePinned(source.id, !source.isPinned);
-    container.invalidate(sourceListProvider);
+        .read(sourceMarksProvider.notifier)
+        .pin(source, !source.isPinned);
   } catch (e) {
     if (context.mounted) {
       container.read(toastProvider)?.showFailure(e);

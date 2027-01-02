@@ -70,6 +70,8 @@ private final class AppleGlassSearchView: NSObject, FlutterPlatformView, UITextF
     field.smartQuotesType = .no
     field.smartDashesType = .no
     field.adjustsFontForContentSizeCategory = true
+    // Larger still, the magnifier runs into the words.
+    field.maximumContentSizeCategory = .accessibilityMedium
     field.font = .preferredFont(forTextStyle: .body)
     field.clearButtonMode = .always
     field.delegate = self

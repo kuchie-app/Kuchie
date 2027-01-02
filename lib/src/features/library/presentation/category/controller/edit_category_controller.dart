@@ -147,12 +147,46 @@ class CategoryController extends _$CategoryController {
   Future<AsyncValue<void>> _localChange(
     Future<void> Function(LocalCatalog catalog) change,
   ) async {
+    final link = ref.keepAlive();
     final response = await AsyncValue.guard(() async {
       final services = await ref.read(localCollectionServicesProvider.future);
       await change(services.catalog);
     });
-    ref.invalidate(localLibraryIndexProvider);
-    ref.invalidateSelf();
+    if (ref.mounted) {
+      ref.invalidate(localLibraryIndexProvider);
+      ref.invalidateSelf();
+    }
+    link.close();
+    return response;
+  }
+
+  /// Draws [change] before it is saved, so a tap shows at once.
+  void _show(List<CategoryDto> Function(List<CategoryDto> now) change) {
+    final now = state.value;
+    if (now == null) return;
+    final next = change(now);
+    markLibrarySide(next, local: ref.read(localLibraryActiveProvider));
+    state = AsyncData(next);
+  }
+
+  Future<void> _sent = Future.value();
+  int _sending = 0;
+
+  /// Sends one change to the server after the ones before it. Their answers
+  /// redraw the list once, when no later change is on its way: a quick second
+  /// tap would jump back.
+  Future<AsyncValue<T>> _send<T>(Future<T> Function() request) async {
+    final link = ref.keepAlive();
+    final before = _sent;
+    _sending++;
+    final answer = AsyncValue.guard(() async {
+      await before;
+      return request();
+    });
+    _sent = answer;
+    final response = await answer;
+    if (--_sending == 0 && ref.mounted) ref.invalidateSelf();
+    link.close();
     return response;
   }
 
@@ -172,26 +206,32 @@ class CategoryController extends _$CategoryController {
             .read(libraryDefaultCategoryProvider.notifier)
             .update(DBKeys.libraryDefaultCategory.initial);
       }
+      _show(_without(categoryId));
       return _localChange((catalog) async {
         await catalog.deleteCategory(name);
         await LocalPreferences.instance.forgetCategory(name);
       });
     }
-    final response = await AsyncValue.guard(
-      () => ref
-          .read(categoryRepositoryProvider)
-          .deleteCategory(categoryId: categoryId),
-    );
-    ref.invalidateSelf();
-    return response;
+    final repository = ref.read(categoryRepositoryProvider);
+    _show(_without(categoryId));
+    return _send(() => repository.deleteCategory(categoryId: categoryId));
   }
+
+  static List<CategoryDto> Function(List<CategoryDto>) _without(int id) =>
+      (now) => [
+        for (final category in now)
+          if (category.id != id) category,
+      ];
 
   Future<AsyncValue<void>> editCategory(
     int categoryId,
     CategoryUpdate category,
   ) async {
     final defaultId = ref.read(settledDefaultCategoryIdProvider);
-    if (defaultId == null || categoryId == defaultId) {
+    // Default keeps its name and place; updates and downloads can still skip
+    // it.
+    final named = category.name != null || category.$default != null;
+    if (defaultId == null || named && categoryId == defaultId) {
       return AsyncError(
         StateError('Category cannot be modified'),
         StackTrace.current,
@@ -215,25 +255,39 @@ class CategoryController extends _$CategoryController {
       // so sync records each step.
       return _localChange((catalog) async {
         await catalog.createCategory(to);
-        for (final series in await catalog.list()) {
-          if (!series.categories.contains(from)) continue;
-          await catalog.setCategories(series.id, [
-            for (final name in series.categories) name == from ? to : name,
-          ]);
-        }
+        await catalog.setCategoriesOf({
+          for (final series in await catalog.list())
+            if (series.categories.contains(from))
+              series.id: [
+                for (final name in series.categories) name == from ? to : name,
+              ],
+        });
         await catalog.deleteCategory(from);
         await LocalPreferences.instance.renameCategory(from, to);
       });
     }
     final categoryRepository = ref.read(categoryRepositoryProvider);
-    final response = await AsyncValue.guard(
+    _show(
+      (now) => [
+        for (final row in now)
+          row.id == categoryId
+              ? row.copyWith(
+                  name: category.name ?? row.name,
+                  defaultCategory: category.$default ?? row.defaultCategory,
+                  includeInUpdate:
+                      category.includeInUpdate ?? row.includeInUpdate,
+                  includeInDownload:
+                      category.includeInDownload ?? row.includeInDownload,
+                )
+              : row,
+      ],
+    );
+    return _send(
       () => categoryRepository.editCategory(
         categoryId: categoryId,
         category: category,
       ),
     );
-    ref.invalidateSelf();
-    return response;
   }
 
   Future<AsyncValue<void>> createCategory(CategoryCreate category) async {
@@ -250,11 +304,7 @@ class CategoryController extends _$CategoryController {
       return response;
     }
     final categoryRepository = ref.read(categoryRepositoryProvider);
-    final response = await AsyncValue.guard(
-      () => categoryRepository.createCategory(category: category),
-    );
-    ref.invalidateSelf();
-    return response;
+    return _send(() => categoryRepository.createCategory(category: category));
   }
 
   Future<AsyncValue<void>> reorderCategory(int categoryId, int position) async {
@@ -281,13 +331,13 @@ class CategoryController extends _$CategoryController {
         (_) => LocalPreferences.instance.setCategoryOrder(names, dragged: true),
       );
     }
-    final response = await AsyncValue.guard(
-      () => ref
-          .read(categoryRepositoryProvider)
-          .reorderCategory(categoryId: categoryId, position: position),
+    final repository = ref.read(categoryRepositoryProvider);
+    return _send(
+      () => repository.reorderCategory(
+        categoryId: categoryId,
+        position: position,
+      ),
     );
-    ref.invalidateSelf();
-    return response;
   }
 
   /// Sets server visibility online; offline changes affect only the device mirror until reconnect.
@@ -295,6 +345,12 @@ class CategoryController extends _$CategoryController {
     int categoryId,
     bool hidden,
   ) async {
+    _show(
+      (now) => [
+        for (final row in now)
+          row.id == categoryId ? row.withHidden(hidden) : row,
+      ],
+    );
     if (ref.read(localLibraryActiveProvider)) {
       final name = categoryId == ref.read(settledDefaultCategoryIdProvider)
           ? LocalPreferences.defaultCategoryKey
@@ -310,8 +366,8 @@ class CategoryController extends _$CategoryController {
     // Capture dependencies before awaits because this provider auto-disposes.
     final repo = ref.read(categoryRepositoryProvider);
     final offlineDb = ref.read(offlineReadDatabaseProvider);
-    final response = await AsyncValue.guard<CategoryVisibilityOutcome>(
-      () async {
+    return _send(() async {
+      try {
         hidden
             ? await repo.setCategoryMeta(
                 categoryId: categoryId,
@@ -323,22 +379,20 @@ class CategoryController extends _$CategoryController {
                 key: kCategoryHiddenMetaKey,
               );
         return CategoryVisibilityOutcome.synced;
-      },
-    );
-    // Unwrap OperationMessageException before classifying connection errors.
-    if (response case AsyncError(:final error)
-        when isConnectionError(
+      } catch (error) {
+        // Unwrap OperationMessageException before classifying connection
+        // errors. An unsynced category has no mirror row; report failure if
+        // the change cannot persist.
+        if (isConnectionError(
               error is OperationMessageException ? error.exception : error,
             ) &&
-            offlineDb != null) {
-      // An unsynced category has no mirror row; report failure if the change cannot persist.
-      if (await offlineDb.setCategoryHidden(categoryId, hidden)) {
-        ref.invalidateSelf();
-        return const AsyncData(CategoryVisibilityOutcome.deviceOnly);
+            offlineDb != null &&
+            await offlineDb.setCategoryHidden(categoryId, hidden)) {
+          return CategoryVisibilityOutcome.deviceOnly;
+        }
+        rethrow;
       }
-    }
-    ref.invalidateSelf();
-    return response;
+    });
   }
 }
 

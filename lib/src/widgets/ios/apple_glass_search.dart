@@ -231,7 +231,7 @@ class _AppleGlassSearchControlState extends State<AppleGlassSearchControl> {
   @override
   Widget build(BuildContext context) {
     final height =
-        MediaQuery.textScalerOf(context).scale(17).clamp(17.0, 64.0) +
+        MediaQuery.textScalerOf(context).scale(17).clamp(17.0, 28.0) +
         (AppleGlassSearchControl.height - 17);
     final view = SizedBox(
       height: widget.onOpen != null ? AppleGlassSearchControl.height : height,

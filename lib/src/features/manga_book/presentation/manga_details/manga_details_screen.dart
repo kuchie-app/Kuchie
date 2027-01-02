@@ -496,7 +496,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
                 onSelected: () =>
                     unawaited(removeFromLibraryAsked(context, mangaId)),
               ),
-            if (data != null)
+            if (data != null && !isImportedFile(ref.read, mangaId))
               AppleGlassToolbarMenuItem(
                 id: 'web-view',
                 title: localText(context, 'Open in WebView', 'Buka di WebView'),

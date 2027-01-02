@@ -49,10 +49,13 @@ TextStyle coverBadgeText(Color color) => TextStyle(
 /// Inverse line-height multiplier keeps the emoji line box exactly one strip tall.
 const double _kFlagFontRatio = .7;
 
+/// How far a strip grows with the text size, and its digits with it.
+const double _kMostTextScale = 1.4;
+
 double _stripHeight(BuildContext context) {
   final ratio = (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(
     1.0,
-    1.4,
+    _kMostTextScale,
   );
   return 20 * ratio;
 }
@@ -266,13 +269,26 @@ class MangaBadgesRow extends ConsumerWidget {
 
 _Segment _textSegment(String text, Color background, Color foreground) => (
   decoration: BoxDecoration(color: background),
-  child: Text(
-    text,
-    textAlign: TextAlign.center,
-    style: coverBadgeText(foreground),
-  ),
+  child: _BadgeText(text, foreground),
   fill: false,
 );
+
+class _BadgeText extends StatelessWidget {
+  const _BadgeText(this.text, this.color);
+
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    textAlign: TextAlign.center,
+    style: coverBadgeText(color),
+    textScaler: MediaQuery.textScalerOf(
+      context,
+    ).clamp(maxScaleFactor: _kMostTextScale),
+  );
+}
 
 _Segment _sourcesSegment(int count, ColorScheme scheme, double height) => (
   decoration: BoxDecoration(color: scheme.inverseSurface),
@@ -285,7 +301,7 @@ _Segment _sourcesSegment(int count, ColorScheme scheme, double height) => (
         size: height * .6,
       ),
       const SizedBox(width: 3),
-      Text('$count', style: coverBadgeText(scheme.onInverseSurface)),
+      _BadgeText('$count', scheme.onInverseSurface),
     ],
   ),
   fill: false,

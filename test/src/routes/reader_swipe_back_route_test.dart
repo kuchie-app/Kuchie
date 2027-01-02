@@ -5,12 +5,17 @@ import 'package:material_ui/material_ui.dart';
 void main() {
   late ReaderSwipeBackRoute<void> route;
 
-  Future<void> openReader(WidgetTester tester) async {
+  Future<void> openReader(
+    WidgetTester tester, {
+    TextDirection direction = TextDirection.ltr,
+  }) async {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
+        builder: (_, child) =>
+            Directionality(textDirection: direction, child: child!),
         home: Builder(
           builder: (context) => Scaffold(
             body: Center(
@@ -47,6 +52,21 @@ void main() {
     // Mid-swipe the series page shows behind the reader.
     expect(find.text('Series page'), findsOneWidget);
     expect(tester.getTopLeft(find.text('Reader')).dx, greaterThan(200));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(find.text('Reader'), findsNothing);
+  });
+
+  testWidgets('a language read from the right swipes from the right', (
+    tester,
+  ) async {
+    await openReader(tester, direction: TextDirection.rtl);
+    final gesture = await tester.startGesture(const Offset(395, 400));
+    for (var i = 0; i < 25; i++) {
+      await gesture.moveBy(const Offset(-10, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(tester.getTopRight(find.text('Reader')).dx, lessThan(200));
     await gesture.up();
     await tester.pumpAndSettle();
     expect(find.text('Reader'), findsNothing);

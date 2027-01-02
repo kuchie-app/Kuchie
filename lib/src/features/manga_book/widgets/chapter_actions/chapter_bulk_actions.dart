@@ -546,11 +546,16 @@ bool areImportedFiles(WidgetRef ref, List<ChapterDto> chapters) =>
       for (final chapter in chapters) chapter.mangaId,
     }.every((id) => isImportedFile(ref.read, id));
 
+/// Whether deleting [chapters] touches this device alone: it holds the
+/// files in Local mode, and imported ones always.
+bool _savedHereOnly(WidgetRef ref, List<ChapterDto> chapters) =>
+    ref.read(localLibraryActiveProvider) || areImportedFiles(ref, chapters);
+
 String deleteChaptersLabel(
   BuildContext context,
   WidgetRef ref,
   List<ChapterDto> chapters,
-) => areImportedFiles(ref, chapters)
+) => _savedHereOnly(ref, chapters)
     ? context.l10n.removeFromDevice
     : context.l10n.deleteFromServer;
 
@@ -731,7 +736,7 @@ Future<bool> deleteChaptersFromServerWithConfirm({
   if (!context.mounted || !current()) return false;
   final ok = await confirmAction(
     context,
-    title: areImportedFiles(ref, chapters)
+    title: _savedHereOnly(ref, chapters)
         ? context.l10n.removeFromDevice
         : context.l10n.deleteServerDownloads,
     message: [

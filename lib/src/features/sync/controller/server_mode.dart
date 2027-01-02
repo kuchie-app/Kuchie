@@ -235,6 +235,10 @@ class ServerAwayWatcher {
     unawaited(check());
   }
 
+  /// The last check got an answer that asks for a sign-in: not away, only
+  /// closed.
+  bool signInNeeded = false;
+
   /// Whether a wanted server answers now. Asked while a check runs, its
   /// answer counts.
   Future<bool> check() {
@@ -268,8 +272,9 @@ class ServerAwayWatcher {
       _askedAgain = Timer(const Duration(minutes: 1), () {});
       _ref.read(serverUnreachableProvider.notifier).set(false);
     }
+    signInNeeded = found == _Away.refused;
     mode.setAway(away);
-    if (found == _Away.refused) {
+    if (signInNeeded) {
       unawaited(
         _ref.read(authModeReconcilerProvider).reconcile(authFailure: true),
       );

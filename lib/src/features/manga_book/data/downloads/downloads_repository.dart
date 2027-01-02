@@ -104,6 +104,13 @@ class DownloadsRepository {
         .getData((data) {}),
   );
 
+  /// Takes every one of [chapterIds] out of the queue in one request.
+  Future<void> removeChaptersFromDownloadQueue(List<int> chapterIds) =>
+      permissions.run(
+        Enum$UserPermission.DOWNLOAD_CHAPTERS,
+        () => _dequeue(client, chapterIds),
+      );
+
   Future<DownloadStatusDto?> reorderDownload(int chapterId, int to) =>
       permissions.run(
         Enum$UserPermission.DOWNLOAD_CHAPTERS,
@@ -150,16 +157,18 @@ Future<void> cancelQueuedDownloadsForManga(
         item.chapter.id,
   ];
   if (ids.isEmpty) return;
-  await client
-      .mutate$DequeueChapterDownloadsBatch(
-        Options$Mutation$DequeueChapterDownloadsBatch(
-          variables: Variables$Mutation$DequeueChapterDownloadsBatch(
-            input: Input$DequeueChapterDownloadsInput(ids: ids),
-          ),
-        ),
-      )
-      .getData((data) {});
+  await _dequeue(client, ids);
 }
+
+Future<void> _dequeue(GraphQLClient client, List<int> chapterIds) => client
+    .mutate$DequeueChapterDownloadsBatch(
+      Options$Mutation$DequeueChapterDownloadsBatch(
+        variables: Variables$Mutation$DequeueChapterDownloadsBatch(
+          input: Input$DequeueChapterDownloadsInput(ids: chapterIds),
+        ),
+      ),
+    )
+    .getData((data) {});
 
 @riverpod
 DownloadsRepository downloadsRepository(Ref ref) {

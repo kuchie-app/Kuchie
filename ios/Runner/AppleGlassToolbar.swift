@@ -77,6 +77,8 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
     super.init()
 
     container.isOpaque = false
+    // The buttons are 44 points high: larger text leaves room for two letters.
+    container.maximumContentSizeCategory = .extraExtraLarge
     surface.cornerConfiguration = .capsule()
     surface.translatesAutoresizingMaskIntoConstraints = false
     container.addSubview(surface)

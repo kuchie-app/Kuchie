@@ -58,16 +58,20 @@ recommendationSetup(Ref ref, int mangaId) async {
     return null;
   }
 
-  final trackers = await ref.watch(trackersProvider.future);
-  // Without trackers (always so in Local mode) there are no records to read.
-  final records = trackers.isEmpty
-      ? const <Fragment$TrackRecordDto>[]
-      : await ref.watch(mangaTrackRecordsProvider(mangaId: mangaId).future);
-  final nameById = {for (final t in trackers) t.id: t.name.toLowerCase()};
   final remoteIdByTracker = <String, String>{};
-  for (final rec in records) {
-    final name = nameById[rec.trackerId];
-    if (name != null) remoteIdByTracker[name] = rec.remoteId;
+  try {
+    final trackers = await ref.watch(trackersProvider.future);
+    // Without trackers (always so in Local mode) there are no records to read.
+    final records = trackers.isEmpty
+        ? const <Fragment$TrackRecordDto>[]
+        : await ref.watch(mangaTrackRecordsProvider(mangaId: mangaId).future);
+    final nameById = {for (final t in trackers) t.id: t.name.toLowerCase()};
+    for (final rec in records) {
+      final name = nameById[rec.trackerId];
+      if (name != null) remoteIdByTracker[name] = rec.remoteId;
+    }
+  } catch (_) {
+    // The title alone finds suggestions as well.
   }
 
   // Sources the user switched off are never asked.

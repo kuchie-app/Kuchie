@@ -75,6 +75,31 @@ void main() {
     expect(find.text('Lost'), findsOneWidget);
   });
 
+  testWidgets('3,000 series only here build only those in sight', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          unsyncedSeriesProvider.overrideWith(
+            (ref) async => [
+              for (var n = 0; n < 3000; n++)
+                UnsyncedSeries(_series('Lost $n'), UnsyncedReason.notOnServer),
+            ],
+          ),
+        ],
+        child: const MaterialApp(home: UnsyncedSeriesScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Lost 0'), findsOneWidget);
+    expect(
+      find.textContaining('Lost ', skipOffstage: false).evaluate().length,
+      lessThan(100),
+    );
+  });
+
   Future<SharedPreferences> pump(WidgetTester tester, Widget screen) async {
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(

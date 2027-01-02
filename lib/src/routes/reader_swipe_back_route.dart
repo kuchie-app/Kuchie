@@ -44,6 +44,7 @@ class ReaderSwipeBackRoute<T> extends PageRoute<T> {
     Animation<double> secondaryAnimation,
     Widget child,
   ) => SlideTransition(
+    textDirection: Directionality.maybeOf(context),
     position: Tween<Offset>(
       begin: const Offset(1, 0),
       end: Offset.zero,
@@ -92,6 +93,7 @@ class ReaderSwipeBackRoute<T> extends PageRoute<T> {
       valueListenable: _swiping,
       child: child,
       builder: (context, swiping, child) => SlideTransition(
+        textDirection: Directionality.maybeOf(context),
         position: swiping
             ? Tween<Offset>(
                 begin: const Offset(1, 0),
@@ -125,7 +127,7 @@ class ReaderSwipeBackRoute<T> extends PageRoute<T> {
     controller.value = (controller.value - fraction).clamp(0.0, 1.0);
   }
 
-  /// [velocity] is in screen widths per second, positive towards the right.
+  /// [velocity] is in screen widths per second, positive towards closing.
   void _endSwipe(double velocity) {
     final controller = this.controller!;
     final close = velocity > 1 || (velocity >= -1 && controller.value < .5);
@@ -206,7 +208,11 @@ class _SwipeBackEdge extends StatefulWidget {
 class _SwipeBackEdgeState extends State<_SwipeBackEdge> {
   bool _active = false;
 
-  double get _width => context.size?.width ?? 1;
+  /// The page's width, below zero where the language reads from the right:
+  /// the page under the reader moves that way there, and so does this.
+  double get _width =>
+      (context.size?.width ?? 1) *
+      (Directionality.maybeOf(context) == TextDirection.rtl ? -1 : 1);
 
   void _onStart(DragStartDetails details) {
     if (!widget.route._canSwipeBack) return;
@@ -242,12 +248,16 @@ class _SwipeBackEdgeState extends State<_SwipeBackEdge> {
           valueListenable: widget.route.swipeEnabled,
           builder: (context, enabled, edge) =>
               enabled ? edge! : const SizedBox.shrink(),
-          child: Positioned(
-            left: 0,
+          child: PositionedDirectional(
+            start: 0,
             // Below the top bar, so its back button stays fully tappable.
             top: padding.top + kToolbarHeight,
             bottom: 0,
-            width: kReaderSwipeBackEdge + padding.left,
+            width:
+                kReaderSwipeBackEdge +
+                (Directionality.maybeOf(context) == TextDirection.rtl
+                    ? padding.right
+                    : padding.left),
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               dragStartBehavior: DragStartBehavior.down,

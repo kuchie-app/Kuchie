@@ -712,9 +712,28 @@ class SettingsGroupCard extends StatelessWidget {
     required this.children,
     this.inset,
     this.radius = 26,
+    this.goesOn = false,
+    this.carriesOn = false,
   });
 
+  /// The group's [rows] in cards of 30 that read as one, for a list that can
+  /// hold thousands: the page then builds only those in view.
+  static List<Widget> parts(List<Widget> rows) => [
+    for (var i = 0; i < rows.length; i += 30)
+      SettingsGroupCard(
+        carriesOn: i > 0,
+        goesOn: i + 30 < rows.length,
+        children: rows.sublist(i, math.min(i + 30, rows.length)),
+      ),
+  ];
+
   final List<Widget> children;
+
+  /// More of the group follows in the next card.
+  final bool goesOn;
+
+  /// The group began in the card before.
+  final bool carriesOn;
 
   /// Room at each side. Null is a settings page's own; a page that already has
   /// side margins passes 0.
@@ -738,13 +757,16 @@ class SettingsGroupCard extends StatelessWidget {
         child: Column(
           spacing: 2,
           children: [
+            if (carriesOn) const SizedBox.shrink(),
             for (final (i, child) in children.indexed)
               Material(
                 color: theme.colorScheme.surfaceContainer,
                 clipBehavior: Clip.antiAlias,
                 borderRadius: BorderRadius.vertical(
-                  top: Radius.circular(i == 0 ? 20 : 4),
-                  bottom: Radius.circular(i == children.length - 1 ? 20 : 4),
+                  top: Radius.circular(i == 0 && !carriesOn ? 20 : 4),
+                  bottom: Radius.circular(
+                    i == children.length - 1 && !goesOn ? 20 : 4,
+                  ),
                 ),
                 child: child,
               ),
@@ -754,7 +776,7 @@ class SettingsGroupCard extends StatelessWidget {
     }
     final rows = <Widget>[];
     for (var i = 0; i < children.length; i++) {
-      if (i > 0) {
+      if (i > 0 || carriesOn) {
         rows.add(
           ios
               ? Divider(
@@ -781,7 +803,10 @@ class SettingsGroupCard extends StatelessWidget {
         // iOS groups: rounder, and no outline.
         shape: ios
             ? RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(radius),
+                borderRadius: BorderRadius.vertical(
+                  top: Radius.circular(carriesOn ? 0 : radius),
+                  bottom: Radius.circular(goesOn ? 0 : radius),
+                ),
               )
             : null,
         child: ios

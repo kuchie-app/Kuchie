@@ -591,7 +591,9 @@ class MangaDescription extends HookConsumerWidget {
                       onPressed: toggleLibrary,
                     ),
                     tracking,
-                    _WebViewButton(manga: manga, horizontal: compactGlass),
+                    // A file came from no site.
+                    if (!isImportedFile(ref.watch, manga.id))
+                      _WebViewButton(manga: manga, horizontal: compactGlass),
                   ];
                   return Padding(
                     padding:
@@ -685,7 +687,8 @@ class MangaDescription extends HookConsumerWidget {
                                           label: context.l10n.migrate,
                                         ),
                                       ),
-                                      if (webSources.isEmpty)
+                                      if (webSources.isEmpty &&
+                                          !isImportedFile(ref.read, manga.id))
                                         PopupMenuItem(
                                           value: 'web',
                                           child: ChapterMenuRow(

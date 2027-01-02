@@ -106,6 +106,10 @@ void main() {
     away.read(serverModeProvider.notifier).setAway(true);
     expect(await disconnect.serverChapters(), isNull);
     expect(asked, 0);
+    // One that wants a sign-in isn't out of reach; it has nothing to offer.
+    away.read(serverAwayWatcherProvider).signInNeeded = true;
+    expect(await disconnect.serverChapters(), isEmpty);
+    expect(asked, 0);
     away.read(serverModeProvider.notifier).setAway(false);
     await expectLater(disconnect.serverChapters(), throwsA(anything));
     expect(asked, 1);

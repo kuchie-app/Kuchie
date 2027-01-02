@@ -599,7 +599,8 @@ class CategoryMangaList extends HookConsumerWidget {
                             return;
                           }
                           clear();
-                          refresh();
+                          // The other one refreshes once it has saved.
+                          if (single) refresh();
                         },
                   onCombine:
                       files && !localMode ||

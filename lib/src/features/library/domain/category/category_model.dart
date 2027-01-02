@@ -19,4 +19,16 @@ extension CategoryHiddenX on CategoryDto {
   bool get isHidden => meta.any(
         (m) => m.key == kCategoryHiddenMetaKey && m.value == 'true',
       );
+
+  CategoryDto withHidden(bool hidden) => copyWith(
+        meta: [
+          for (final m in meta)
+            if (m.key != kCategoryHiddenMetaKey) m,
+          if (hidden)
+            Fragment$CategoryDto$meta(
+              key: kCategoryHiddenMetaKey,
+              value: 'true',
+            ),
+        ],
+      );
 }

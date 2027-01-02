@@ -621,8 +621,11 @@ class MangaPreferredScanlators extends _$MangaPreferredScanlators {
     return meta?.effectivePreferredScanlators ?? const [];
   }
 
-  /// Returns false on write failure so the dialog can remain open.
+  /// Shows [groups] at once. False when saving failed; the list then reads as
+  /// it was.
   Future<bool> setPreference(List<String> groups) async {
+    final before = state;
+    state = groups;
     final repo = ref.read(mangaBookRepositoryProvider);
     final result = await AsyncValue.guard(() async {
       await repo.patchMangaMeta(
@@ -637,7 +640,10 @@ class MangaPreferredScanlators extends _$MangaPreferredScanlators {
         value: groups.isNotEmpty ? groups.first : MangaMetaKeys.scanlator.key,
       );
     });
-    if (result.hasError) return false;
+    if (result.hasError) {
+      if (ref.mounted) state = before;
+      return false;
+    }
     try {
       if (ref.mounted) {
         state = groups;

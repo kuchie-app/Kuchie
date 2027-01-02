@@ -3,7 +3,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Every page under More lets its rows go on up behind the bar and fade out
-/// there (`ScrollUnderScaffold`), or under controls that stay (`ListTopFade`).
+/// there (`ScrollUnderScaffold`), or under controls that stay (`ListTopFade`,
+/// which `DownloadsPageBody` holds for both Downloads pages).
 void main() {
   const folders = [
     'about',
@@ -33,6 +34,7 @@ void main() {
 
   test('no page under More cuts its rows off at the bar', () {
     final plain = RegExp(r'(?<![A-Za-z])Scaffold\(');
+    final fades = RegExp(r'(ListTopFade|DownloadsPageBody)\(');
     final cut = [
       for (final folder in folders)
         for (final file in Directory(
@@ -41,7 +43,7 @@ void main() {
           if (file.path.endsWith('.dart') &&
               !without.containsKey(file.uri.pathSegments.last))
             if (file.readAsStringSync() case final source
-                when source.contains(plain) && !source.contains('ListTopFade('))
+                when source.contains(plain) && !source.contains(fades))
               file.path,
     ];
     expect(cut, isEmpty);

@@ -13,6 +13,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/toast/toast.dart';
+import '../../../../../utils/motion/after_transition.dart';
 import '../../../../history/presentation/history_controller.dart';
 import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../local_collection/data/local_manga_book_repository.dart';
@@ -171,7 +172,33 @@ class ReaderProgress {
   /// away reads nothing more.
   Future<void> close() {
     _closed = true;
-    return flush();
+    final saving = flush();
+    _showPlaces(saving);
+    return saving;
+  }
+
+  /// Once the reader has slid away the series page and Updates show where
+  /// each chapter was left, while [saving] may still wait for the server.
+  void _showPlaces(Future<void> saving) {
+    if (!_ref.context.mounted) return;
+    final marks = <int, ChapterMarks>{};
+    final series = <int>{};
+    for (final id in _pages.keys) {
+      final chapter = _recent.left(id);
+      if (chapter == null) continue;
+      series.add(chapter.mangaId);
+      marks[id] = (
+        isRead: chapter.user.isRead ? true : null,
+        lastPageRead: chapter.user.lastPageRead,
+        isBookmarked: null,
+      );
+    }
+    if (marks.isEmpty) return;
+    final shown = _ref.read(shownMarksProvider.notifier);
+    runAfterAnimations(() {
+      final change = shown.show(series, marks);
+      saving.whenComplete(() => shown.saved(change)).ignore();
+    });
   }
 
   /// Keeps the chapter as it is left, so opened again it shows its page

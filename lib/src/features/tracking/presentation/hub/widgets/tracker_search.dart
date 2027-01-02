@@ -221,6 +221,8 @@ class _TrackSearchResultTile extends StatelessWidget {
                 width: 56,
                 height: 80,
                 fit: BoxFit.cover,
+                cacheWidth: (56 * MediaQuery.devicePixelRatioOf(context))
+                    .round(),
                 errorBuilder: (_, _, _) => Container(
                   width: 56,
                   height: 80,

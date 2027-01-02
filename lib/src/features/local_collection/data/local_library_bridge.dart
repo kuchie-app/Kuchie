@@ -666,12 +666,13 @@ Future<void> updateLocalSeriesCategories(
   };
   final add = {for (final id in addTo) ?names[id]};
   final remove = {for (final id in removeFrom) ?names[id]};
-  for (final id in ids) {
-    final series = index.series[id];
-    if (series == null) continue;
-    final next = {...series.categories, ...add}..removeAll(remove);
-    await services.catalog.setCategories(series.id, next.toList());
-  }
+  await services.catalog.setCategoriesOf({
+    for (final id in ids)
+      if (index.series[id] case final series?)
+        series.id: [
+          ...{...series.categories, ...add}..removeAll(remove),
+        ],
+  });
 }
 
 /// Marks every chapter of [series] read or unread: those saved here and,

@@ -24,8 +24,11 @@ class AsyncElevatedButton extends HookWidget {
           ? null
           : () async {
               isLoading.value = true;
-              await onPressed?.call();
-              isLoading.value = false;
+              try {
+                await onPressed?.call();
+              } finally {
+                if (context.mounted) isLoading.value = false;
+              }
             },
       label: child,
     );

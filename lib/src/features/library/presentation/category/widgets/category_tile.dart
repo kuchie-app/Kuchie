@@ -11,7 +11,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
-import '../../../../../utils/network/graphql_errors.dart';
 import '../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../../widgets/popup_widgets/pop_button.dart';
 import '../../../../settings/widgets/settings_group_card/settings_group_card.dart';
@@ -81,9 +80,15 @@ class CategoryTile extends HookConsumerWidget {
                           context: context,
                           builder: (context) => EditCategoryDialog(
                             category: category,
-                            editCategory: (updated) => ref
-                                .read(categoryControllerProvider.notifier)
-                                .editCategory(category.id, updated),
+                            editCategory: (updated) async {
+                              final toast = ref.read(toastProvider);
+                              final result = await ref
+                                  .read(categoryControllerProvider.notifier)
+                                  .editCategory(category.id, updated);
+                              if (result case AsyncError(:final error)) {
+                                toast?.showServerError(error);
+                              }
+                            },
                           ),
                           animationStyle: context.motionStyle,
                         ),
@@ -97,29 +102,19 @@ class CategoryTile extends HookConsumerWidget {
                       : context.l10n.hideCategory,
                   // Offline visibility changes affect only the device mirror until the next server sync.
                   onPressed: () async {
+                    final toast = ref.read(toastProvider);
+                    final deviceOnly =
+                        context.l10n.categoryVisibilityDeviceOnly;
                     final result = await ref
                         .read(categoryControllerProvider.notifier)
                         .setHidden(category.id, !isHidden);
-                    if (!context.mounted) return;
                     switch (result) {
                       case AsyncData(
                         value: CategoryVisibilityOutcome.deviceOnly,
                       ):
-                        ref
-                            .read(toastProvider)
-                            ?.show(context.l10n.categoryVisibilityDeviceOnly);
+                        toast?.show(deviceOnly);
                       case AsyncError(:final error):
-                        ref
-                            .read(toastProvider)
-                            ?.showError(
-                              isConnectionError(
-                                    error is OperationMessageException
-                                        ? error.exception
-                                        : error,
-                                  )
-                                  ? context.l10n.needsServerConnection
-                                  : context.l10n.errorSomethingWentWrong,
-                            );
+                        toast?.showServerError(error);
                       default:
                     }
                   },
@@ -145,28 +140,17 @@ class CategoryTile extends HookConsumerWidget {
                               const PopButton(),
                               ElevatedButton(
                                 onPressed: () async {
+                                  // The row goes at once, so it can't say why
+                                  // deleting failed.
+                                  final toast = ref.read(toastProvider);
+                                  final controller = ref.read(
+                                    categoryControllerProvider.notifier,
+                                  );
                                   Navigator.pop(dialogContext);
-                                  final result = await ref
-                                      .read(categoryControllerProvider.notifier)
+                                  final result = await controller
                                       .deleteCategory(category.id);
-                                  // The dialog is closed; use the still-mounted tile context.
-                                  if (result is AsyncError && context.mounted) {
-                                    final error = result.error;
-                                    final cause =
-                                        error is OperationMessageException
-                                        ? error.exception
-                                        : error;
-                                    ref
-                                        .read(toastProvider)
-                                        ?.showError(
-                                          isConnectionError(cause)
-                                              ? context
-                                                    .l10n
-                                                    .needsServerConnection
-                                              : context
-                                                    .l10n
-                                                    .errorSomethingWentWrong,
-                                        );
+                                  if (result case AsyncError(:final error)) {
+                                    toast?.showServerError(error);
                                   }
                                 },
                                 child: Text(dialogContext.l10n.delete),

@@ -7,6 +7,7 @@ import '../../../utils/misc/toast/toast.dart';
 import '../../../widgets/popup_widgets/app_dialog.dart';
 import '../../local_collection/presentation/local_ui.dart';
 import '../controller/sync_disconnect.dart';
+import '../data/suwayomi/suwayomi_reachability.dart';
 
 /// Disconnect, with the optional step of saving the server's chapters here
 /// first (design 3.6). Returns whether sync was turned off (or will be,
@@ -17,7 +18,10 @@ Future<bool> showDisconnectDialog(BuildContext context) async {
     listen: false,
   ).read(syncDisconnectProvider);
   final kept = disconnect.serverChapters().catchError(
-    (Object _) => null as List<ServerKeptChapter>?,
+    // Signed out, it has nothing to offer, but it isn't out of reach.
+    (Object error) => isSyncAuthFailure(error)
+        ? const <ServerKeptChapter>[]
+        : null as List<ServerKeptChapter>?,
   );
   final choice = await showAppDialog<_Choice>(
     context: context,

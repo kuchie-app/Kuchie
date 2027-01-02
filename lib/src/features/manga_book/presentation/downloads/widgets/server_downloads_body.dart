@@ -245,61 +245,73 @@ class ServerDownloadsBody extends HookConsumerWidget {
       return groups;
     }
 
-    Widget desktopGroups(List<int> ids) {
-      final groups = groupBySource(ids);
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final group in groups.entries) ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                8,
-                16,
-                8,
-                8,
-              ).onDesktopPageLine(context),
-              child: Row(
-                children: [
-                  Text(
-                    sources
-                            ?.where((source) => source.id == group.key)
-                            .firstOrNull
-                            ?.name ??
-                        context.l10n.unknownSource,
-                    style: context.textTheme.titleSmall,
-                  ),
-                  const SizedBox(width: 12),
-                  Text(
-                    '${group.value.length}',
-                    style: TextStyle(
-                      color: context.theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
+    // Rows are built as they scroll into view: a queue can hold thousands.
+    Widget queueRows(List<int> ids, {required bool canMove}) =>
+        SliverReorderableList(
+          itemCount: ids.length,
+          itemBuilder: (context, index) => queueTile(ids[index], index),
+          proxyDecorator: (child, _, animation) => AnimatedBuilder(
+            animation: animation,
+            child: child,
+            builder: (_, child) => Material(
+              elevation: 6 * Curves.easeInOut.transform(animation.value),
+              child: child,
             ),
-            ReorderableListView.builder(
-              buildDefaultDragHandles: false,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: group.value.length,
-              itemBuilder: (context, index) =>
-                  queueTile(group.value[index], index),
-              onReorderItem: !canDownload || selecting
-                  ? (_, _) {}
-                  : (oldIndex, newIndex) {
-                      final target = newIndex >= group.value.length
-                          ? downloadsChapterIds.length
-                          : downloadsChapterIds.indexOf(group.value[newIndex]);
-                      ref
-                          .read(downloadsMapProvider.notifier)
-                          .reorder(group.value[oldIndex], target);
-                    },
+          ),
+          onReorderItem: !canMove
+              ? (_, _) {}
+              : (oldIndex, newIndex) {
+                  final target = newIndex >= ids.length
+                      ? downloadsChapterIds.length
+                      : downloadsChapterIds.indexOf(ids[newIndex]);
+                  ref
+                      .read(downloadsMapProvider.notifier)
+                      .reorder(ids[oldIndex], target);
+                },
+        );
+
+    List<Widget> desktopGroups(List<int> ids) => [
+      for (final group in groupBySource(ids).entries) ...[
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              8,
+              16,
+              8,
+              8,
+            ).onDesktopPageLine(context),
+            child: Row(
+              children: [
+                Text(
+                  sources
+                          ?.where((source) => source.id == group.key)
+                          .firstOrNull
+                          ?.name ??
+                      context.l10n.unknownSource,
+                  style: context.textTheme.titleSmall,
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  '${group.value.length}',
+                  style: TextStyle(
+                    color: context.theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ),
-          ],
-        ],
-      );
-    }
+          ),
+        ),
+        queueRows(group.value, canMove: canDownload && !selecting),
+      ],
+    ];
+    Widget foreignHeader() => SliverToBoxAdapter(
+      child: FluentExpansionTile(
+        initiallyExpanded: foreignExpanded.value,
+        onExpansionChanged: (expanded) => foreignExpanded.value = expanded,
+        title: Text('${context.l10n.notInYourLibrary} (${foreignIds.length})'),
+        children: const [],
+      ),
+    );
 
     if (desktop) {
       for (final ids in [
@@ -338,72 +350,81 @@ class ServerDownloadsBody extends HookConsumerWidget {
             return DesktopCentredColumn(
               child: RefreshIndicator(
                 onRefresh: onRefresh,
-                child: SingleChildScrollView(
+                child: CustomScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(0, 8, 16, 24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (denied)
-                        ListTile(
-                          subtitle: Text(context.l10n.accountPermissionDenied),
-                        ),
-                      if (selecting)
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(children: [...leading, ...desktopActions]),
-                        )
-                      else
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 8,
-                          ).onDesktopPageLine(context),
-                          child: Row(
-                            children: [
-                              Text(
-                                context.l10n.downloadsQueue,
-                                style: context.textTheme.titleMedium,
-                              ),
-                              const SizedBox(width: 8),
-                              DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: context
-                                      .theme
-                                      .colorScheme
-                                      .secondaryContainer,
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 7,
-                                    vertical: 1,
+                  slivers: [
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(0, 8, 16, 24),
+                      sliver: SliverMainAxisGroup(
+                        slivers: [
+                          SliverToBoxAdapter(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (denied)
+                                  ListTile(
+                                    subtitle: Text(
+                                      context.l10n.accountPermissionDenied,
+                                    ),
                                   ),
-                                  child: Text(
-                                    '$downloadsCount',
-                                    style: context.textTheme.labelSmall,
+                                if (selecting)
+                                  SingleChildScrollView(
+                                    scrollDirection: Axis.horizontal,
+                                    child: Row(
+                                      children: [...leading, ...desktopActions],
+                                    ),
+                                  )
+                                else
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 8,
+                                    ).onDesktopPageLine(context),
+                                    child: Row(
+                                      children: [
+                                        Text(
+                                          context.l10n.downloadsQueue,
+                                          style: context.textTheme.titleMedium,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            color: context
+                                                .theme
+                                                .colorScheme
+                                                .secondaryContainer,
+                                            borderRadius: BorderRadius.circular(
+                                              12,
+                                            ),
+                                          ),
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 7,
+                                              vertical: 1,
+                                            ),
+                                            child: Text(
+                                              '$downloadsCount',
+                                              style:
+                                                  context.textTheme.labelSmall,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                              ),
-                            ],
+                                if (manageAll) const OnlyMyDownloadsTile(),
+                                ?pausedStatus,
+                              ],
+                            ),
                           ),
-                        ),
-                      if (manageAll) const OnlyMyDownloadsTile(),
-                      ?pausedStatus,
-                      desktopGroups(grouped ? mineIds : visibleIds),
-                      if (grouped)
-                        FluentExpansionTile(
-                          initiallyExpanded: foreignExpanded.value,
-                          onExpansionChanged: (expanded) =>
-                              foreignExpanded.value = expanded,
-                          title: Text(
-                            '${context.l10n.notInYourLibrary} '
-                            '(${foreignIds.length})',
-                          ),
-                          children: [desktopGroups(foreignIds)],
-                        ),
-                    ],
-                  ),
+                          ...desktopGroups(grouped ? mineIds : visibleIds),
+                          if (grouped) foreignHeader(),
+                          if (grouped && foreignExpanded.value)
+                            ...desktopGroups(foreignIds),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
             );
@@ -453,54 +474,40 @@ class ServerDownloadsBody extends HookConsumerWidget {
           return RefreshIndicator(
             onRefresh: onRefresh,
             edgeOffset: headerInset,
-            child: SingleChildScrollView(
-              padding: EdgeInsets.only(top: headerInset, bottom: endRoom),
+            child: CustomScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _header(
-                    context,
-                    denied,
-                    manageAll,
-                    downloadsCount,
-                    pausedStatus,
-                  ),
-                  const Divider(height: 1),
-                  ReorderableListView.builder(
-                    buildDefaultDragHandles: false,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    onReorderItem: !canDownload
-                        ? (_, _) {}
-                        : (oldIndex, newIndex) {
-                            final target = newIndex >= mineIds.length
-                                ? downloadsChapterIds.length
-                                : downloadsChapterIds.indexOf(
-                                    mineIds[newIndex],
-                                  );
-                            ref
-                                .read(downloadsMapProvider.notifier)
-                                .reorder(mineIds[oldIndex], target);
-                          },
-                    itemBuilder: (context, index) =>
-                        queueTile(mineIds[index], index),
-                    itemCount: mineIds.length,
-                  ),
-                  FluentExpansionTile(
-                    initiallyExpanded: foreignExpanded.value,
-                    onExpansionChanged: (expanded) =>
-                        foreignExpanded.value = expanded,
-                    title: Text(
-                      '${context.l10n.notInYourLibrary} (${foreignIds.length})',
-                    ),
-                    children: [
-                      for (var index = 0; index < foreignIds.length; index++)
-                        queueTile(foreignIds[index], index),
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.only(top: headerInset, bottom: endRoom),
+                  sliver: SliverMainAxisGroup(
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _header(
+                              context,
+                              denied,
+                              manageAll,
+                              downloadsCount,
+                              pausedStatus,
+                            ),
+                            const Divider(height: 1),
+                          ],
+                        ),
+                      ),
+                      queueRows(mineIds, canMove: canDownload),
+                      foreignHeader(),
+                      if (foreignExpanded.value)
+                        SliverList.builder(
+                          itemCount: foreignIds.length,
+                          itemBuilder: (context, index) =>
+                              queueTile(foreignIds[index], index),
+                        ),
                     ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           );
         }

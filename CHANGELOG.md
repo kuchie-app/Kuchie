@@ -49,6 +49,8 @@ Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPho
 - Translating a page no longer closes Kuchie when iOS 16 or 17 can't read it, or when a word lies outside its speech bubble. Very long pages are read with less memory on devices with 2 or 3 GB.
 - A page that is still loading always shows its loading sign, and pages are loaded ahead.
 - A chapter opened again shows its page at once until Kuchie is closed, also with a slow server. Before, it waited until the server had answered. If another device has read on meanwhile, the reader goes to that page.
+- Closing the reader, the series page shows at once where you left off. Before, it waited until the server had saved it.
+- In right-to-left languages the reader slides in and out from the side iOS uses there.
 - In Local mode, the chapters read online last stay until Kuchie is closed, so opening one again downloads nothing. Before, only six did.
 - The reader's bars come and go lighter. Every tap made all their glass buttons anew; now they stay, and the chapter list opens sooner, also with a thousand chapters. They are made once the reader has slid in.
 - Keep screen on, rotation and brightness stay as set in the next chapter.
@@ -74,8 +76,10 @@ Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPho
 - While the reader's settings are open, the page stays as bright as it is and the bars make way, so a change shows at once.
 - The Custom theme uses exactly the colour you pick. Before, it was only a hint: white came out blue, and red pink. Where a colour can't be read on the page, such as white on white, only texts and icons take the nearest shade that can.
 - A new colour picker: drag through the shades, tap a ready colour or type a code such as FFF or FFFFFF, and see it in light and dark before saving.
+- The system's own menus and keyboard are dark or light as Kuchie is, also when the iPhone is set the other way. The theme row opens at the theme in use.
 - On iPhones with Liquid Glass, the floating tab bar gets a little smaller while a list scrolls down and grows back when it scrolls up. It stays large with Animations off.
 - Glass buttons, tabs and menus open without a hitch the first time: the system's icons for them are loaded in the background at the start, not while a page slides in.
+- With very large text, tabs, counts on covers, the search field, filter choices and the chapter button in the reader are no longer cut off. Downloads scrolls its top part when there is no room for both it and the queue, such as with the keyboard open.
 - Covers give way under the finger. The heart of a series and the reader's bookmark spring up with a light tick, and glass buttons that stand together react to the finger like single ones.
 
 ### Lists
@@ -104,6 +108,11 @@ Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPho
 - Adding a series to the library makes its heart bounce, with small hearts flying up from it. Lighter with light animations, and still when they are off.
 - The reader opens and closes like every other page: the page under it stays in sight and moves along, where the screen used to go black at once. A new chapter slides over the one before it, without the black either.
 - “No search results” stands at the same height in Sources, Extensions and Migrate. With the keyboard open, messages like it are in the middle of the room above it instead of under the title.
+- In Server mode, hiding, renaming and deleting categories, pinning and hiding sources, a source's settings, and removing or moving many downloads at once show right away. What the server refuses goes back with a notice.
+- The Default category can be left out of updates and automatic downloads. Kuchie showed the choice but never saved it.
+- A server's download queue and other long lists build only the rows in sight, so thousands of them open at once.
+- Notes show that they are being saved, and their page has the same back button as the others. Recommendations also load when a tracker can't be read.
+- An imported file has no WebView button, and deleting a chapter in Local mode no longer mentions a server.
 
 ## [2.6.0] - 2026-12-19
 

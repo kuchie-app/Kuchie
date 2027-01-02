@@ -113,6 +113,18 @@ final class AppleLiquidGlassTabBarFactory: NSObject, FlutterPlatformViewFactory 
           return
         }
         result(FlutterStandardTypedData(bytes: png))
+      case "followTheme":
+        // A light iPhone opened the system's own menus light for a moment
+        // over a dark Kuchie.
+        let style: UIUserInterfaceStyle = switch call.arguments as? String {
+        case "dark": .dark
+        case "light": .light
+        default: .unspecified
+        }
+        for scene in UIApplication.shared.connectedScenes {
+          (scene as? UIWindowScene)?.windows.forEach { $0.overrideUserInterfaceStyle = style }
+        }
+        result(nil)
       case "lowPowerMode":
         // Animations go light while the battery saver is on.
         result(ProcessInfo.processInfo.isLowPowerModeEnabled)

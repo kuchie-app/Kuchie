@@ -77,6 +77,16 @@ jobs:
       - name: Check that extensions can still extend the shared libraries
         run: tool/qa/check_release_apk.py build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
 
+      # To try on phones before a release. The debug key signs it, so it can't
+      # replace the released app.
+      - name: Keep the APK for three days
+        uses: actions/upload-artifact@v4
+        with:
+          name: kuchie-android-test
+          path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          retention-days: 3
+          compression-level: 0
+
       # Here because this job already has JDK 21.
       - name: Extension runtime for iPhone
         run: tool/qa/check_extension_runtime.sh

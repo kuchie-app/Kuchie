@@ -178,4 +178,21 @@ void main() {
       );
     },
   );
+
+  test('trackers that cannot be read leave the suggestions by title', () async {
+    final container = ProviderContainer(
+      retry: (_, _) => null,
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        mangaWithIdProvider(mangaId: 1).overrideWith(() => _Manga(testManga())),
+        trackersProvider.overrideWith(
+          (ref) async => throw StateError('locked'),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.listen(recommendationSetupProvider(1), (_, _) {});
+    final setup = await container.read(recommendationSetupProvider(1).future);
+    expect(setup!.providers, isNotEmpty);
+  });
 }
