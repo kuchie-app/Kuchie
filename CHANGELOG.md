@@ -2,7 +2,7 @@
 
 All notable changes to Kuchie are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
-## [2.7.0] - Unreleased
+## [2.7.0] - 2027-01-02
 
 Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPhone Duo, new Keiyoushi extensions that work again, and lighter reading on small iPhones.
 

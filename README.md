@@ -18,9 +18,9 @@
 ---
 <img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/d2df2f42-8966-4d7b-a0a3-b2f3d2be9670" />
 
-Kuchie keeps your library, history and downloads on your iPhone. Import [your own comics, books and documents](docs/files.md) from Files, add Kuchie extension repositories, or add any [Mihon extension store](docs/local-extensions.md#mihon-extension-stores).
+Kuchie keeps your library, history and downloads on your device. Import [your own comics, books and documents](docs/files.md) from Files, add Kuchie extension repositories, or add any [Mihon extension store](docs/local-extensions.md#mihon-extension-stores).
 
-If you run a [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server) server, **Sync** keeps it and the iPhone alike: library, progress, bookmarks and more, with downloads stored on the server. Kuchie still works fully without it. See [Sync with Suwayomi](docs/sync.md).
+If you run a [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server) server, **Sync** keeps it and your device alike: library, progress, bookmarks and more, with downloads stored on the server. Kuchie still works fully without it. See [Sync with Suwayomi](docs/sync.md).
 
 ## Features
 
@@ -32,7 +32,7 @@ If you run a [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server) server, **S
 - **Offline**: save chapters to the device, with download progress in Live Activities and the Dynamic Island.
 - **Sync with Suwayomi**: two-way sync of library, categories, progress, history, bookmarks, ratings, tags, notes and reader settings; downloads on the server; reading through the server; trackers through the server. See [docs/sync.md](docs/sync.md).
 - **Extensions**: Mihon stores (Keiyoushi, Suwayomi, Yūzōnō and others), Kuchie repositories, and imported packages. Every APK is checked against its store's signing key before it runs; see [how Kuchie decides an APK is safe](docs/local-extensions.md#how-kuchie-decides-an-apk-is-safe).
-- **Appearance**: themes, pure black, Liquid Glass, alternate Home Screen icons, and 20+ languages.
+- **Appearance**: themes, pure black, Liquid Glass, alternate Home Screen icons, and about 40 languages.
 
 ### On Android
 
@@ -47,14 +47,21 @@ The same app, with Android's own parts where the system has them:
 
 ## Install
 
-Kuchie is distributed as an unsigned IPA on the [Releases](https://github.com/kuchie-app/Kuchie/releases) page.
+Kuchie is on the [Releases](https://github.com/kuchie-app/Kuchie/releases) page, with a `.sha256` file next to each download to check it against.
 
-1. Download `Kuchie-vX.Y.Z-unsigned.ipa` and check it against the `.sha256` file next to it.
+**iPhone and iPad** (iOS 15 or later): an unsigned IPA.
+
+1. Download `Kuchie-vX.Y.Z-unsigned.ipa`.
 2. Sign and install it with your own Apple ID or developer team, for example with [AltStore](https://altstore.io), [SideStore](https://sidestore.io) or Xcode.
 
-Kuchie needs iOS 15 or later. Liquid Glass controls need iOS 26; earlier versions use the standard controls.
+Liquid Glass controls need iOS 26; earlier versions use the standard controls.
 
-The Android app needs Android 7 (API 24) or later and has no release yet; [build it from source](#android).
+**Android** (7 or later, 64-bit ARM, as in almost every recent phone): a signed APK.
+
+1. Download `Kuchie-vX.Y.Z-arm64-v8a.apk` on the phone and open it.
+2. Allow your browser or file manager to install apps when Android asks.
+
+Updates install over the old version and keep your library. For another processor, [build it from source](#android).
 
 ## Getting started
 
